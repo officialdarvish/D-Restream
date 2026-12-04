@@ -3,6 +3,7 @@ import re
 import subprocess
 import threading
 import time
+import uuid
 from urllib.parse import urlsplit
 
 ERROR_LABELS = {
@@ -95,6 +96,8 @@ def relay_command(source, target=None, *, hls_dir=None, platform=None):
 class Relay:
     def __init__(self, source, target=None, hls_dir=None, platform=None):
         self.error = None
+        self.usage_id = uuid.uuid4().hex
+        self.total_bytes = None
         self.last = 0.0
         self.frames = 0
         self.fps = None
@@ -107,7 +110,8 @@ class Relay:
         args = relay_command(source, target, hls_dir=hls_dir, platform=platform)
         self.proc = subprocess.Popen(args, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, text=True, errors="replace", bufsize=1)
-        threading.Thread(target=self.read_progress, daemon=True).start()
+        self.progress_thread = threading.Thread(target=self.read_progress, daemon=True)
+        self.progress_thread.start()
         threading.Thread(target=self.read_errors, daemon=True).start()
 
     def read_errors(self):
@@ -139,6 +143,8 @@ class Relay:
                     size = int(report["total_size"]) if report.get("total_size", "").isdigit() else None
                     now = time.monotonic()
                     with self.stats_lock:
+                        if size is not None:
+                            self.total_bytes = max(self.total_bytes or 0, size)
                         if self.sample_time is not None and now > self.sample_time:
                             elapsed = now - self.sample_time
                             self.fps = round(max(0, frames - self.sample_frames) / elapsed, 1)
@@ -151,6 +157,10 @@ class Relay:
                 except (KeyError, ValueError):
                     pass
                 report.clear()
+
+    def usage_bytes(self):
+        with self.stats_lock:
+            return self.total_bytes
 
     def stats(self):
         with self.stats_lock:
@@ -166,4 +176,5 @@ class Relay:
             except subprocess.TimeoutExpired:
                 self.proc.kill()
                 self.proc.wait()
+        self.progress_thread.join(timeout=1)
 
