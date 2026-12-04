@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.8.2 — compact UI, caching and regional traffic
+- Public caching for static assets only, consolidated node reservation query, 10-second visibility-aware node polling and compact server cards.
+- Foreign relays unlimited under an active plan; Iran relays require a positive byte balance and metering-capable worker. Owner can classify an idle node; new installers ask region, default foreign.
+- Iran package purchase via wallet or website card transfer, available only with a ready Iran relay. Metered amount is sampled input media bytes, not ISP-billed total traffic. Live validation is required.
+
 ## v0.8.1 — Telegram and card-transfer orders
 - Lightweight long polling, one-use account links, synchronized prices, owner-only settings and receipt review, durable notification queue, payment history and owner user directory.
 - Card payment in bot is opt-in/off by default; Telegram requires Stars for digital goods sold in-app. Website card orders can submit photo receipts via linked bot. Traffic purchase remains disabled pending verified domestic metering.

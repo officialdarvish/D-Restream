@@ -8,7 +8,7 @@ class BillingTests(unittest.TestCase):
         db=sqlite3.connect(":memory:");db.row_factory=sqlite3.Row
         db.execute("CREATE TABLE users(id INTEGER PRIMARY KEY,wallet_toman INTEGER,subscription_start INTEGER,subscription_end INTEGER)")
         init_billing(db)
-        db.execute("INSERT INTO users VALUES (1,0,10,20,'gold',0)")
+        db.execute("INSERT INTO users VALUES (1,0,10,20,'gold',0,0)")
         self.assertEqual(entitlement(db,1,9)[1],0)
         self.assertEqual(entitlement(db,1,10)[1],4)
         self.assertEqual(entitlement(db,1,20)[1],0)

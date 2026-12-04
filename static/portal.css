@@ -179,3 +179,25 @@ html[dir=rtl] .auth-premium .auth-submit>.auth-icon,html[dir=rtl] .auth-premium 
 @media(max-width:500px){.plan-grid,.traffic-grid{grid-template-columns:minmax(0,1fr)}}
 
 .user-record{padding:16px;border:1px solid #354963;border-radius:14px;margin:12px 0;background:#142236}.user-record summary{cursor:pointer;color:#c5ddff}.user-record p{overflow-wrap:anywhere}.user-record .grid{margin-top:14px}
+
+/* v0.8.2: compact network cards and low-cost dashboard rendering */
+.sidebar-modern{padding:18px 12px;gap:12px;background:linear-gradient(180deg,#142238,#0e1828);box-shadow:none;overflow-y:auto;scrollbar-width:thin}
+.sidebar-modern .brand{padding:8px 6px}.sidebar-modern .sidebar-caption{font-size:10px;letter-spacing:1.2px;padding-inline:9px;color:#90a8cb}
+.sidebar-modern nav{gap:4px;margin-top:8px}.sidebar-modern nav a{position:relative;align-items:center;gap:10px;font-size:13px;font-weight:600;min-height:42px;padding:8px 10px;border:1px solid transparent;border-radius:11px;transition:background .15s,color .15s}
+.sidebar-modern nav a.active{background:linear-gradient(105deg,#254674,#1b314e);border-color:#416397;color:#f5f9ff}
+.sidebar-modern nav a.active:before{content:"";position:absolute;inset-inline-start:0;top:10px;bottom:10px;width:3px;border-radius:4px;background:#77b6ff}
+.sidebar-modern nav a:hover{background:#1b304d}.sidebar-modern .nav-icon{display:grid;place-items:center;flex:none;width:29px;height:29px;border-radius:8px;background:#ffffff09;color:#91b9ef}.sidebar-modern .nav-icon svg{width:17px;height:17px}.sidebar-modern .sidefoot{padding:12px 8px 0;border-top:1px solid #ffffff15}
+.node-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:10px;margin:0 0 14px}
+.node-compact{--node-tone:#65dca9;min-width:0;background:linear-gradient(145deg,#192b43,#132035);border:1px solid #30445e;border-radius:14px;padding:12px;display:grid;gap:10px;box-shadow:none;contain:layout paint}
+.node-compact[data-load=medium]{--node-tone:#f0bb70}.node-compact[data-load=high]{--node-tone:#ff8297}.node-compact[data-load=unknown]{--node-tone:#8395b0}.node-compact.selected{border-color:#7bb3ff}
+.node-top,.node-identity,.node-meter-caption{display:flex;align-items:center;gap:8px;min-width:0}.node-top,.node-meter-caption{justify-content:space-between}.node-identity>div{min-width:0}.node-symbol{width:30px;height:30px;flex:none;display:grid;place-items:center;border-radius:9px;background:#263f61;color:#a8d1ff}.node-top h3{margin:0;font-size:13px;line-height:1.4;overflow-wrap:anywhere}.node-top small{font-size:10px;line-height:1.4;display:block}.node-state{font-size:10px;flex:none;max-width:45%;text-align:end}
+.node-meter{display:grid;gap:4px}.node-meter-caption{font-size:11px;color:#a8bad4}.node-meter-caption b{font-size:15px;color:var(--node-tone);font-variant-numeric:tabular-nums}.node-meter progress{appearance:none;display:block;width:100%;height:7px;border:0;border-radius:20px;overflow:hidden;background:#293b55;color:var(--node-tone)}.node-meter progress::-webkit-progress-bar{background:#293b55;border-radius:20px}.node-meter progress::-webkit-progress-value{background:var(--node-tone);border-radius:20px}.node-meter progress::-moz-progress-bar{background:var(--node-tone);border-radius:20px}
+.node-micro{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.node-micro span{background:#0d192b;border-radius:7px;padding:5px;font-size:10px;color:#a6bad5;overflow-wrap:anywhere}.node-micro b{display:block;color:#e5efff;font-size:11px;font-variant-numeric:tabular-nums;line-height:1.45}
+.node-actions{display:flex;gap:5px;flex-wrap:wrap}.node-actions form{flex:1;margin:0;min-width:0}.node-actions button,.node-select{font-size:11px;min-height:32px;padding:6px 8px;width:100%;border-radius:8px}.node-select{text-align:center;background:#284a71;color:#dcecff}
+.stat-grid{gap:10px;margin-bottom:12px}.stat-grid .metric{padding:12px 14px;border-radius:12px;font-size:12px}.stat-grid .metric b{font-size:20px}.section-head{margin:16px 0 9px}
+@media(min-width:1200px){.node-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1600px){.node-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:500px){.node-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:750px){.sidebar-modern.open{overflow-y:auto}.sidebar-modern .sidefoot{margin-top:auto}}
+/* Remove expensive background filters on low-powered displays; keep the branded motion. */
+@media(max-width:750px){.ambient i:nth-child(3){display:none}.auth-motion-art [filter]{filter:none}.auth-premium .auth-card{box-shadow:0 10px 24px #02071155}}

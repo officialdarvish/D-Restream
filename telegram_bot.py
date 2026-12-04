@@ -1,6 +1,6 @@
 """Single lightweight Telegram long-polling thread; no inbound webhook or extra dependency."""
 import json,re,time,secrets,logging,urllib.request,urllib.error
-from billing import catalog,entitlement,PLANS
+from billing import catalog,entitlement,PLANS,traffic_ready
 from telegram_payments import setting,put,config,consume_code,new_order,attach_receipt,review,usage
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -43,6 +43,7 @@ def handle(connect,box,token,update):
         cfg=config(db);row=db.execute("SELECT u.* FROM users u JOIN tg_links l ON l.user_id=u.id WHERE l.telegram_id=?",(tid,)).fetchone()
         st=db.execute("SELECT step,value FROM tg_state WHERE telegram_id=?",(tid,)).fetchone()
         plans,traffic=catalog(db)
+        ready_traffic=traffic_ready(db)
     if msg.startswith("/start "):
         try:
             with connect() as db:
@@ -66,7 +67,7 @@ def handle(connect,box,token,update):
         with connect() as db:
             acct,limit=entitlement(db,uid);u=usage(db,uid)
         days=max(0,(acct["subscription_end"]-int(time.time())+86399)//86400) if limit else 0
-        text=f"شناسه: {uid}\nنام کاربری: {row['username']}\nاشتراک: {PLANS[acct['plan']]['fa'] if limit else 'بدون اشتراک'}\nمانده: {days} روز\nخروجی مجاز: {limit}\nکیف پول: {money(acct['wallet_toman'])}\nورودی اندازه‌گیری‌شده: "+(f"{u['ingress_bytes']/1e9:.3f} GB" if u else "داده موجود نیست")+"\nترافیک داخلی: شمارش تأیید نشده"
+        text=f"شناسه: {uid}\nنام کاربری: {row['username']}\nاشتراک: {PLANS[acct['plan']]['fa'] if limit else 'بدون اشتراک'}\nمانده: {days} روز\nخروجی مجاز: {limit}\nکیف پول: {money(acct['wallet_toman'])}\nورودی اندازه‌گیری‌شده: "+(f"{u['ingress_bytes']/1e9:.3f} GB" if u else "داده موجود نیست")+f"\nمانده حجم ایران: {acct['traffic_bytes']/1e9:.3f} GB\nسرور خارج: نامحدود با اشتراک فعال"
         return render(token,tid,text,[[link("تاریخچه تراکنش‌ها",site+"/transactions")]],mid)
     if action=="settings" and owner:
         return render(token,tid,"تعرفه‌ها، کارت بانکی و تنظیم پرداخت از پنل مرکزی تغییر می‌کنند.",[[link("تعرفه اشتراک",site+"/admin/telegram#prices"),link("تعرفه حجم",site+"/admin/telegram#prices")],[link("شماره کارت و پرداخت",site+"/admin/telegram")],[link("مدیریت کاربران",site+"/admin/users")]],mid)
@@ -84,7 +85,7 @@ def handle(connect,box,token,update):
         return render(token,tid,"اشتراک ۳۰ روزه را انتخاب کنید.",[[btn(p["fa"]+" | "+money(p["price"]),"plan:"+k)] for k,p in plans.items()],mid)
     if action=="traffic":
         with connect() as db:state(db,tid)
-        return render(token,tid,"تعرفه ترافیک داخلی:\n"+"\n".join(f"{n} GB — {money(p)}" for n,p in traffic.items())+"\nخرید تا تکمیل شمارش ترافیک داخلی فعال نیست.",[[link("بسته‌های سایت",site+"/traffic")]],mid)
+        return render(token,tid,"تعرفه ترافیک داخلی:\n"+"\n".join(f"{n} GB — {money(p)}" for n,p in traffic.items())+("\nبرای خرید به سایت مراجعه کنید." if ready_traffic else "\nهنوز سرور ایران آماده شمارش نیست."),[[link("بسته‌های سایت",site+"/traffic")]],mid)
     if action=="wallet":
         with connect() as db:state(db,tid,"amount" if cfg["chat_payments"]=="1" else "")
         if cfg["chat_payments"]!="1":return render(token,tid,"شارژ کیف پول در وب‌سایت انجام می‌شود.",[[link("شارژ کیف پول",site+"/wallet")]],mid)
