@@ -1,4 +1,6 @@
 """Account portal and authenticated node telemetry. Broadcasting remains admin-only."""
+import calendar
+import jdatetime
 import hashlib
 import hmac
 import math
@@ -15,6 +17,44 @@ PH = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)
 DUMMY = PH.hash(secrets.token_hex(32))
 SESSION_AGE = 43200
 DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+
+PERSIAN_DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+FA_MONTHS = ("فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند")
+EN_MONTHS = ("January","February","March","April","May","June","July","August","September","October","November","December")
+
+def local_digits(value, lang):
+    return str(value).translate(PERSIAN_DIGITS) if lang=="fa" else str(value)
+
+def birth_options(lang):
+    today=date.today()
+    if lang=="fa":
+        first=jdatetime.date.fromgregorian(date=date(1900,1,1)).year
+        last=jdatetime.date.fromgregorian(date=today).year
+        return [(y,jdatetime.date(y,1,1).isleap()) for y in range(last,first-1,-1)],FA_MONTHS
+    return [(y,calendar.isleap(y)) for y in range(today.year,1899,-1)],EN_MONTHS
+
+def parse_birth(year, month, day, lang, today=None):
+    if lang not in ("fa","en"):
+        raise ValueError("Invalid calendar")
+    parts=[str(x).translate(DIGITS) for x in (year,month,day)]
+    if not all(re.fullmatch(r"[0-9]{1,4}",x) for x in parts):
+        raise ValueError("Invalid date")
+    y,m,d=map(int,parts)
+    if lang=="fa":
+        if not 1278<=y<=1500: raise ValueError("Invalid year")
+        result=jdatetime.date(y,m,d).togregorian()
+    else:
+        result=date(y,m,d)
+    if not date(1900,1,1)<=result<(today or date.today()):
+        raise ValueError("Date outside allowed range")
+    return result
+
+def display_birth(value, lang):
+    d=date.fromisoformat(value)
+    if lang=="fa":
+        j=jdatetime.date.fromgregorian(date=d)
+        return local_digits(f"{j.year:04d}/{j.month:02d}/{j.day:02d}",lang)
+    return d.isoformat()
 
 def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
@@ -55,7 +95,7 @@ def install_portal(app, connect, box, password, csrf_secret):
     @app.context_processor
     def portal_context():
         return dict(tr=tr, lang=getattr(g,"lang","fa"), admin=getattr(g,"admin",False),
-                    nav=nav, csrf=getattr(g,"csrf",""))
+                    nav=nav, csrf=getattr(g,"csrf",""), display_birth=display_birth, local_digits=local_digits)
 
     @app.before_request
     def guard():
@@ -104,7 +144,9 @@ def install_portal(app, connect, box, password, csrf_secret):
 
     def auth_page(mode,error="",status=200):
         token = serializer.dumps(secrets.token_urlsafe(24))
-        response = make_response(render_template("auth.html",mode=mode,error=error,guest_csrf=token),status)
+        years,months=birth_options(g.lang)
+        retained={k:request.form.get(k,"")[:254] for k in ("first_name","last_name","email","birth_year","birth_month","birth_day")} if request.method=="POST" else {}
+        response = make_response(render_template("auth.html",mode=mode,error=error,guest_csrf=token,birth_years=years,birth_months=months,retained=retained),status)
         response.set_cookie("dr_guest",token,max_age=1800,secure=True,httponly=True,samesite="Strict")
         return response
 
@@ -169,18 +211,17 @@ def install_portal(app, connect, box, password, csrf_secret):
         last=request.form.get("last_name","").strip()
         email=request.form.get("email","").strip().lower()
         national=request.form.get("national_id","").translate(DIGITS).strip()
-        birth=request.form.get("birth_date","")
         pw=request.form.get("password","")
         try:
-            born=date.fromisoformat(birth)
-            valid_birth=date(1900,1,1)<=born<date.today()
-        except ValueError:
+            born=parse_birth(request.form.get("birth_year",""),request.form.get("birth_month",""),request.form.get("birth_day",""),g.lang)
+            valid_birth=True
+        except (ValueError,OverflowError):
             valid_birth=False
         if not (1<=len(first)<=80 and 1<=len(last)<=80 and valid_birth and national_id_valid(national)
                 and len(email)<=254 and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+",email)
                 and 12<=len(pw)<=256 and pw==request.form.get("confirm","")
                 and request.form.get("consent")=="yes"):
-            return auth_page("register",tr("اطلاعات، تاریخ میلادی، کد ملی و رمز را بررسی کنید (حداقل ۱۲ نویسه).","Check the details, Gregorian date, Iranian national ID and password (12+ characters)."),400)
+            return auth_page("register",tr("اطلاعات، تاریخ شمسی، کد ملی و رمز را بررسی کنید (حداقل ۱۲ نویسه).","Check the details, Gregorian date, Iranian national ID and password (12+ characters)."),400)
         with connect() as db:
             db.execute("INSERT OR IGNORE INTO users(first_name,last_name,birth_date,national_id,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",
                        (first,last,born.isoformat(),box.encrypt(national.encode()),email,PH.hash(pw),int(time.time())))
@@ -205,6 +246,7 @@ def install_portal(app, connect, box, password, csrf_secret):
             d["load"]=round(max(r["rx"],r["tx"])/r["capacity"]*100,1) if d["online"] and r["rx"] is not None and r["tx"] is not None else None
             if not d["online"]:
                 for k in ("rx","tx","cpu","ram"): d[k]=None
+            d["free_mbps"]=round(max(0,r["capacity"]-max(r["rx"],r["tx"])),1) if d["load"] is not None else None
             d["selectable"]=d["online"] and not d["maintenance"] and d["load"] is not None and d["load"]<80
             result.append(d)
         candidates=[d for d in result if d["selectable"]]
@@ -226,7 +268,10 @@ def install_portal(app, connect, box, password, csrf_secret):
     @app.get("/api/nodes")
     def node_status():
         rows,recommended=node_rows()
-        return jsonify(nodes=rows,recommended=recommended,preferred=g.user["preferred_node"] if g.user else None)
+        measured=[n for n in rows if n["online"] and n["load"] is not None]
+        summary={"tx":round(sum(n["tx"] for n in measured),1) if measured else None,
+                 "free":round(sum(n["free_mbps"] for n in measured),1) if measured else None}
+        return jsonify(nodes=rows,recommended=recommended,preferred=g.user["preferred_node"] if g.user else None,summary=summary)
 
     @app.post("/servers/preference")
     def choose_node():

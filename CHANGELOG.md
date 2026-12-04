@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.5.0 — unified UI and localized calendars
+- Responsive glass login and registration, animated CSS ambient background, reduced-motion support and password visibility.
+- Shared design tokens, standardized form controls, Persian Jalali / English Gregorian date selection with server-side validation and conversion.
+- Localized account date and improved server dashboard, live aggregate metrics and utilization ordering.
+- Existing SQLite dates, credentials, admin streaming and node enrollment preserved. Independent user broadcasting and real allocation remain pending.
+
 ## v0.4.0 — account and telemetry foundation
 - HTTPS glass-style FA/EN login and registration, Argon2id, encrypted national ID, SQLite sessions, CSRF and rate limits.
 - Separate admin stream/destination/message pages and account dashboard/sidebar.

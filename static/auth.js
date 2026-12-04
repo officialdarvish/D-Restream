@@ -1,0 +1,5 @@
+"use strict";
+const fa=document.documentElement.lang==="fa";
+document.querySelectorAll("[data-reveal]").forEach(b=>b.addEventListener("click",()=>{const input=document.getElementById(b.dataset.reveal),show=input.type==="password";input.type=show?"text":"password";b.setAttribute("aria-pressed",String(show));b.setAttribute("aria-label",show?(fa?"مخفی کردن رمز عبور":"Hide password"):(fa?"نمایش رمز عبور":"Show password"));}));
+const dates=document.getElementById("birth-fields");
+if(dates){const y=document.getElementById("birth-year"),m=document.getElementById("birth-month"),d=document.getElementById("birth-day");function update(){const month=Number(m.value),leap=y.selectedOptions[0]?.dataset.leap==="1";let max=31;if(month&&y.value){max=dates.dataset.calendar==="jalali"?(month<=6?31:month<=11?30:leap?30:29):[31,leap?29:28,31,30,31,30,31,31,30,31,30,31][month-1];}if(Number(d.value)>max)d.value="";for(const opt of d.options){if(opt.value){opt.disabled=Number(opt.value)>max;opt.hidden=opt.disabled;}}}y.addEventListener("change",update);m.addEventListener("change",update);update();}

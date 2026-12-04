@@ -1,4 +1,4 @@
-# D Restream — v0.4.0
+# D Restream — v0.5.0
 
 Private, self-hosted RTMP multistreaming for authorized broadcasting destinations.
 پنل اختصاصی ری‌استریم؛ یک ورودی OBS و چند خروجی RTMP/RTMPS مستقل.
@@ -187,3 +187,13 @@ diagnostics. Remove a node to revoke its token. Five-second polling and a
 20-second expiry prevent stale nodes from appearing available.
 
 The updater runs account isolation and node API smoke tests in a disposable panel container using a temporary SQLite database before replacing the running services. A failing test stops the deployment. These tests are not a full streaming or security audit.
+
+## v0.5.0 UI and calendar update
+
+FA/EN authentication uses a responsive glass layout and lightweight CSS animation
+with reduced-motion support. The shared design tokens are in static/portal.css.
+Registration uses Jalali year/month/day for FA, Gregorian for EN. The server
+validates and stores Gregorian ISO dates; existing SQLite rows need no migration.
+Profile dates and node timestamps follow locale. Server cards show measured
+bandwidth and utilization every five seconds; selection remains a preference
+rather than a reservation or independent media allocation.

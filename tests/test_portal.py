@@ -47,6 +47,22 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(data["recommended"],node_id)
         self.assertEqual(data["nodes"][0]["load"],2.0)
         self.assertNotIn("token_hash",data["nodes"][0])
+    def test_calendar_conversion(self):
+        from datetime import date
+        from portal import parse_birth, display_birth
+        today=date(2026,12,4)
+        self.assertEqual(parse_birth("۱۴۰۳","۱","۱","fa",today),date(2024,3,20))
+        self.assertEqual(parse_birth("2024","2","29","en",today),date(2024,2,29))
+        self.assertEqual(display_birth("2024-03-20","fa"),"۱۴۰۳/۰۱/۰۱")
+        self.assertEqual(display_birth("2024-03-20","en"),"2024-03-20")
+        for parts in [("1402","12","30","fa"),("2023","2","29","en"),("2027","1","1","en")]:
+            with self.assertRaises(ValueError): parse_birth(*parts,today=today)
+    def test_registration_languages(self):
+        for lang,marker in [("fa","فروردین"),("en","January")]:
+            r=self.client.get("/register?lang="+lang,base_url=self.base)
+            self.assertEqual(r.status_code,200)
+            self.assertIn(marker,r.get_data(as_text=True))
+            self.assertIn('name="birth_year"',r.get_data(as_text=True))
     def test_invalid_id(self):
         self.assertFalse(national_id_valid("0000000000"))
     def test_no_node_token(self):
