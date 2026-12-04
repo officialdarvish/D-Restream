@@ -80,7 +80,7 @@ class RelayEngineTest(unittest.TestCase):
         c=relay_command("rtsp://media/live/input","rtmps://abc.global-contribute.live-video.net/app/key",platform="kick",kick_tier=1)
         self.assertIn("min(854,iw)",c[c.index("-vf")+1])
         self.assertEqual(c[c.index("-b:v")+1],"2500k")
-        self.assertEqual(c[c.index("-preset")+1],"ultrafast")
+        self.assertEqual(c[c.index("-preset")+1],"superfast")
         self.assertEqual(c[c.index("-tls_verify")+1],"1")
     def test_watchdog(self):
         relay=Relay.__new__(Relay)
