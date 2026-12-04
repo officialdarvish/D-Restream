@@ -111,7 +111,7 @@ def init_portal(db, initial_password):
 def install_portal(app, connect, box, password, csrf_secret):
     serializer = URLSafeTimedSerializer(csrf_secret, salt="drestream-guest")
     public = {"login", "register", "static", "node_heartbeat", "check_username","cluster_enroll","cluster_poll","cluster_domain","cluster_remove"}
-    user_routes = {"subscriptions","traffic_shop","wallet","topup_request","buy_plan","home", "profile", "servers", "node_status", "choose_node", "logout", "static","my_stream","allocate_stream","release_stream","stream_destination","stream_destination_change"}
+    user_routes = {"telegram_link","telegram_code","telegram_unlink","transactions","card_order","card_detail","card_cancel","subscriptions","traffic_shop","wallet","topup_request","buy_plan","home", "profile", "servers", "node_status", "choose_node", "logout", "static","my_stream","allocate_stream","release_stream","stream_destination","stream_destination_change"}
     nav = [("home", "▦", "داشبورد", "Dashboard"), ("servers", "◉", "سرورها", "Servers"), ("profile", "○", "حساب کاربری", "Profile")]
 
     def tr(fa, en):
@@ -120,7 +120,7 @@ def install_portal(app, connect, box, password, csrf_secret):
     @app.context_processor
     def portal_context():
         return dict(tr=tr, lang=getattr(g,"lang","fa"), admin=getattr(g,"admin",False),
-                    nav=(nav[:2]+[("billing_admin","▤","مدیریت مالی","Billing"),nav[2]] if getattr(g,"admin",False) else nav[:2]+[("my_stream","◉","استریم من","My stream"),("subscriptions","◇","خرید اشتراک","Subscriptions"),("traffic_shop","↕","خرید بسته ترافیک","Traffic packages"),nav[2]]), csrf=getattr(g,"csrf",""), display_birth=display_birth, local_digits=local_digits)
+                    nav=(nav[:2]+[("billing_admin","▤","مدیریت مالی","Billing"),("transactions","≡","تاریخچه تراکنش‌ها","Transactions"),("telegram_link","↗","اتصال تلگرام","Telegram")]+([("telegram_settings","⚙","تنظیمات ربات","Bot settings"),("user_directory","○","کاربران","Users")] if g.user["role"]=="owner" else [])+[nav[2]] if getattr(g,"admin",False) else nav[:2]+[("my_stream","◉","استریم من","My stream"),("subscriptions","◇","خرید اشتراک","Subscriptions"),("traffic_shop","↕","خرید بسته ترافیک","Traffic packages"),("transactions","≡","تاریخچه تراکنش‌ها","Transactions"),("telegram_link","↗","اتصال تلگرام","Telegram"),nav[2]]), csrf=getattr(g,"csrf",""), display_birth=display_birth, local_digits=local_digits)
 
     @app.before_request
     def guard():

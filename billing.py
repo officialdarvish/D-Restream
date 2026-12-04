@@ -22,9 +22,23 @@ def init_billing(db):
         amount INTEGER NOT NULL CHECK(amount>0), status TEXT NOT NULL DEFAULT 'pending'
         CHECK(status IN ('pending','approved','rejected')), created INTEGER NOT NULL,
         reviewed INTEGER, reviewer INTEGER REFERENCES users(id))""")
+    db.execute("CREATE TABLE IF NOT EXISTS billing_prices(product TEXT PRIMARY KEY,price INTEGER NOT NULL CHECK(price>0))")
     db.execute("""CREATE TABLE IF NOT EXISTS purchase_requests(
         nonce TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
         created INTEGER NOT NULL)""")
+def catalog(db):
+    prices={r["product"]:r["price"] for r in db.execute("SELECT product,price FROM billing_prices")}
+    return {k:dict(v,price=prices.get(k,v["price"])) for k,v in PLANS.items()}, {k:prices.get("gb:"+str(k),v) for k,v in TRAFFIC.items()}
+
+def activate_plan(db,uid,plan,now):
+    row,limit=entitlement(db,uid,now)
+    if limit and row["plan"]!=plan:raise ValueError("active_plan")
+    start=row["subscription_start"] if limit else now
+    end=row["subscription_end"]+PERIOD if limit else now+PERIOD
+    db.execute("UPDATE users SET plan=?,subscription_start=?,subscription_end=? WHERE id=?",(plan,start,end,uid))
+    if not limit:db.execute("DELETE FROM cluster_streams WHERE user_id=?",(uid,))
+    db.execute("UPDATE cluster_destinations SET enabled=0 WHERE user_id=? AND id NOT IN (SELECT id FROM cluster_destinations WHERE user_id=? ORDER BY id LIMIT ?)",(uid,uid,PLANS[plan]["outputs"]))
+
 def entitlement(db,uid,now=None):
     now=int(time.time()) if now is None else now
     row=db.execute("SELECT plan,subscription_start,subscription_end,wallet_toman,traffic_gb FROM users WHERE id=?",(uid,)).fetchone()
@@ -40,8 +54,9 @@ def install_billing(app,connect):
         uid=customer()
         with connect() as db:
             row,limit=entitlement(db,uid)
+            plans,traffic=catalog(db)
             requests=db.execute("SELECT id,amount,status FROM topups WHERE user_id=? ORDER BY id DESC LIMIT 20",(uid,)).fetchall()
-        return render_template("billing.html",page=kind,account=row,limit=limit,plans=PLANS,traffic=TRAFFIC,topups=requests,nonce=secrets.token_urlsafe(24),notice=request.args.get("notice",""))
+        return render_template("billing.html",page=kind,account=row,limit=limit,plans=plans,traffic=traffic,topups=requests,nonce=secrets.token_urlsafe(24),notice=request.args.get("notice",""))
     @app.get("/subscriptions")
     def subscriptions():return page("subscriptions")
     @app.get("/traffic")
@@ -56,7 +71,9 @@ def install_billing(app,connect):
         with connect() as db:
             db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT count(*) FROM topups WHERE user_id=? AND status='pending'",(uid,)).fetchone()[0]>=3:abort(409)
-            db.execute("INSERT INTO topups(user_id,amount,created) VALUES (?,?,?)",(uid,int(raw),int(time.time())))
+            tid=db.execute("INSERT INTO topups(user_id,amount,created) VALUES (?,?,?)",(uid,int(raw),int(time.time()))).lastrowid
+            from telegram_payments import notify
+            notify(db,uid,"درخواست شارژ کیف پول #"+str(tid),"topup-request:"+str(tid))
         return redirect(url_for("wallet",notice="requested"),303)
     @app.get("/admin/billing")
     def billing_admin():
@@ -77,6 +94,8 @@ def install_billing(app,connect):
             if action=="approve":
                 db.execute("UPDATE users SET wallet_toman=wallet_toman+? WHERE id=?",(row["amount"],row["user_id"]))
                 db.execute("INSERT INTO wallet_entries(user_id,kind,amount,reference,created) VALUES (?,?,?,?,?)",(row["user_id"],"topup",row["amount"],"topup:"+str(i),now))
+            from telegram_payments import notify
+            notify(db,row["user_id"],"وضعیت درخواست شارژ #"+str(i)+": "+("تأیید" if action=="approve" else "رد"),"topup-review:"+str(i))
         return redirect(url_for("billing_admin"),303)
     @app.post("/subscriptions/buy/<plan>")
     def buy_plan(plan):
@@ -84,23 +103,22 @@ def install_billing(app,connect):
         if plan not in PLANS:abort(404)
         nonce=request.form.get("nonce","")
         if not re.fullmatch(r"[A-Za-z0-9_-]{32}",nonce):abort(400)
-        now=int(time.time()); item=PLANS[plan]
+        now=int(time.time())
         with connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row,limit=entitlement(db,uid,now)
+            item=catalog(db)[0][plan]
             prior=db.execute("SELECT user_id FROM purchase_requests WHERE nonce=?",(nonce,)).fetchone()
             if prior:
                 if prior["user_id"]!=uid:abort(409)
                 return redirect(url_for("subscriptions",notice="purchased"),303)
             if limit and row["plan"]!=plan:return redirect(url_for("subscriptions",notice="active_plan"),303)
             if row["wallet_toman"]<item["price"]:return redirect(url_for("subscriptions",notice="insufficient"),303)
-            start=row["subscription_start"] if limit else now
-            end=row["subscription_end"]+PERIOD if limit else now+PERIOD
             db.execute("INSERT INTO purchase_requests VALUES (?,?,?)",(nonce,uid,now))
-            db.execute("UPDATE users SET wallet_toman=wallet_toman-?,plan=?,subscription_start=?,subscription_end=? WHERE id=?",(item["price"],plan,start,end,uid))
+            activate_plan(db,uid,plan,now)
+            db.execute("UPDATE users SET wallet_toman=wallet_toman-? WHERE id=?",(item["price"],uid))
             db.execute("INSERT INTO wallet_entries(user_id,kind,amount,reference,created) VALUES (?,?,?,?,?)",(uid,"subscription",-item["price"],"subscription:"+nonce,now))
-            if not limit:db.execute("DELETE FROM cluster_streams WHERE user_id=?",(uid,))
-            # Keep excess historical destinations for deletion, but disable all beyond the new plan.
-            db.execute("UPDATE cluster_destinations SET enabled=0 WHERE user_id=? AND id NOT IN (SELECT id FROM cluster_destinations WHERE user_id=? ORDER BY id LIMIT ?)",(uid,uid,item["outputs"]))
+            from telegram_payments import notify
+            notify(db,uid,"خرید یا تمدید اشتراک "+plan+" — "+str(item["price"])+" تومان","web:"+nonce)
         return redirect(url_for("subscriptions",notice="purchased"),303)
     # Domestic traffic accounting is not yet verified. Do not debit wallets for an unusable product.

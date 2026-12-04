@@ -1,0 +1,219 @@
+"""Shared web/Telegram payment orders. All monetary values are integer toman."""
+import hashlib,hmac,re,secrets,time,json
+from datetime import datetime
+from zoneinfo import ZoneInfo
+from flask import abort,g,render_template,request,redirect,url_for,make_response
+from billing import PLANS,TRAFFIC,catalog,entitlement,activate_plan
+
+def init_telegram(db):
+    db.execute("CREATE TABLE IF NOT EXISTS tg_settings(key TEXT PRIMARY KEY,value BLOB NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS tg_links(user_id INTEGER PRIMARY KEY REFERENCES users(id),telegram_id INTEGER NOT NULL UNIQUE)")
+    db.execute("CREATE TABLE IF NOT EXISTS tg_codes(digest TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),expires INTEGER NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS tg_state(telegram_id INTEGER PRIMARY KEY,step TEXT NOT NULL,value TEXT NOT NULL DEFAULT '')")
+    db.execute("""CREATE TABLE IF NOT EXISTS payment_orders(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),
+        kind TEXT NOT NULL,product TEXT NOT NULL,amount INTEGER NOT NULL,card TEXT NOT NULL,
+        status TEXT NOT NULL CHECK(status IN ('awaiting','pending','approved','rejected','cancelled')),
+        created INTEGER NOT NULL,reviewed INTEGER,reviewer INTEGER REFERENCES users(id),receipt BLOB,receipt_unique TEXT UNIQUE,receipt_bot INTEGER,
+        nonce TEXT NOT NULL UNIQUE)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS tg_outbox(id INTEGER PRIMARY KEY, target INTEGER NOT NULL,text TEXT NOT NULL,
+        ref TEXT NOT NULL UNIQUE, order_id INTEGER, attempts INTEGER NOT NULL DEFAULT 0,next_attempt INTEGER NOT NULL DEFAULT 0,sent INTEGER NOT NULL DEFAULT 0)""")
+    db.execute("CREATE TABLE IF NOT EXISTS tg_runtime(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS usage_samples(node_id INTEGER NOT NULL,user_id INTEGER NOT NULL,session TEXT NOT NULL,bytes INTEGER NOT NULL,PRIMARY KEY(node_id,user_id,session))")
+    db.execute("CREATE TABLE IF NOT EXISTS usage_totals(user_id INTEGER PRIMARY KEY REFERENCES users(id),ingress_bytes INTEGER NOT NULL DEFAULT 0,updated INTEGER NOT NULL)")
+def setting(db,key,default=""):
+    r=db.execute("SELECT value FROM tg_settings WHERE key=?",(key,)).fetchone()
+    return r[0] if r else default
+def put(db,key,value):
+    db.execute("INSERT INTO tg_settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(key,value))
+def config(db):
+    return {k:setting(db,k) for k in ("bot_name","bot_id","site","card","cardholder","support","enabled","chat_payments")}
+def owner_chat(db):
+    r=db.execute("SELECT l.telegram_id FROM tg_links l JOIN users u ON u.id=l.user_id WHERE u.role='owner'").fetchone()
+    return r[0] if r else None
+def notify(db,uid,text,ref,order=None):
+    targets={owner_chat(db)}
+    r=db.execute("SELECT telegram_id FROM tg_links WHERE user_id=?",(uid,)).fetchone()
+    if r and order is None:targets.add(r[0])
+    for target in targets-{None}:
+        db.execute("INSERT OR IGNORE INTO tg_outbox(target,text,ref,order_id) VALUES (?,?,?,?)",(target,text,ref+":"+str(target),order))
+def code_hash(code):return hashlib.sha256(code.encode()).hexdigest()
+def create_code(db,uid):
+    db.execute("DELETE FROM tg_codes WHERE expires<=? OR user_id=?",(int(time.time()),uid))
+    code=secrets.token_urlsafe(24)
+    db.execute("INSERT INTO tg_codes VALUES (?,?,?)",(code_hash(code),uid,int(time.time())+300))
+    return code
+def consume_code(db,code,tid):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{32}",code):raise ValueError("invalid code")
+    row=db.execute("SELECT user_id FROM tg_codes WHERE digest=? AND expires>?",(code_hash(code),int(time.time()))).fetchone()
+    if not row:raise ValueError("expired code")
+    uid=row[0]
+    existing=db.execute("SELECT user_id FROM tg_links WHERE telegram_id=?",(tid,)).fetchone()
+    bound=db.execute("SELECT telegram_id FROM tg_links WHERE user_id=?",(uid,)).fetchone()
+    if (existing and existing[0]!=uid) or (bound and bound[0]!=tid):raise ValueError("already linked")
+    db.execute("INSERT OR IGNORE INTO tg_links VALUES (?,?)",(uid,tid))
+    db.execute("DELETE FROM tg_codes WHERE digest=?",(code_hash(code),))
+    return uid
+def new_order(db,uid,kind,product,amount,nonce):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{16,80}",nonce):raise ValueError("invalid reference")
+    existing=db.execute("SELECT * FROM payment_orders WHERE nonce=? AND user_id=?",(nonce,uid)).fetchone()
+    if existing:return existing
+    card=setting(db,"card")
+    if not re.fullmatch(r"[0-9]{16}",card):raise ValueError("payment not configured")
+    if db.execute("SELECT count(*) FROM payment_orders WHERE user_id=? AND status IN ('awaiting','pending')",(uid,)).fetchone()[0]>=3:raise ValueError("too many pending orders")
+    if kind=="plan":
+        plans,_=catalog(db)
+        if product not in plans:raise ValueError("unknown plan")
+        row,limit=entitlement(db,uid)
+        if limit and row["plan"]!=product:raise ValueError("active plan")
+        amount=plans[product]["price"]
+    elif kind=="wallet":
+        if type(amount) is not int or not 1000<=amount<=100000000:raise ValueError("invalid amount")
+        product=""
+    else:raise ValueError("traffic not enabled")
+    oid=db.execute("INSERT INTO payment_orders(user_id,kind,product,amount,card,status,created,nonce) VALUES (?,?,?,?,?,'awaiting',?,?)",(uid,kind,product,amount,card,int(time.time()),nonce)).lastrowid
+    return db.execute("SELECT * FROM payment_orders WHERE id=?",(oid,)).fetchone()
+def attach_receipt(db,box,uid,oid,file_id,unique,bot_id):
+    if not file_id or not unique or len(file_id)>512 or len(unique)>256:raise ValueError("invalid receipt")
+    row=db.execute("SELECT * FROM payment_orders WHERE id=? AND user_id=? AND status='awaiting'",(oid,uid)).fetchone()
+    if not row:raise ValueError("order not awaiting receipt")
+    if db.execute("SELECT 1 FROM payment_orders WHERE receipt_unique=?",(unique,)).fetchone():raise ValueError("receipt already submitted")
+    db.execute("UPDATE payment_orders SET status='pending',receipt=?,receipt_unique=?,receipt_bot=? WHERE id=?",(box.encrypt(file_id.encode()),unique,bot_id,oid))
+    notify(db,uid,"رسید جدید #"+str(oid)+" | "+str(row["amount"])+" تومان","receipt:"+str(oid),oid)
+def review(db,owner,oid,approve):
+    if not db.execute("SELECT 1 FROM users WHERE id=? AND role='owner'",(owner,)).fetchone():raise PermissionError()
+    row=db.execute("SELECT * FROM payment_orders WHERE id=? AND status='pending'",(oid,)).fetchone()
+    if not row:raise ValueError("already reviewed")
+    now=int(time.time());uid=row["user_id"]
+    if approve:
+        if row["kind"]=="plan":activate_plan(db,uid,row["product"],now)
+        elif row["kind"]=="wallet":db.execute("UPDATE users SET wallet_toman=wallet_toman+? WHERE id=?",(row["amount"],uid))
+        else:raise ValueError("unsupported")
+        db.execute("INSERT INTO wallet_entries(user_id,kind,amount,reference,created) VALUES (?,?,?,?,?)",(uid,"card_"+row["kind"],row["amount"] if row["kind"]=="wallet" else -row["amount"],"card:"+str(oid),now))
+    db.execute("UPDATE payment_orders SET status=?,reviewed=?,reviewer=? WHERE id=?",("approved" if approve else "rejected",now,owner,oid))
+    notify(db,uid,"پرداخت #"+str(oid)+(" تأیید شد." if approve else " رد شد."),"review:"+str(oid))
+def usage(db,uid):
+    row=db.execute("SELECT ingress_bytes,updated FROM usage_totals WHERE user_id=?",(uid,)).fetchone()
+    return dict(row) if row else None
+def stamp(ts,lang):
+    if ts is None:return "—"
+    dt=datetime.fromtimestamp(ts,ZoneInfo("Asia/Tehran") if lang=="fa" else ZoneInfo("UTC"))
+    if lang=="fa":
+        import jdatetime
+        from portal import local_digits
+        return local_digits(jdatetime.datetime.fromgregorian(datetime=dt.replace(tzinfo=None)).strftime("%Y/%m/%d %H:%M:%S")+" تهران",lang)
+    return dt.strftime("%Y-%m-%d %H:%M:%S UTC")
+def history(db,uid=None):
+    where=" WHERE user_id=?" if uid is not None else ""
+    args=(uid,) if uid is not None else ()
+    # Wallet journal includes approved orders, so exclude duplicates already represented by payment order / legacy topup.
+    return db.execute("SELECT id,user_id,kind,product,amount,status,created,reviewed,'card' AS channel FROM payment_orders"+where+
+      " UNION ALL SELECT id,user_id,'wallet','',amount,status,created,reviewed,'legacy' FROM topups"+where+
+      " UNION ALL SELECT id,user_id,kind,'',abs(amount),'approved',created,created,'wallet' FROM wallet_entries WHERE kind='subscription'"+(" AND user_id=?" if uid is not None else "")+
+      " ORDER BY created DESC LIMIT 200",args+args+args).fetchall()
+def install_telegram(app,connect,box):
+    from telegram_bot import api
+    def owner():
+        if not g.user or g.user["role"]!="owner":abort(403)
+        return g.user["id"]
+    def customer():
+        if not g.user or g.admin:abort(403)
+        return g.user["id"]
+    @app.get("/telegram")
+    def telegram_link():
+        with connect() as db:
+            cfg=config(db);linked=db.execute("SELECT telegram_id FROM tg_links WHERE user_id=?",(g.user["id"],)).fetchone()
+        return render_template("telegram.html",page="telegram_link",cfg=cfg,linked=linked,code=None)
+    @app.post("/telegram/link")
+    def telegram_code():
+        with connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            cfg=config(db)
+            code=create_code(db,g.user["id"])
+        return render_template("telegram.html",page="telegram_link",cfg=cfg,linked=None,code=code)
+    @app.post("/telegram/unlink")
+    def telegram_unlink():
+        with connect() as db:
+            db.execute("DELETE FROM tg_state WHERE telegram_id IN (SELECT telegram_id FROM tg_links WHERE user_id=?)",(g.user["id"],))
+            db.execute("DELETE FROM tg_links WHERE user_id=?",(g.user["id"],))
+            db.execute("DELETE FROM tg_codes WHERE user_id=?",(g.user["id"],))
+        return redirect(url_for("telegram_link"),303)
+    @app.route("/admin/telegram",methods=["GET","POST"])
+    def telegram_settings():
+        owner()
+        error=""
+        if request.method=="POST":
+            token=request.form.get("token","").strip()
+            card=request.form.get("card","").strip().replace(" ","")
+            site=request.form.get("site","").strip().rstrip("/")
+            support=request.form.get("support","").strip()
+            holder=request.form.get("holder","").strip()
+            if (card and not re.fullmatch(r"[0-9]{16}",card)) or not re.fullmatch(r"https://[A-Za-z0-9.-]+\.[A-Za-z]{2,63}",site) or (support and not re.fullmatch(r"@[A-Za-z0-9_]{5,32}",support)) or len(holder)>100:abort(400)
+            meta=None
+            if token:
+                try:meta=api(token,"getMe",{})
+                except Exception:error="Bot token could not be verified."
+            if not error:
+                with connect() as db:
+                    db.execute("BEGIN IMMEDIATE")
+                    if meta:
+                        old=setting(db,"bot_id")
+                        if old and str(old)!=str(meta["id"]) and db.execute("SELECT 1 FROM payment_orders WHERE status IN ('awaiting','pending')").fetchone():abort(409)
+                        if old and str(old)!=str(meta["id"]):
+                            db.execute("DELETE FROM tg_links");db.execute("DELETE FROM tg_codes");db.execute("DELETE FROM tg_state");db.execute("DELETE FROM tg_runtime");db.execute("DELETE FROM tg_outbox WHERE sent=0")
+                        put(db,"token",box.encrypt(token.encode()));put(db,"bot_id",str(meta["id"]));put(db,"bot_name",meta["username"])
+                    for k,v in (("card",card),("cardholder",holder),("site",site),("support",support),("enabled","1" if request.form.get("enabled") and setting(db,"token") else "0"),("chat_payments","1" if request.form.get("chat_payments") else "0")):put(db,k,v)
+                return redirect(url_for("telegram_settings"),303)
+        with connect() as db:cfg=config(db);plans,traffic=catalog(db)
+        return render_template("telegram_settings.html",page="telegram_settings",cfg=cfg,plans=plans,traffic=traffic,error=error)
+    @app.post("/admin/prices")
+    def update_prices():
+        owner()
+        with connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            for key in list(PLANS)+["gb:"+str(n) for n in TRAFFIC]:
+                value=request.form.get(key,"")
+                if not re.fullmatch(r"[0-9]{1,9}",value) or not 1000<=int(value)<=100000000:abort(400)
+                db.execute("INSERT INTO billing_prices VALUES (?,?) ON CONFLICT(product) DO UPDATE SET price=excluded.price",(key,int(value)))
+        return redirect(url_for("telegram_settings"),303)
+    @app.get("/transactions")
+    def transactions():
+        with connect() as db:rows=history(db,None if g.admin else g.user["id"])
+        return render_template("transactions.html",page="transactions",rows=rows,stamp=stamp)
+    @app.get("/admin/users")
+    def user_directory():
+        owner()
+        with connect() as db:
+            rows=db.execute("""SELECT u.id,u.username,u.first_name,u.last_name,u.email,u.created,u.role,u.plan,u.subscription_start,u.subscription_end,u.wallet_toman,u.traffic_gb,
+              l.telegram_id,t.ingress_bytes,t.updated,(SELECT count(*) FROM cluster_destinations d WHERE d.user_id=u.id) AS outputs,
+              (SELECT count(*) FROM payment_orders p WHERE p.user_id=u.id) AS orders FROM users u LEFT JOIN tg_links l ON l.user_id=u.id LEFT JOIN usage_totals t ON t.user_id=u.id ORDER BY u.id DESC LIMIT 200""").fetchall()
+        return render_template("users.html",page="user_directory",rows=rows,stamp=stamp)
+    @app.post("/admin/card/<int:oid>/<action>")
+    def card_review(oid,action):
+        uid=owner()
+        if action not in ("approve","reject"):abort(404)
+        try:
+            with connect() as db:
+                db.execute("BEGIN IMMEDIATE");review(db,uid,oid,action=="approve")
+        except ValueError:abort(409)
+        return redirect(url_for("transactions"),303)
+    @app.post("/card/order")
+    def card_order():
+        uid=customer()
+        kind=request.form.get("kind","");product=request.form.get("product","")
+        amount=request.form.get("amount","0")
+        try:
+            with connect() as db:
+                db.execute("BEGIN IMMEDIATE");row=new_order(db,uid,kind,product,int(amount),request.form.get("nonce",""))
+        except (ValueError,OverflowError):abort(409)
+        return redirect(url_for("card_detail",oid=row["id"]),303)
+    @app.get("/card/<int:oid>")
+    def card_detail(oid):
+        with connect() as db:
+            row=db.execute("SELECT * FROM payment_orders WHERE id=? AND user_id=?",(oid,customer())).fetchone();cfg=config(db)
+        if not row:abort(404)
+        return render_template("card.html",page="transactions",row=row,cfg=cfg)
+    @app.post("/card/<int:oid>/cancel")
+    def card_cancel(oid):
+        with connect() as db:
+            db.execute("UPDATE payment_orders SET status='cancelled',reviewed=? WHERE id=? AND user_id=? AND status='awaiting'",(int(time.time()),oid,customer()))
+        return redirect(url_for("transactions"),303)
