@@ -271,3 +271,6 @@ bandwidth enforcement and automatic failover require additional validation.
 Do not expose to untrusted public users without integration/security testing.
 
 The Servers page can issue the same single-use enrollment code as the master CLI. Node media control and RTSP reader access require derived local credentials in addition to loopback-only binding. Actual Internet bandwidth and full relay integration remain to be tested.
+
+## v0.8.0 billing and master relay
+Prices are integer tomans (250 means 250,000). Customers need an active subscription; existing unassigned subscriptions require purchase. Same-plan renewal extends expiry; cross-plan switching is blocked until expiry. Owner manually verifies payment and approves a top-up once. Domestic traffic catalog is visible but purchases are disabled pending metering. Master update attempts an isolated user relay on TCP 11937; allow this port in provider firewall and verify readiness. Existing nodes need d restream update to support Gold/Platinum. Admin legacy ingest stays unchanged. Capacity estimates and actual end-to-end relay tests remain necessary.

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.8.0 — subscription commerce and role-specific dashboards
+- Bronze/Silver/Gold/Platinum 30-day subscriptions, wallet debit and owner-reviewed top-up requests; enforce per-plan destination caps and expiration.
+- Distinct user, administrator and owner dashboard data; plan-aware server availability and average bitrate indicators.
+- Domestic traffic package price catalog (purchase disabled pending verified traffic metering).
+- Automatic independent master relay on TCP 11937, preserving existing admin ingest and other services. Updated workers support five outputs.
+
 ## v0.7.5 — Premium Auth UI
 - Redesign both authentication modes with branded glass cards, icon fields, segmented navigation, accessible inline states, grouped birth date, secure CTA and local password strength feedback.
 - Preserve FA/EN, existing form contracts, five-second motion, official artwork and server-side validation. Mobile prioritizes the form and keeps the motion below it.

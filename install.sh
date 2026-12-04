@@ -62,6 +62,7 @@ if [[ "$role" == master ]]; then
     docker compose -p d-restream up -d --wait --wait-timeout 90
     docker compose -p d-restream exec panel python -c 'from app import connect; from portal import configure_owner; configure_owner(connect,rename=True)'
     bash scripts/domain-ssl.sh "$domain" master
+    if ! bash scripts/master-relay.sh; then echo "WARNING: Master relay setup failed; check logs." >&2; fi
     bash scripts/install-cli.sh
     echo "Master installed: https://$domain/"
     echo "Generate one-time node code: d restream enroll"

@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 domain=$1
+port=${2:-11936}
+[[ "$port" == 11936 || "$port" == 11937 ]] || exit 1
 [[ "$domain" =~ ^[a-z0-9][a-z0-9.-]*\.[a-z]{2,63}$ && "$domain" != *..* ]] || exit 1
 root=/opt/d-restream
 install -d -m 0700 "$root/runtime/node"
 lineage=/etc/letsencrypt/live/$domain
 install -m 0600 "$lineage/privkey.pem" "$root/runtime/node/privkey.pem"
 install -m 0644 "$lineage/fullchain.pem" "$root/runtime/node/fullchain.pem"
-cat > "$root/runtime/node/mediamtx.yml" <<'EOF'
+cat > "$root/runtime/node/mediamtx.yml" <<EOF
 logLevel: error
 authMethod: http
 authHTTPAddress: http://127.0.0.1:19090/auth
@@ -19,7 +21,7 @@ rtspAddress: 127.0.0.1:18554
 rtspTransports: [tcp]
 rtmp: true
 rtmpEncryption: strict
-rtmpsAddress: :11936
+rtmpsAddress: :$port
 rtmpServerCert: /config/fullchain.pem
 rtmpServerKey: /config/privkey.pem
 hls: false

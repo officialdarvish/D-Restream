@@ -19,4 +19,5 @@ fi
 install -d -m 0700 /etc/d-restream
 if [[ ! -e /etc/d-restream/role ]]; then printf "master\n" > /etc/d-restream/role; fi
 bash scripts/install-cli.sh
+if ! bash scripts/master-relay.sh; then echo "WARNING: Master relay not ready. Existing panel remains available; check certificate, ports and worker logs." >&2; fi
 echo "Update applied. Verify web panel and OBS before broadcasting."
