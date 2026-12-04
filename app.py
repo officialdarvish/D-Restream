@@ -240,6 +240,10 @@ def supervise():
             app.logger.warning("Relay supervision failed; retrying.")
         time.sleep(3)
 
+@app.before_request
+def request_timer():
+    g.request_start=time.monotonic()
+
 install_portal(app, connect, BOX, PASSWORD, CSRF)
 install_cluster(app, connect, BOX)
 install_billing(app, connect)
@@ -251,6 +255,7 @@ def headers(response):
     if request.endpoint=="static" and response.status_code in (200,304):
         response.headers["Cache-Control"]="public, max-age=86400" if not request.args.get("v") else "public, max-age=604800"
     else:response.headers["Cache-Control"]="no-store"
+    response.headers["Server-Timing"]="app;dur=%.1f"%((time.monotonic()-getattr(g,"request_start",time.monotonic()))*1000)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self'; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"

@@ -146,7 +146,8 @@ def main():
             except Exception:
                 with LOCK:
                     if time.monotonic()-last_contact>=20: allowed={}
-                    desired=dict(allowed)
+                    desired={k:v for k,v in allowed.items() if not v.get("metered",False)}
+                    allowed=desired
             # Drop released, revoked or excessive-rate publishers. The first
             # sample establishes a baseline; enforce a conservative 8 Mbps cap.
             for row in rows:

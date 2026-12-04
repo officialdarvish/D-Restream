@@ -98,6 +98,14 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(self.client.post("/admin/billing/"+str(topup)+"/approve",base_url=self.base,data={"csrf":csrf()}).status_code,409)
         with connect() as db:
             self.assertEqual(db.execute("SELECT wallet_toman FROM users WHERE id=?",(uid,)).fetchone()[0],150000)
+    def test_static_cache_only(self):
+        r=self.client.get("/static/portal.css?v=082",base_url=self.base)
+        self.assertEqual(r.status_code,200)
+        self.assertIn("public",r.headers["Cache-Control"])
+        self.assertIn("max-age=604800",r.headers["Cache-Control"])
+        self.assertIn("app;dur=",r.headers["Server-Timing"])
+        r=self.client.get("/login",base_url=self.base)
+        self.assertEqual(r.headers["Cache-Control"],"no-store")
     def test_guest_and_owner(self):
         self.assertEqual(self.client.get("/",base_url=self.base).status_code,302)
         self.assertEqual(self.client.get("/api/status",base_url=self.base).status_code,401)

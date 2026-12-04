@@ -57,7 +57,7 @@ def install_billing(app,connect):
             plans,traffic=catalog(db)
             ready=traffic_ready(db)
             requests=db.execute("SELECT id,amount,status FROM topups WHERE user_id=? ORDER BY id DESC LIMIT 20",(uid,)).fetchall()
-        return render_template("billing.html",page=kind,account=row,limit=limit,plans=plans,traffic=traffic,traffic_ready=ready,topups=requests,nonce=secrets.token_urlsafe(24),notice=request.args.get("notice",""))
+        return render_template("billing.html",page=kind,account=row,limit=limit,plans=plans,traffic=traffic,traffic_ready=ready,topups=requests,nonce=secrets.token_urlsafe(24),traffic_nonces={gb:secrets.token_urlsafe(24) for gb in traffic},notice=request.args.get("notice",""))
     @app.get("/subscriptions")
     def subscriptions():return page("subscriptions")
     @app.get("/traffic")

@@ -21,6 +21,7 @@ def init_telegram(db):
     db.execute("CREATE TABLE IF NOT EXISTS payment_failures(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),product TEXT NOT NULL,amount INTEGER NOT NULL,reason TEXT NOT NULL,created INTEGER NOT NULL,nonce TEXT NOT NULL UNIQUE)")
     db.execute("CREATE TABLE IF NOT EXISTS usage_samples(node_id INTEGER NOT NULL,user_id INTEGER NOT NULL,session TEXT NOT NULL,bytes INTEGER NOT NULL,PRIMARY KEY(node_id,user_id,session))")
     db.execute("CREATE TABLE IF NOT EXISTS usage_totals(user_id INTEGER PRIMARY KEY REFERENCES users(id),ingress_bytes INTEGER NOT NULL DEFAULT 0,updated INTEGER NOT NULL)")
+    if "iran_bytes" not in {r["name"] for r in db.execute("PRAGMA table_info(usage_totals)")}:db.execute("ALTER TABLE usage_totals ADD COLUMN iran_bytes INTEGER NOT NULL DEFAULT 0")
 def setting(db,key,default=""):
     r=db.execute("SELECT value FROM tg_settings WHERE key=?",(key,)).fetchone()
     return r[0] if r else default
@@ -107,7 +108,7 @@ def record_usage(db,nid,items,now,metered=False):
         delta=max(0,count-(old[0] if old else 0))
         db.execute("INSERT INTO usage_samples VALUES (?,?,?,?) ON CONFLICT(node_id,user_id,session) DO UPDATE SET bytes=max(bytes,excluded.bytes)",(nid,uid,session,count))
         if metered and delta:db.execute("UPDATE users SET traffic_bytes=max(0,traffic_bytes-?) WHERE id=?",(delta,uid))
-        db.execute("INSERT INTO usage_totals VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET ingress_bytes=ingress_bytes+excluded.ingress_bytes,updated=excluded.updated",(uid,delta,now))
+        db.execute("INSERT INTO usage_totals(user_id,ingress_bytes,updated,iran_bytes) VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET ingress_bytes=ingress_bytes+excluded.ingress_bytes,iran_bytes=iran_bytes+excluded.iran_bytes,updated=excluded.updated",(uid,delta,now,delta if metered else 0))
 def usage(db,uid):
     row=db.execute("SELECT ingress_bytes,updated FROM usage_totals WHERE user_id=?",(uid,)).fetchone()
     return dict(row) if row else None
@@ -126,7 +127,7 @@ def history(db,uid=None,page=1):
     return db.execute("SELECT id,user_id,kind,product,amount,status,created,reviewed,'card' AS channel FROM payment_orders"+where+
       " UNION ALL SELECT id,user_id,'wallet','',amount,status,created,reviewed,'legacy' FROM topups"+where+
       " UNION ALL SELECT id,user_id,kind,'',abs(amount),'approved',created,created,'wallet' FROM wallet_entries WHERE kind IN ('subscription','traffic')"+(" AND user_id=?" if uid is not None else "")+
-      " UNION ALL SELECT id,user_id,\'subscription\',product,amount,reason,created,created,\'wallet\' FROM payment_failures"+where+
+      " UNION ALL SELECT id,user_id,CASE WHEN product LIKE 'gb:%' THEN 'traffic' ELSE 'subscription' END,product,amount,reason,created,created,\'wallet\' FROM payment_failures"+where+
       " ORDER BY created DESC, id DESC LIMIT 51 OFFSET ?",args+args+args+args+((page-1)*50,)).fetchall()
 def install_telegram(app,connect,box):
     from telegram_bot import api
@@ -206,8 +207,8 @@ def install_telegram(app,connect,box):
         owner()
         current=max(1,min(100000,request.args.get("p",1,type=int)))
         with connect() as db:
-            rows=db.execute("""SELECT u.id,u.username,u.first_name,u.last_name,u.email,u.created,u.role,u.plan,u.subscription_start,u.subscription_end,u.wallet_toman,u.traffic_gb,
-              l.telegram_id,t.ingress_bytes,t.updated,(SELECT count(*) FROM cluster_destinations d WHERE d.user_id=u.id) AS outputs,
+            rows=db.execute("""SELECT u.id,u.username,u.first_name,u.last_name,u.email,u.created,u.role,u.plan,u.subscription_start,u.subscription_end,u.wallet_toman,u.traffic_gb,u.traffic_bytes,
+              l.telegram_id,t.ingress_bytes,t.iran_bytes,t.updated,(SELECT count(*) FROM cluster_destinations d WHERE d.user_id=u.id) AS outputs,
               (SELECT count(*) FROM payment_orders p WHERE p.user_id=u.id) AS orders FROM users u LEFT JOIN tg_links l ON l.user_id=u.id LEFT JOIN usage_totals t ON t.user_id=u.id ORDER BY u.id DESC LIMIT 51 OFFSET ?""",((current-1)*50,)).fetchall()
         return render_template("users.html",page="user_directory",rows=rows[:50],stamp=stamp,current=current,more=len(rows)>50)
     @app.get("/admin/card/<int:oid>/receipt")
@@ -238,7 +239,7 @@ def install_telegram(app,connect,box):
         try:
             with connect() as db:
                 db.execute("BEGIN IMMEDIATE");row=new_order(db,uid,kind,product,int(amount),request.form.get("nonce",""))
-        except (ValueError,OverflowError):return redirect(url_for("wallet" if kind=="wallet" else "subscriptions",notice="card_unavailable"),303)
+        except (ValueError,OverflowError):return redirect(url_for("wallet" if kind=="wallet" else "traffic_shop" if kind=="traffic" else "subscriptions",notice="card_unavailable"),303)
         return redirect(url_for("card_detail",oid=row["id"]),303)
     @app.get("/card/<int:oid>")
     def card_detail(oid):

@@ -41,6 +41,14 @@ class TelegramTest(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT traffic_bytes FROM users WHERE id=2").fetchone()[0],600)
         item["bytes"]=900;record_usage(self.db,1,[item],3,metered=False)
         self.assertEqual(self.db.execute("SELECT traffic_bytes FROM users WHERE id=2").fetchone()[0],600)
+    def test_traffic_purchase(self):
+        self.db.execute("INSERT INTO nodes VALUES ('iran',1,1,0,?)",(int(time.time()),))
+        row=new_order(self.db,2,"traffic","10",0,secrets.token_urlsafe(24))
+        self.assertEqual(row["amount"],60000)
+        attach_receipt(self.db,self.box,2,row["id"],"file","trafficunique",100)
+        review(self.db,1,row["id"],True)
+        self.assertEqual(self.db.execute("SELECT traffic_bytes FROM users WHERE id=2").fetchone()[0],10*10**9)
+        with self.assertRaises(ValueError):review(self.db,1,row["id"],True)
     def test_usage_dedup(self):
         self.db.execute("INSERT INTO cluster_streams VALUES (2,1)")
         item=dict(uid=2,session="a"*36,bytes=1000)

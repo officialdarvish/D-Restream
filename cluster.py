@@ -158,7 +158,9 @@ def install_cluster(app, connect, box):
             streams=[]
             for row in db.execute("SELECT s.*,u.username FROM cluster_streams s JOIN users u ON u.id=s.user_id WHERE s.node_id=? AND s.expires>?",(nid,now)):
                 account,limit=entitlement(db,row["user_id"],now)
-                if node["traffic_mode"]=="iran" and (data.get("meter_version")!=1 or account["traffic_bytes"]<=0):continue
+                if node["traffic_mode"]=="iran" and (data.get("meter_version")!=1 or account["traffic_bytes"]<=0):
+                    db.execute("DELETE FROM cluster_streams WHERE user_id=?",(row["user_id"],))
+                    continue
                 if not limit or limit>(5 if data.get("max_outputs")==5 else 3):continue
                 targets=[{"id":r["id"],"url":box.decrypt(r["target"]).decode()} for r in db.execute("SELECT id,target FROM cluster_destinations WHERE user_id=? AND enabled=1 ORDER BY id LIMIT ?",(row["user_id"],limit))]
                 streams.append(dict(id=row["user_id"],username=row["username"],key=box.decrypt(row["secret"]).decode(),targets=targets,metered=node["traffic_mode"]=="iran",remaining_bytes=account["traffic_bytes"] if node["traffic_mode"]=="iran" else None))

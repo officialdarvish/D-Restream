@@ -201,3 +201,5 @@ html[dir=rtl] .auth-premium .auth-submit>.auth-icon,html[dir=rtl] .auth-premium 
 @media(max-width:750px){.sidebar-modern.open{overflow-y:auto}.sidebar-modern .sidefoot{margin-top:auto}}
 /* Remove expensive background filters on low-powered displays; keep the branded motion. */
 @media(max-width:750px){.ambient i:nth-child(3){display:none}.auth-motion-art [filter]{filter:none}.auth-premium .auth-card{box-shadow:0 10px 24px #02071155}}
+
+.node-meter progress:indeterminate{opacity:.45}.node-actions form:has(button:disabled){opacity:.7}.node-grid .node-empty{grid-column:1/-1;color:var(--muted)}
