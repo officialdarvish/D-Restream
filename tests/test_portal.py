@@ -49,7 +49,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
                     self.assertIn('portal.css?v=088',html)
-                    self.assertIn('v0.8.16',html)
+                    self.assertIn('v0.8.17',html)
                     self.assertIn('auth.js?v=085',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
@@ -356,6 +356,12 @@ class PortalTest(unittest.TestCase):
         path="/my-stream/destinations/"+str(i)+"/edit"
         with connect() as db:
             csrf=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
+        page=self.client.get("/my-destinations?lang=en",base_url=self.base).get_data(as_text=True)
+        for p in ("aparat","kick","youtube","telelive","twitch"):
+            self.assertIn('value="'+p+'"',page)
+        health=self.client.get("/api/my-stream/outputs",base_url=self.base).get_json()["destinations"]
+        self.assertIn(str(i),health)
+        self.assertNotIn(str(other_id),health)
         data={"csrf":csrf,"name":"My stream","platform":"youtube","server":"","key":""}
         html=self.client.get("/my-destinations?lang=en",base_url=self.base).get_data(as_text=True)
         self.assertIn(path,html);self.assertNotIn("old-secret",html)
