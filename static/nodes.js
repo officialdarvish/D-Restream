@@ -21,7 +21,8 @@ function renderCard(n,data){
  const card=el("article",undefined,"node-compact");card.dataset.load=n.load===null?"unknown":n.load>=80?"high":n.load>=50?"medium":"low";
  if(data.preferred===n.id)card.classList.add("selected");
  const heading=el("div",undefined,"node-top"),identity=el("div",undefined,"node-identity"),symbol=el("span",undefined,"node-symbol"),names=el("div");
- names.append(el("h3",n.name),el("small",(n.is_master?tr("مستر · ","Master · "):"")+(n.traffic_mode==="iran"?tr("ایران · حجمی","Iran · metered"):tr("خارج · نامحدود","Foreign · unlimited"))));
+ const name=el("h3",n.name);name.dir="auto";
+ names.append(name,el("small",(n.is_master?tr("مستر · ","Master · "):"")+(n.traffic_mode==="iran"?tr("ایران · حجمی","Iran · metered"):tr("خارج · نامحدود","Foreign · unlimited"))));
  symbol.append(serverIcon());identity.append(symbol,names);heading.append(identity,el("span",status(n),"node-state "+(n.selectable?"good":"bad")));card.append(heading);
  const meter=el("div",undefined,"node-meter"),caption=el("div",undefined,"node-meter-caption");caption.append(el("span",tr("فشار سرور","Server load")),el("b",num(n.load===null?null:Math.min(100,n.load),"%")));const progress=el("progress");progress.max=100;if(n.load!==null)progress.value=Math.max(0,Math.min(100,n.load));progress.setAttribute("aria-label",tr("فشار سرور","Server load"));meter.append(caption,progress);const ticks=el("div",undefined,"node-meter-ticks");ticks.append(el("small","0%"),el("small","80%"),el("small","100%"));meter.append(ticks);card.append(meter);
  const details=el("div",undefined,"node-micro");for(const [k,v] of [[tr("خروجی","Out"),kb(n.tx)],[tr("آزاد","Free"),kb(n.free_mbps)],[tr("کاربر","Users"),num(n.active_users)]]){const x=el("span",k);x.append(el("b",v));details.append(x);}card.append(details);
