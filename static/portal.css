@@ -28,3 +28,21 @@ input.field-valid,select.field-valid,textarea.field-valid{border-color:var(--fie
 
 /* Official supplied D Restream artwork. */
 .wordmark{width:240px;height:auto;object-fit:contain;display:block}.auth-top .brand{max-width:min(240px,65%)}.sidebar .wordmark{width:100%;max-width:208px}.auth-top .wordmark{max-width:100%}@media(max-width:420px){.auth-top .wordmark{width:180px}}
+
+/* Shared auth motion imported from the supplied SVG (v0.7.2). */
+.auth-motion-art{display:block;width:100%;height:auto;max-height:380px;margin:12px auto;direction:ltr;overflow:hidden}
+.auth-motion-art .packet{fill:none;stroke-width:3.5;stroke-linecap:round;stroke-dasharray:12 112;stroke-dashoffset:12;opacity:0;animation:dr-motion-input 5s linear infinite}
+.auth-motion-art .packet.out{animation-name:dr-motion-output}
+.auth-motion-art .ring{fill:none;stroke:#79AAFF;stroke-width:1.2;transform-box:fill-box;transform-origin:center;opacity:0;animation:dr-motion-ring 5s ease-out infinite}
+.auth-motion-art .core-light{animation:dr-motion-core 5s ease-in-out infinite}
+.auth-motion-art .source-light{animation:dr-motion-source 5s ease-in-out infinite}
+.auth-motion-art .destination-light{animation:dr-motion-destination 5s ease-in-out infinite}
+@keyframes dr-motion-input{0%{stroke-dashoffset:12;opacity:0}4%{opacity:1}28%{stroke-dashoffset:-100;opacity:1}32%,100%{stroke-dashoffset:-112;opacity:0}}
+@keyframes dr-motion-output{0%,30%{stroke-dashoffset:12;opacity:0}34%{opacity:1}64%{stroke-dashoffset:-100;opacity:1}69%,100%{stroke-dashoffset:-112;opacity:0}}
+@keyframes dr-motion-ring{0%,25%{transform:scale(.88);opacity:0}31%{opacity:.7}62%,100%{transform:scale(1.35);opacity:0}}
+@keyframes dr-motion-core{0%,22%,100%{opacity:.25}35%,51%{opacity:1}75%{opacity:.25}}
+@keyframes dr-motion-source{0%,100%{opacity:.35}8%,20%{opacity:1}32%{opacity:.35}}
+@keyframes dr-motion-destination{0%,57%,100%{opacity:.27}66%,79%{opacity:1}94%{opacity:.27}}
+@media(max-width:850px){.auth-motion-art{max-height:235px;margin:0 auto}.auth-hero{min-width:0}}
+@media(max-width:420px){.auth-motion-art{max-height:200px}}
+@media(prefers-reduced-motion:reduce){.auth-motion-art .packet,.auth-motion-art .ring{animation:none;opacity:0}.auth-motion-art .core-light,.auth-motion-art .source-light,.auth-motion-art .destination-light{animation:none;opacity:.65}}
