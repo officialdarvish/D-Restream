@@ -18,6 +18,7 @@ def init_telegram(db):
     db.execute("""CREATE TABLE IF NOT EXISTS tg_outbox(id INTEGER PRIMARY KEY, target INTEGER NOT NULL,text TEXT NOT NULL,
         ref TEXT NOT NULL UNIQUE, order_id INTEGER, attempts INTEGER NOT NULL DEFAULT 0,next_attempt INTEGER NOT NULL DEFAULT 0,sent INTEGER NOT NULL DEFAULT 0)""")
     db.execute("CREATE TABLE IF NOT EXISTS tg_runtime(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS payment_failures(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),product TEXT NOT NULL,amount INTEGER NOT NULL,reason TEXT NOT NULL,created INTEGER NOT NULL,nonce TEXT NOT NULL UNIQUE)")
     db.execute("CREATE TABLE IF NOT EXISTS usage_samples(node_id INTEGER NOT NULL,user_id INTEGER NOT NULL,session TEXT NOT NULL,bytes INTEGER NOT NULL,PRIMARY KEY(node_id,user_id,session))")
     db.execute("CREATE TABLE IF NOT EXISTS usage_totals(user_id INTEGER PRIMARY KEY REFERENCES users(id),ingress_bytes INTEGER NOT NULL DEFAULT 0,updated INTEGER NOT NULL)")
 def setting(db,key,default=""):
@@ -91,6 +92,17 @@ def review(db,owner,oid,approve):
         db.execute("INSERT INTO wallet_entries(user_id,kind,amount,reference,created) VALUES (?,?,?,?,?)",(uid,"card_"+row["kind"],row["amount"] if row["kind"]=="wallet" else -row["amount"],"card:"+str(oid),now))
     db.execute("UPDATE payment_orders SET status=?,reviewed=?,reviewer=? WHERE id=?",("approved" if approve else "rejected",now,owner,oid))
     notify(db,uid,"پرداخت #"+str(oid)+(" تأیید شد." if approve else " رد شد."),"review:"+str(oid))
+def record_usage(db,nid,items,now):
+    if not isinstance(items,list) or len(items)>1000:raise ValueError("invalid usage")
+    for item in items:
+        if not isinstance(item,dict):raise ValueError("invalid usage")
+        uid=item.get("uid");session=item.get("session");count=item.get("bytes")
+        if type(uid) is not int or not 1<=uid<2**63 or not isinstance(session,str) or not re.fullmatch(r"[a-fA-F0-9-]{36}",session) or type(count) is not int or not 0<=count<=10**15:raise ValueError("invalid usage")
+        if not db.execute("SELECT 1 FROM cluster_streams WHERE node_id=? AND user_id=?",(nid,uid)).fetchone():continue
+        old=db.execute("SELECT bytes FROM usage_samples WHERE node_id=? AND user_id=? AND session=?",(nid,uid,session)).fetchone()
+        delta=max(0,count-(old[0] if old else 0))
+        db.execute("INSERT INTO usage_samples VALUES (?,?,?,?) ON CONFLICT(node_id,user_id,session) DO UPDATE SET bytes=max(bytes,excluded.bytes)",(nid,uid,session,count))
+        db.execute("INSERT INTO usage_totals VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET ingress_bytes=ingress_bytes+excluded.ingress_bytes,updated=excluded.updated",(uid,delta,now))
 def usage(db,uid):
     row=db.execute("SELECT ingress_bytes,updated FROM usage_totals WHERE user_id=?",(uid,)).fetchone()
     return dict(row) if row else None
@@ -109,7 +121,8 @@ def history(db,uid=None):
     return db.execute("SELECT id,user_id,kind,product,amount,status,created,reviewed,'card' AS channel FROM payment_orders"+where+
       " UNION ALL SELECT id,user_id,'wallet','',amount,status,created,reviewed,'legacy' FROM topups"+where+
       " UNION ALL SELECT id,user_id,kind,'',abs(amount),'approved',created,created,'wallet' FROM wallet_entries WHERE kind='subscription'"+(" AND user_id=?" if uid is not None else "")+
-      " ORDER BY created DESC LIMIT 200",args+args+args).fetchall()
+      " UNION ALL SELECT id,user_id,\'subscription\',product,amount,reason,created,created,\'wallet\' FROM payment_failures"+where+
+      " ORDER BY created DESC LIMIT 200",args+args+args+args).fetchall()
 def install_telegram(app,connect,box):
     from telegram_bot import api
     def owner():

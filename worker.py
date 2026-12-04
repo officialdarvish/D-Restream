@@ -134,8 +134,13 @@ def main():
             ready={r["name"] for r in rows if r.get("ready")}
             with LOCK: current=dict(allowed)
             active=[v["id"] for k,v in current.items() if k in ready]
+            usage=[]
+            for row in rows:
+                path=row.get("name");sid=(row.get("source") or {}).get("id","");count=row.get("inboundBytes",row.get("bytesReceived"))
+                if path in current and path in ready and re.fullmatch(r"[a-fA-F0-9-]{36}",sid) and type(count) is int and count>=0:
+                    usage.append(dict(uid=current[path]["id"],session=sid,bytes=count))
             try:
-                result=call(endpoint+"/api/cluster/poll",dict(metrics,active=active,ready=media_ready,max_outputs=5),conf["token"])
+                result=call(endpoint+"/api/cluster/poll",dict(metrics,active=active,ready=media_ready,max_outputs=5,usage=usage),conf["token"])
                 desired={"live/"+s["key"]:s for s in result["streams"] if re.fullmatch(r"[A-Za-z0-9_-]{43}",s["key"])}
                 with LOCK: allowed=desired;last_contact=time.monotonic()
             except Exception:

@@ -112,8 +112,10 @@ def install_billing(app,connect):
             if prior:
                 if prior["user_id"]!=uid:abort(409)
                 return redirect(url_for("subscriptions",notice="purchased"),303)
-            if limit and row["plan"]!=plan:return redirect(url_for("subscriptions",notice="active_plan"),303)
-            if row["wallet_toman"]<item["price"]:return redirect(url_for("subscriptions",notice="insufficient"),303)
+            failure="active_plan" if limit and row["plan"]!=plan else "insufficient" if row["wallet_toman"]<item["price"] else None
+            if failure:
+                db.execute("INSERT OR IGNORE INTO payment_failures(user_id,product,amount,reason,created,nonce) VALUES (?,?,?,?,?,?)",(uid,plan,item["price"],failure,now,nonce))
+                return redirect(url_for("subscriptions",notice=failure),303)
             db.execute("INSERT INTO purchase_requests VALUES (?,?,?)",(nonce,uid,now))
             activate_plan(db,uid,plan,now)
             db.execute("UPDATE users SET wallet_toman=wallet_toman-? WHERE id=?",(item["price"],uid))

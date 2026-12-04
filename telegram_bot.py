@@ -58,6 +58,8 @@ def handle(connect,box,token,update):
         if customer:rows=[[btn("💎 خرید اشتراک","plans"),btn("📦 شارژ حجم","traffic")],[btn("💳 شارژ کیف پول","wallet"),btn("🧾 ثبت رسید","orders")]]+rows
         if owner:rows.append([btn("⚙ تنظیمات ربات","settings")])
         return render(token,tid,"D Restream | منوی اصلی",rows,mid,back=None)
+    if action in ("support","account","settings","orders","traffic","plans") or msg in ("/support","/paysupport"):
+        with connect() as db:state(db,tid)
     if action=="support" or msg in ("/support","/paysupport"):
         return render(token,tid,"برای پیگیری پرداخت، شماره سفارش را به پشتیبانی اعلام کنید.",[[link("پشتیبانی","https://t.me/"+cfg["support"][1:])]] if cfg["support"] else [[link("حساب سایت",site+"/profile")]],mid)
     if action=="account":

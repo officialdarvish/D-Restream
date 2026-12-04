@@ -139,6 +139,9 @@ def install_cluster(app, connect, box):
             db.execute("BEGIN IMMEDIATE")
             node=node_auth(db)
             nid=node["id"]
+            from telegram_payments import record_usage
+            try:record_usage(db,nid,data.get("usage",[]),now)
+            except ValueError:abort(400)
             db.execute("DELETE FROM cluster_streams WHERE expires<=? OR user_id IN (SELECT id FROM users WHERE plan IS NULL OR plan NOT IN ('bronze','silver','gold','platinum') OR subscription_start IS NULL OR subscription_start>? OR subscription_end IS NULL OR subscription_end<=?)",(now,now,now))
             db.execute("UPDATE cluster_streams SET active=0 WHERE node_id=?",(nid,))
             for uid in set(active):
