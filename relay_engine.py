@@ -54,8 +54,8 @@ def kick_target(target):
 
 def kick_encode_options(tier=0):
     # Keep aspect ratio, avoid upscaling, enforce even dimensions and a fixed
-    # 30 fps cadence. Bound encoder threads to reduce contention on small VPSes.
-    width,height,bitrate,preset=(854,480,2500,"ultrafast") if tier else (1280,720,4500,"veryfast")
+    # cadence capped at 30 fps. Bound encoder threads to reduce contention on small VPSes.
+    width,height,bitrate,preset=(854,480,2500,"superfast") if tier else (1280,720,4500,"veryfast")
     return [
         "-filter_threads", "1",
         "-vf", f"scale=w='min({width},iw)':h='min({height},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,fps='if(isnan(source_fps),30,min(source_fps,30))'",
@@ -97,7 +97,7 @@ def relay_command(source, target=None, *, hls_dir=None, platform=None, kick_tier
     return args + [target]
 
 class Relay:
-    def __init__(self, source, target=None, hls_dir=None, platform=None):
+    def __init__(self, source, target=None, hls_dir=None, platform=None, kick_tier=0):
         self.error = None
         self.kick_tier = kick_tier if platform=="kick" else None
         self.slow_since = None
