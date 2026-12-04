@@ -88,7 +88,10 @@ def install_billing(app,connect):
         with connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row,limit=entitlement(db,uid,now)
-            if db.execute("SELECT 1 FROM purchase_requests WHERE nonce=?",(nonce,)).fetchone():return redirect(url_for("subscriptions",notice="purchased"),303)
+            prior=db.execute("SELECT user_id FROM purchase_requests WHERE nonce=?",(nonce,)).fetchone()
+            if prior:
+                if prior["user_id"]!=uid:abort(409)
+                return redirect(url_for("subscriptions",notice="purchased"),303)
             if limit and row["plan"]!=plan:return redirect(url_for("subscriptions",notice="active_plan"),303)
             if row["wallet_toman"]<item["price"]:return redirect(url_for("subscriptions",notice="insufficient"),303)
             start=row["subscription_start"] if limit else now

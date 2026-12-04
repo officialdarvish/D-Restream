@@ -74,7 +74,7 @@ def candidates(db,now,outputs=2):
     eligible=[]
     for row in rows:
         pressure=node_pressure(db,row,now)
-        if pressure is not None and pressure<80 and row["worker_outputs"]>=outputs and max(pressure,100*(max(row["rx"],row["tx"])+outputs*RESERVE*1.1)/row["capacity"])<80 and pressure+100*outputs*RESERVE*1.1/row["capacity"]<=80:
+        if pressure is not None and pressure<80 and row["worker_outputs"]>=outputs and pressure+100*outputs*RESERVE*1.1/row["capacity"]<=80:
             eligible.append((pressure,row))
     return [r for _,r in sorted(eligible,key=lambda v:(v[0],v[1]["id"]))]
 
@@ -160,6 +160,7 @@ def install_cluster(app, connect, box):
         if not isinstance(data,dict) or not domain_ok(data.get("domain")): abort(400)
         with connect() as db:
             row=node_auth(db)
+            if row["is_master"]:abort(403)
             if db.execute("SELECT 1 FROM nodes WHERE id!=? AND (domain=? OR name=?)",(row["id"],data["domain"],data["domain"])).fetchone(): abort(409)
             db.execute("UPDATE nodes SET domain=?,name=?,relay_ready=0,last_seen=NULL WHERE id=?",(data["domain"],data["domain"],row["id"]))
         return jsonify(ok=True)
@@ -197,6 +198,8 @@ def install_cluster(app, connect, box):
             old=db.execute("SELECT * FROM cluster_streams WHERE user_id=?",(uid,)).fetchone()
             if old:
                 # A lease is sticky; never silently move a broadcast.
+                node=db.execute("SELECT * FROM nodes WHERE id=?",(old["node_id"],)).fetchone()
+                if not node or node["maintenance"] or not node["relay_ready"] or not node["last_seen"] or now-node["last_seen"]>=20 or node["worker_outputs"]<limit:abort(409)
                 if desired in ("auto",str(old["node_id"])):
                     db.execute("UPDATE cluster_streams SET expires=? WHERE user_id=?",(now+LEASE,uid))
                     return redirect(url_for("my_stream"),303)

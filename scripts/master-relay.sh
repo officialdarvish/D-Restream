@@ -8,6 +8,13 @@ domain=$(cat /etc/d-restream/domain 2>/dev/null || echo stream.botgiftshop.ir)
 lineage=/etc/letsencrypt/live/$domain
 [[ -s "$lineage/fullchain.pem" && -s "$lineage/privkey.pem" ]] || { echo "Master relay: TLS certificate unavailable"; exit 1; }
 conf=/etc/d-restream-node/node.json
+if [[ -s "$conf" ]]; then
+ python3 - "$conf" "$domain" <<'PY'
+import json,sys
+with open(sys.argv[1]) as f: c=json.load(f)
+if c.get("domain")!=sys.argv[2] or c.get("endpoint")!="https://"+sys.argv[2]:raise SystemExit("Existing node credentials do not match master domain")
+PY
+fi
 if [[ ! -s "$conf" ]]; then
  for port in 11937 18554 19997 19090; do
   if ss -H -ltn "sport = :$port" | grep -q .; then echo "Master relay port $port occupied"; exit 1; fi
@@ -35,6 +42,7 @@ fi
 # Reuse worker, but keep public relay on 11937, separate from legacy admin 11936.
 bash scripts/node-media.sh "$domain" 11937
 bash scripts/worker-service.sh
+install -d -m 0755 /etc/letsencrypt/renewal-hooks/deploy
 install -m 0700 scripts/master-renew.sh /etc/letsencrypt/renewal-hooks/deploy/d-restream-master-relay
 echo "Master user relay configured: rtmps://$domain:11937/live"
 echo "Provider firewall must allow TCP 11937. Check readiness in the dashboard."

@@ -295,7 +295,8 @@ def install_portal(app, connect, box, password, csrf_secret):
                     d["load"]=None
                 d["free_mbps"]=round(max(0,r["capacity"]*(.8-pressure/100)),2) if d["online"] and pressure is not None else None
                 d["selectable"]=r["id"] in eligible
-                d["full"]=bool(d["online"] and r["relay_ready"] and not r["maintenance"] and (pressure is not None and pressure>=80 or r["id"] not in eligible and r["worker_outputs"]>= (limit or 2)))
+                d["full"]=bool(d["online"] and r["relay_ready"] and not r["maintenance"] and pressure is not None and (pressure>=80 or (r["worker_outputs"]>= (limit or 2) and r["id"] not in eligible)))
+                d["upgrade_required"]=bool(d["online"] and r["relay_ready"] and r["worker_outputs"]<(limit or 2))
                 result.append(d)
             return result,ranked[0]["id"] if ranked else None,limit
     def account_summary(db):

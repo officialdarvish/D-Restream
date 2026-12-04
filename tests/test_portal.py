@@ -66,6 +66,38 @@ class PortalTest(unittest.TestCase):
         with connect() as db:
             db.execute("UPDATE users SET subscription_start=NULL,subscription_end=NULL,wallet_toman=0 WHERE username='dashuser'")
         self.assertIn("No subscription",self.client.get("/?lang=en",base_url=self.base).get_data(as_text=True))
+    def test_purchase_and_topup(self):
+        import time
+        import secrets
+        with connect() as db:
+            db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",("buyeruser","A","B","2000-01-01","buyer@example.com",PH.hash("test-user-password"),1))
+            uid=db.execute("SELECT id FROM users WHERE username='buyeruser'").fetchone()[0]
+            db.execute("UPDATE users SET wallet_toman=300000,plan=NULL,subscription_start=NULL,subscription_end=NULL WHERE id=?",(uid,))
+        self.assertEqual(self.sign_in("buyeruser","test-user-password").status_code,303)
+        def csrf():
+            with connect() as db:
+                return db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
+        self.assertEqual(self.client.get("/admin/billing",base_url=self.base).status_code,403)
+        self.assertEqual(self.client.get("/subscriptions",base_url=self.base).status_code,200)
+        self.assertEqual(self.client.get("/traffic",base_url=self.base).status_code,200)
+        nonce=secrets.token_urlsafe(24)
+        for _ in range(2):
+            self.assertEqual(self.client.post("/subscriptions/buy/bronze",base_url=self.base,data={"csrf":csrf(),"nonce":nonce}).status_code,303)
+        with connect() as db:
+            row=db.execute("SELECT * FROM users WHERE id=?",(uid,)).fetchone()
+            self.assertEqual(row["wallet_toman"],50000)
+            self.assertEqual(row["subscription_end"]-row["subscription_start"],30*86400)
+            self.assertEqual(row["plan"],"bronze")
+        self.assertEqual(self.client.post("/wallet/request",base_url=self.base,data={"csrf":csrf(),"amount":"100000"}).status_code,303)
+        with connect() as db:
+            topup=db.execute("SELECT max(id) FROM topups WHERE user_id=?",(uid,)).fetchone()[0]
+        self.assertEqual(self.client.post("/admin/billing/"+str(topup)+"/approve",base_url=self.base,data={"csrf":csrf()}).status_code,403)
+        self.client.post("/logout",base_url=self.base,data={"csrf":csrf()})
+        self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
+        self.assertEqual(self.client.post("/admin/billing/"+str(topup)+"/approve",base_url=self.base,data={"csrf":csrf()}).status_code,303)
+        self.assertEqual(self.client.post("/admin/billing/"+str(topup)+"/approve",base_url=self.base,data={"csrf":csrf()}).status_code,409)
+        with connect() as db:
+            self.assertEqual(db.execute("SELECT wallet_toman FROM users WHERE id=?",(uid,)).fetchone()[0],150000)
     def test_guest_and_owner(self):
         self.assertEqual(self.client.get("/",base_url=self.base).status_code,302)
         self.assertEqual(self.client.get("/api/status",base_url=self.base).status_code,401)
