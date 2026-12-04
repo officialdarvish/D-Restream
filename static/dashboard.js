@@ -44,7 +44,8 @@ async function tick() {
         const labels={"tls":["خطای گواهی یا TLS","TLS/certificate error"],"closed":["قطع ارتباط با مقصد؛ آدرس و کلید استریم را بررسی کنید","Connection closed; verify destination URL and stream key"],"dns":["خطای DNS","DNS resolution error"],"timeout":["پایان مهلت اتصال","Connection timeout"],"authentication":["رد احراز هویت مقصد","Destination rejected authentication"],"codec":["کدک ناسازگار","Unsupported media codec"],"connection":["خطای شبکه","Network connection error"],"input":["خطای ورودی","Input stream error"],"unknown":["توقف FFmpeg","FFmpeg exited"],"stalled":["عدم پیشرفت ارسال","No media progress"],"start":["خطای اجرای FFmpeg","FFmpeg could not start"],"policy":["مقصد نامعتبر","Destination validation failed"]};
         const label=faUI?d.status:({"خاموش":"Disabled","انتظار ورودی":"Waiting for input","در انتظار اتصال":"Waiting to connect","ارسال فعال":"Sending","در حال اتصال":"Connecting","در حال تلاش مجدد":"Retrying"}[d.status]||d.status);
         const reason=Object.hasOwn(labels,d.error)?local(...labels[d.error]):"";
-        status.textContent=reason?label+" · "+reason:label;
+        const profile=d.profile==="kick-480"?"480p / 2500 kbps":d.profile==="kick-720"?"720p / 4500 kbps":"";
+        status.textContent=(reason?label+" · "+reason:label)+(profile?" · "+profile:"");
       }
       if(metrics) metrics.textContent=number(d.fps)+" FPS / "+number(d.kbps)+" kbps";
     }
@@ -63,7 +64,7 @@ tick();
 const presets = {
  youtube: ["rtmps://a.rtmps.youtube.com:443/live2", local("کلید YouTube Studio → Go Live را وارد کنید. آدرس قابل تغییر است.","Enter the key from YouTube Studio → Go Live. The URL can be edited.")],
  twitch: ["rtmp://live-fra.twitch.tv/app", local("کلید Creator Dashboard → Settings → Stream؛ سرور فرانکفورت پیشنهادی و قابل تغییر است.","Enter the key from Creator Dashboard → Settings → Stream; the Frankfurt server can be changed.")],
- kick: ["", local("آدرس و کلید Kick را وارد کنید؛ خروجی سازگار 720p/30 و CBR 4500 به‌صورت خودکار فعال است.","Enter your Kick URL and key; automatic 720p/30 CBR 4500 compatibility encoding is enabled.")],
+ kick: ["", local("آدرس و کلید Kick را وارد کنید؛ خروجی Kick خودکار تنظیم می‌شود؛ حداکثر 720p/30، کاهش خودکار تا 480p در صورت اختلال.","Enter your Kick URL and key; automatic Kick encoding up to 720p/30, with a 480p recovery profile is enabled.")],
  aparat: ["", local("آدرس سرور و کلید پخش را از داشبورد پخش زنده آپارات وارد کنید.","Enter the server URL and stream key from Aparat.")],
  telelive: ["", local("در صورت ارائه RTMP/RTMPS در داشبورد تله‌لایو، آدرس و کلید رسمی را وارد کنید.","If TeleLive provides RTMP/RTMPS, enter its official URL and key.")],
  facebook: ["", local("Server URL و Stream Key را از Facebook Live Producer کپی کنید.","Copy the server URL and key from Facebook Live Producer.")],
