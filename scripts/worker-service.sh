@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 cd /opt/d-restream
 install -d -m 0755 /usr/local/lib/d-restream-worker
-install -m 0644 worker.py node_agent.py cluster.py /usr/local/lib/d-restream-worker/
+install -m 0644 worker.py node_agent.py cluster.py relay_engine.py /usr/local/lib/d-restream-worker/
 cat > /etc/systemd/system/d-restream-worker.service <<'EOF'
 [Unit]
 Description=D Restream authorized relay worker
