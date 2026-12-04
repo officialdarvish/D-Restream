@@ -1,3 +1,7 @@
+FROM node:22-bookworm-slim AS player
+WORKDIR /player
+RUN npm install --ignore-scripts --no-audit --no-fund --save-exact hls.js@1.7.4
+
 FROM python:3.12-slim-bookworm
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
@@ -6,6 +10,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 RUN groupadd -g 10001 panel && useradd -u 10001 -g panel -M panel && mkdir -p /data && chown panel:panel /data
 COPY app.py .
 COPY templates/ templates/
+COPY static/ static/
+COPY --from=player /player/node_modules/hls.js/dist/hls.min.js /app/static/hls.min.js
 USER panel
 EXPOSE 8080
 CMD ["python", "-u", "app.py"]

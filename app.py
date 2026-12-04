@@ -9,11 +9,14 @@ import sqlite3
 import subprocess
 import threading
 import time
+import tempfile
+import uuid
+from pathlib import Path
 import urllib.request
 from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet
-from flask import Flask, abort, redirect, render_template, request, Response, url_for
+from flask import Flask, abort, redirect, render_template, request, Response, url_for, jsonify, send_from_directory
 from waitress import serve
 
 app = Flask(__name__)
@@ -30,6 +33,10 @@ online = None
 suggestion = ""
 last_suggestion = 0.0
 MAX_DESTINATIONS = 20
+preview = None
+preview_retry = 0.0
+input_kbps = None
+previous_sample = None
 
 def connect():
     db = sqlite3.connect(DB, timeout=10)
@@ -56,42 +63,75 @@ def target_url(server, key):
         raise ValueError("پورت نامعتبر است.")
     return server.rstrip("/") + "/" + key
 
-def input_ready():
+def input_sample():
     try:
         req = urllib.request.Request("http://media:9997/v3/paths/list")
         auth = base64.b64encode(("reader:" + READER).encode()).decode()
         req.add_header("Authorization", "Basic " + auth)
         with urllib.request.urlopen(req, timeout=2) as res:
             data = json.load(res)
-        return any(x.get("name") == "live/input" and x.get("ready") is True for x in data.get("items", []))
+        return next((x for x in data.get("items", []) if x.get("name") == "live/input"), {})
     except (OSError, ValueError):
         return None
 
 class Relay:
-    def __init__(self, target):
+    def __init__(self, target=None, hls_dir=None):
         source = "rtsp://reader:" + READER + "@media:8554/live/input"
         self.last = 0.0
         self.frames = 0
+        self.fps = None
+        self.sample_time = None
+        self.sample_frames = None
+        self.kbps = None
+        self.sample_bytes = None
+        self.stats_lock = threading.Lock()
         self.started = time.monotonic()
         args = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
                 "-rtsp_transport", "tcp", "-timeout", "10000000", "-i", source,
                 "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy",
-                "-progress", "pipe:1", "-nostats", "-f", "flv", target]
+                "-stats_period", "1", "-progress", "pipe:1", "-nostats"]
+        if hls_dir is None:
+            args += ["-f", "flv", target]
+        else:
+            args += ["-f", "hls", "-hls_time", "2", "-hls_list_size", "5",
+                     "-hls_flags", "delete_segments+temp_file+omit_endlist",
+                     "-hls_segment_filename", str(hls_dir / "seg%09d.ts"),
+                     str(hls_dir / "index.m3u8")]
         self.proc = subprocess.Popen(args, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL, text=True, bufsize=1)
         threading.Thread(target=self.read_progress, daemon=True).start()
 
     def read_progress(self):
+        report = {}
         with self.proc.stdout as pipe:
             for line in pipe:
-                if line.startswith("frame="):
-                    try:
-                        frames = int(line.split("=", 1)[1])
+                key, _, value = line.strip().partition("=")
+                report[key] = value
+                if key != "progress":
+                    continue
+                try:
+                    frames = int(report["frame"])
+                    size = int(report["total_size"]) if report.get("total_size", "").isdigit() else None
+                    now = time.monotonic()
+                    with self.stats_lock:
+                        if self.sample_time is not None and now > self.sample_time:
+                            elapsed = now - self.sample_time
+                            self.fps = round(max(0, frames - self.sample_frames) / elapsed, 1)
+                            if size is not None and self.sample_bytes is not None:
+                                self.kbps = round(max(0, size - self.sample_bytes) * 8 / elapsed / 1000)
                         if frames > self.frames:
-                            self.frames = frames
-                            self.last = time.monotonic()
-                    except ValueError:
-                        pass
+                            self.last = now
+                        self.frames = frames
+                        self.sample_time, self.sample_frames, self.sample_bytes = now, frames, size
+                except (KeyError, ValueError):
+                    pass
+                report.clear()
+
+    def stats(self):
+        with self.stats_lock:
+            if self.proc.poll() is not None or not self.last or time.monotonic() - self.last > 8:
+                return {"fps": None, "kbps": None}
+            return {"fps": self.fps, "kbps": self.kbps}
 
     def stop(self):
         if self.proc.poll() is None:
@@ -102,14 +142,60 @@ class Relay:
                 self.proc.kill()
                 self.proc.wait()
 
+class Preview:
+    def __init__(self):
+        self.generation = uuid.uuid4().hex
+        self.temp = tempfile.TemporaryDirectory(prefix="drestream-")
+        self.directory = Path(self.temp.name)
+        try:
+            self.relay = Relay(hls_dir=self.directory)
+        except Exception:
+            self.temp.cleanup()
+            raise
+
+    def stop(self):
+        self.relay.stop()
+        self.temp.cleanup()
+
+    def ready(self):
+        return (self.directory / "index.m3u8").is_file() and self.relay.proc.poll() is None
+
+def measure_input(sample, now):
+    global previous_sample, input_kbps
+    count = sample.get("inboundBytes", sample.get("bytesReceived")) if sample else None
+    if not sample or not sample.get("ready") or not isinstance(count, int):
+        previous_sample, input_kbps = None, None
+        return
+    identity = (sample.get("readyTime"), str(sample.get("source")))
+    if previous_sample is not None:
+        old_identity, old_count, old_time = previous_sample
+        if identity == old_identity and count >= old_count and now > old_time:
+            input_kbps = round((count - old_count) * 8 / (now - old_time) / 1000)
+        else:
+            input_kbps = None
+    previous_sample = identity, count, now
+
 def supervise():
-    global online, suggestion, last_suggestion
+    global online, suggestion, last_suggestion, preview, preview_retry
     while True:
         try:
-            live = input_ready()
+            sample = input_sample()
+            live = None if sample is None else sample.get('ready') is True
             with LOCK, connect() as db:
                 online = live
                 now = time.monotonic()
+                measure_input(sample, now)
+                if preview is not None:
+                    relay = preview.relay
+                    if live is not True or relay.proc.poll() is not None or now - (relay.last or relay.started) > 30:
+                        preview.stop()
+                        preview = None
+                        preview_retry = now + 5
+                if live is True and preview is None and now >= preview_retry:
+                    try:
+                        preview = Preview()
+                    except Exception:
+                        preview_retry = now + 10
                 enabled = {r["id"]: r for r in db.execute("SELECT * FROM destinations WHERE enabled=1")}
                 for i, job in list(jobs.items()):
                     stalled = now - (job.last or job.started) > 30
@@ -150,8 +236,34 @@ def headers(response):
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
-    response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+    response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
     return response
+
+@app.get("/api/status")
+def api_status():
+    with LOCK, connect() as db:
+        destinations = {}
+        for r in db.execute("SELECT id,enabled FROM destinations"):
+            job = jobs.get(r["id"])
+            stats = job.stats() if job else {"fps": None, "kbps": None}
+            status = "خاموش" if not r["enabled"] else ("انتظار ورودی" if online is not True else "در انتظار اتصال")
+            if job and job.proc.poll() is None:
+                status = "ارسال فعال" if job.last and time.monotonic() - job.last < 20 else "در حال اتصال"
+            destinations[str(r["id"])] = dict(stats, status=status)
+        fps = preview.relay.stats()["fps"] if preview and online else None
+        return jsonify(online=online, fps=fps, kbps=input_kbps,
+                       preview=url_for("preview_file", generation=preview.generation, name="index.m3u8") if preview and preview.ready() else None,
+                       destinations=destinations, suggestion=suggestion)
+
+@app.get("/preview/<generation>/<name>")
+def preview_file(generation, name):
+    if not re.fullmatch(r"index\.m3u8|seg[0-9]{9,}\.ts", name):
+        abort(404)
+    with LOCK:
+        if preview is None or preview.generation != generation or online is not True:
+            abort(404)
+        return send_from_directory(preview.directory, name,
+                                   mimetype="application/vnd.apple.mpegurl" if name.endswith(".m3u8") else "video/mp2t")
 
 @app.get("/")
 def index():

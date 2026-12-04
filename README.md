@@ -1,9 +1,27 @@
-# D Restream — v0.1.0
+# D Restream — v0.2.0
 
 Private, self-hosted RTMP multistreaming for authorized broadcasting destinations.
 پنل اختصاصی ری‌استریم؛ یک ورودی OBS و چند خروجی RTMP/RTMPS مستقل.
 
-## Install on Ubuntu 22.04 / 24.04
+## Quick install (Ubuntu 22.04 / 24.04)
+
+Run as root in Bash. Since the repository is private, create a fine-grained GitHub
+token scoped to this repository with Contents: Read-only. The command prompts
+without echoing the token; it is not saved by the installer. Do not paste a token
+into a command or chat.
+
+```bash
+read -rsp 'GitHub token: ' DR_TOKEN; echo; export DR_TOKEN; f=$(mktemp); if printf 'header = "Authorization: Bearer %s"\n' "$DR_TOKEN" | curl -fsSL --config - -H 'Accept: application/vnd.github.raw+json' 'https://api.github.com/repos/officialdarvish/D-Restream/contents/install.sh?ref=main' -o "$f"; then bash "$f"; fi; rm -f "$f"; unset DR_TOKEN
+```
+
+Installs Docker if needed, downloads the private source into /opt/d-restream,
+creates credentials on first install and starts the Compose services.
+Run the same command for updates; it preserves .env, runtime and the
+d-restream named Compose data volume. Back up these files and volume first.
+For a previous manual installation, update in its original directory instead;
+do not start both stacks on the same ports.
+
+## Manual install on Ubuntu 22.04 / 24.04
 
 Requires Docker Engine, Docker Compose v2, Git and Python 3 on the host.
 
@@ -40,6 +58,17 @@ Ports are bound to loopback by default. Keep the SSH tunnel or deploy an audited
 proxy for the web panel and secure ingest separately before exposing publicly.
 Plain RTMP is not encrypted. Never expose MediaMTX's internal API.
 
+## Live preview and metrics
+
+The authenticated dashboard plays local HLS (H.264/AAC stream copy), using
+self-hosted HLS.js or native browser playback. No external viewer is created.
+Use a 2-second OBS keyframe interval. Preview delay depends on GOP and player
+buffering; it is not frame-synchronous. Preview segments are temporary.
+FPS is sampled from FFmpeg frame-counter deltas; input kbps is derived from
+MediaMTX received-byte counters. Destination kbps is measured from FFmpeg
+muxed byte deltas when available, not platform-confirmed delivery. Missing
+or stale readings display a dash. Dashboard polls every two seconds.
+
 ## Operations
 
 ```bash
@@ -56,8 +85,8 @@ enabled outputs; allow overhead. Limit: 20 configured destinations in this MVP.
 
 ## Scope / status
 
-Initial development version; not a production-certified release. Includes one OBS ingest,
+Development version; not a production-certified release. Includes one OBS ingest,
 encrypted destination URLs, persistent destinations, independent switches, retry supervision,
-input status and output progress, and local comment suggestions. Preview, recording,
+input status and output progress, and local comment suggestions. Live preview and sampled FPS/bitrate are included. Recording,
 scheduled broadcasts, remote TLS provisioning, and comprehensive integration tests are pending.
 Platform compatibility (Aparat, YouTube, Twitch, Kick) must be verified with authorized test channels.

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.0
+- Authenticated local HLS preview and self-hosted HLS.js playback.
+- Live input FPS, incoming bitrate and per-destination progress/bitrate sampling.
+- Private GitHub token-based quick installer, Docker bootstrap and persistent updates.
+- VPS/browser end-to-end testing pending.
+
 ## v0.1.0
 - Initial development version: authenticated Persian web panel and one OBS ingest.
 - Independent authorized RTMP/RTMPS outputs with FFmpeg stream copy and retry.
