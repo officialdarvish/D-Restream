@@ -24,7 +24,6 @@ DUMMY = PH.hash(secrets.token_hex(32))
 SESSION_AGE = 43200
 DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
-PERSIAN_DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
 FA_MONTHS = ("فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند")
 EN_MONTHS = ("January","February","March","April","May","June","July","August","September","October","November","December")
 
@@ -329,7 +328,7 @@ def install_portal(app, connect, box, password, csrf_secret):
                 now=int(time.time())
                 stats=dict(users=db.execute("SELECT count(*) FROM users WHERE role='user'").fetchone()[0],
                     active=db.execute("SELECT count(*) FROM users WHERE role='user' AND plan IN ('bronze','silver','gold','platinum') AND subscription_start<=? AND subscription_end>?",(now,now)).fetchone()[0],
-                    pending=db.execute("SELECT count(*) FROM topups WHERE status='pending'").fetchone()[0],
+                    pending=db.execute("SELECT count(*) FROM payment_orders WHERE status='pending' AND kind IN ('plan','traffic')").fetchone()[0],
                     streams=db.execute("SELECT count(*) FROM cluster_streams WHERE active=1 AND expires>?",(now,)).fetchone()[0])
                 if g.user["role"]=="owner":
                     stats["sales"]=db.execute("SELECT COALESCE(-sum(amount),0) FROM wallet_entries WHERE kind IN ('subscription','traffic','card_plan','card_traffic')").fetchone()[0]

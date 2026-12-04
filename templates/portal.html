@@ -2,8 +2,8 @@
 {% if page=='home' %}
 {% if admin %}
 <div class="section-head"><h2>{{ tr('مرکز مدیریت','Management overview') }}</h2><small>{{ tr('مدیر کل','Owner') if g.user.role=='owner' else tr('مدیر','Administrator') }}</small></div>
-<div class="account-grid">{% for label,value in [(tr('کاربران','Customers'),stats.users),(tr('اشتراک فعال','Active subscriptions'),stats.active),(tr('درخواست شارژ','Pending top-ups'),stats.pending),(tr('استریم فعال','Active streams'),stats.streams)] %}<section class="account-card"><div class="account-label">{{ label }}</div><strong class="account-value">{{ local_digits(value,lang) }}</strong></section>{% endfor %}
-{% if g.user.role=='owner' %}<section class="account-card"><div class="account-label">{{ tr('فروش اشتراک','Subscription sales') }}</div><strong class="account-value">{{ local_digits('{:,}'.format(stats.sales),lang) }} <span>{{ tr('تومان','Toman') }}</span></strong></section>{% endif %}</div>
+<div class="account-grid">{% for label,value in [(tr('کاربران','Customers'),stats.users),(tr('اشتراک فعال','Active subscriptions'),stats.active),(tr('پرداخت‌های در انتظار بررسی','Pending payments'),stats.pending),(tr('استریم فعال','Active streams'),stats.streams)] %}<section class="account-card"><div class="account-label">{{ label }}</div><strong class="account-value">{{ local_digits(value,lang) }}</strong></section>{% endfor %}
+{% if g.user.role=='owner' %}<section class="account-card"><div class="account-label">{{ tr('کل فروش','Total sales') }}</div><strong class="account-value">{{ local_digits('{:,}'.format(stats.sales),lang) }} <span>{{ tr('تومان','Toman') }}</span></strong></section>{% endif %}</div>
 {% else %}
 <div class="section-head"><h2>{{ tr('حساب و اشتراک من','My account & subscription') }}</h2><a href="/subscriptions">{{ tr('مشاهده پلن‌ها','View plans') }}</a></div>
 <div class="account-grid"><section class="account-card"><div class="account-label">{{ tr('نام کاربری','Username') }}</div><strong class="account-value" dir="ltr">{{ account.username }}</strong></section>

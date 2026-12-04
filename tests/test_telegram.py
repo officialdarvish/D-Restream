@@ -33,6 +33,12 @@ class TelegramTest(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT plan FROM users WHERE id=2").fetchone()[0],"bronze")
         self.assertEqual(self.db.execute("SELECT wallet_toman FROM users WHERE id=2").fetchone()[0],0)
         self.assertEqual(history(self.db,2)[0]["status"],"approved")
+    def test_legacy_payment_cannot_credit_balance(self):
+        self.db.execute("INSERT INTO payment_orders(user_id,kind,product,amount,card,status,created,nonce) VALUES (2,'wallet','',100000,'1234567890123456','pending',1,'legacy_wallet_order')")
+        oid=self.db.execute("SELECT id FROM payment_orders WHERE nonce='legacy_wallet_order'").fetchone()[0]
+        with self.assertRaises(ValueError):review(self.db,1,oid,True)
+        self.assertEqual(self.db.execute("SELECT wallet_toman FROM users WHERE id=2").fetchone()[0],0)
+        self.assertEqual(self.db.execute("SELECT status FROM payment_orders WHERE id=?",(oid,)).fetchone()[0],"pending")
     def test_traffic_disabled(self):
         with self.assertRaises(ValueError):new_order(self.db,2,"traffic","10",0,secrets.token_urlsafe(24))
     def test_iran_balance(self):

@@ -160,7 +160,7 @@ class PortalTest(unittest.TestCase):
         today=date(2026,12,4)
         self.assertEqual(parse_birth("۱۴۰۳","۱","۱","fa",today),date(2024,3,20))
         self.assertEqual(parse_birth("2024","2","29","en",today),date(2024,2,29))
-        self.assertEqual(display_birth("2024-03-20","fa"),"۱۴۰۳/۰۱/۰۱")
+        self.assertEqual(display_birth("2024-03-20","fa"),"1403/01/01")
         for parts in [("1402","12","30","fa"),("2023","2","29","en"),("2027","1","1","en")]:
             with self.assertRaises(ValueError): parse_birth(*parts,today=today)
         for lang,marker in [("fa","فروردین"),("en","January")]:
@@ -181,7 +181,7 @@ class PortalTest(unittest.TestCase):
             self.assertNotIn("national_id",row.keys())
             self.assertTrue(row["password_hash"].startswith("$argon2id$"))
         self.assertEqual(self.sign_in("calendaruser","calendar-test-password").status_code,303)
-        self.assertIn("۱۴۰۳/۰۱/۰۱",self.client.get("/profile?lang=fa",base_url=self.base).get_data(as_text=True))
+        self.assertIn("1403/01/01",self.client.get("/profile?lang=fa",base_url=self.base).get_data(as_text=True))
         self.assertIn("2024-03-20",self.client.get("/profile?lang=en",base_url=self.base).get_data(as_text=True))
     def test_username_and_owner(self):
         for value in ("Darvish","darvish","admin","user_1","a!"):
