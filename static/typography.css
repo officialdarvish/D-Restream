@@ -1,0 +1,87 @@
+@font-face {
+  font-family: 'Noto Sans Arabic';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(/static/fonts/noto-sans-arabic-arabic-wght-normal.woff2?v=088) format('woff2');
+  unicode-range: U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC2-10EC4,U+10EFC-10EFF,U+1EE00-1EE03,U+1EE05-1EE1F,U+1EE21-1EE22,U+1EE24,U+1EE27,U+1EE29-1EE32,U+1EE34-1EE37,U+1EE39,U+1EE3B,U+1EE42,U+1EE47,U+1EE49,U+1EE4B,U+1EE4D-1EE4F,U+1EE51-1EE52,U+1EE54,U+1EE57,U+1EE59,U+1EE5B,U+1EE5D,U+1EE5F,U+1EE61-1EE62,U+1EE64,U+1EE67-1EE6A,U+1EE6C-1EE72,U+1EE74-1EE77,U+1EE79-1EE7C,U+1EE7E,U+1EE80-1EE89,U+1EE8B-1EE9B,U+1EEA1-1EEA3,U+1EEA5-1EEA9,U+1EEAB-1EEBB,U+1EEF0-1EEF1;
+}
+
+@font-face {
+  font-family: 'Noto Sans Arabic';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(/static/fonts/noto-sans-arabic-latin-wght-normal.woff2?v=088) format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+@font-face {
+  font-family: 'Noto Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(/static/fonts/noto-sans-latin-wght-normal.woff2?v=088) format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+/* Final D Restream typography system. All component styles inherit these tokens. */
+:root{
+ --font-fa:"Noto Sans Arabic","Noto Sans",sans-serif;
+ --font-en:"Noto Sans","Noto Sans Arabic",sans-serif;
+ --ui-font:var(--font-en);
+ --weight-regular:400;--weight-medium:500;--weight-semibold:600;--weight-bold:700;
+ --type-h1:28px;--type-h2:24px;--type-h3:18px;--type-h4:16px;--type-h5:14px;--type-h6:12px;
+ --type-body:14px;--type-caption:12px;--type-card:18px;--type-stat:32px;
+ --line-body:1.75;--line-heading:1.5;--line-control:1.6;
+}
+html[lang=fa]{--ui-font:var(--font-fa);--line-body:1.85;--line-heading:1.6}
+html[lang=en]{--ui-font:var(--font-en)}
+:lang(en){--ui-font:var(--font-en)}:lang(fa){--ui-font:var(--font-fa)}
+html,body{font-family:var(--ui-font);font-size:var(--type-body);font-weight:var(--weight-regular);line-height:var(--line-body)}
+body [lang],input,select,textarea,button,option,legend,code,kbd,samp,pre{font-family:var(--ui-font)}
+body :where(p,li,label,legend,dd,dt,input,select,textarea,option,table,td,th,summary){font-size:var(--type-body);font-weight:var(--weight-regular)}
+input,textarea,select,button{line-height:var(--line-control)}
+input::placeholder,textarea::placeholder{font-family:inherit;font-size:var(--type-body);font-weight:var(--weight-regular)}
+h1,h2,h3,h4,h5,h6{font-family:var(--ui-font);line-height:var(--line-heading);font-weight:var(--weight-semibold);overflow-wrap:anywhere;letter-spacing:normal}
+h1{font-size:var(--type-h1);font-weight:var(--weight-bold)}
+h2{font-size:var(--type-h2)}h3{font-size:var(--type-h3)}h4{font-size:var(--type-h4)}h5{font-size:var(--type-h5)}h6{font-size:var(--type-h6)}
+.panel-heading h1{font-size:var(--type-h2);font-weight:var(--weight-semibold)}
+section h2,.membership-card h2,.traffic-card h2,.settings-title h2,.restream-head h2,.auth-group-heading h2,.profile-hero h2,.dash-membership h2{font-size:var(--type-card);font-weight:var(--weight-semibold)}
+.dash-hero h2,.plan-intro h2,.auth-hero .hero-title,.auth-card-intro h1{font-size:var(--type-h1);font-weight:var(--weight-bold);line-height:var(--line-heading)}
+.section-head h2,.finance-head h2{font-size:var(--type-h2);font-weight:var(--weight-semibold)}
+section .section-head h2{font-size:var(--type-card)}
+.node-top h3,.audience-card h3{font-size:var(--type-card);font-weight:var(--weight-semibold)}
+strong,b{font-weight:var(--weight-semibold)}
+small,.muted,.legal,.eyebrow,.auth-field-help,.auth-secure-note,.auth-footer,.auth-kicker,.dash-eyebrow,.panel-kicker,.sidebar-caption,.sidebar-modern .nav-divider,.workspace-label,.header-beta,.node-state,.node-meter-caption,.node-micro span,.state-chip,.finance-note,.membership-note,.plan-period,.plan-level,.current-label,.plan-locked,.settings-status,.settings-link,.price-field span,.audience-platform,.audience-state,.membership-features,.dash-shortcuts small{font-size:var(--type-caption);font-weight:var(--weight-regular)}
+.auth-form label,.auth-field-label,.birth-field legend,.account-label,.settings-check strong{font-size:var(--type-body);font-weight:var(--weight-medium)}
+button,.button,a.button,nav a,.node-select,.side-languages a,.language-switch a,.auth-tabs a,.auth-submit,.side-logout,.plan-buy,.membership-card-pay,.account-shop-link{font-family:var(--ui-font);font-size:var(--type-body);font-weight:var(--weight-medium);line-height:var(--line-control)}
+button .ui-icon,button svg{flex-shrink:0}
+.dash-kpi>strong,.dash-membership-days strong,.dash-hero-stat strong,.dash-network .metric b,.stat-grid .metric b,.finance-tile strong,.audience-viewers strong,.account-value,.checkout-total,.plan-price,.plan-output strong{font-size:var(--type-stat);font-weight:var(--weight-bold);font-variant-numeric:tabular-nums;line-height:1.45;overflow-wrap:anywhere}
+.dash-kpi>strong small,.finance-tile strong small,.plan-price small,.traffic-card h2 small,.account-value span,.dash-hero-stat small{font-size:var(--type-caption);font-weight:var(--weight-regular)}
+.restream-metrics strong,.plan-current strong,.directory-name strong,.header-account-text strong,.transaction-identity strong,.studio-output strong,.dash-shortcuts strong,.node-meter-caption b{font-size:var(--type-card);font-weight:var(--weight-semibold)}
+.header-account-text strong,.dash-shortcuts strong,.node-micro b,.studio-output b,.settings-bank strong,.checkout-bank input,.restream-field input{font-size:var(--type-body)}
+.header-account-text small,.node-meter-ticks small,.transaction-identity small,.directory-name small,.restream-metrics small,.restream-metrics span{font-size:var(--type-caption);font-weight:var(--weight-regular)}
+.settings-bank strong,.checkout-bank input,.restream-field input,.keytext,.node-micro b,.link-id{font-variant-numeric:tabular-nums}
+.header-avatar,.directory-avatar,.dash-avatar{font-size:18px;font-weight:var(--weight-bold)}.profile-avatar{font-size:24px;font-weight:var(--weight-bold)}
+.field-mark,.auth-mark,.brand-mark,.dash-kpi-icon,.user-record summary:after{font-size:18px;font-weight:var(--weight-bold)}
+.auth-hero .hero-title{margin-block:12px}.auth-group-heading h2{margin:0}.auth-card-intro h1{margin-block:0 6px}
+.auth-control>input,.date-grid select{font-size:var(--type-body);font-weight:var(--weight-regular)}
+.auth-motion-art text{font-family:var(--ui-font)}
+.panel-ui .node-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.panel-ui .dash-network{grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
+.panel-ui .dash-kpis{grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr))}
+.panel-ui .node-actions button{white-space:normal;overflow-wrap:anywhere}
+.panel-ui .node-top{flex-wrap:wrap}.panel-ui .node-state{max-width:100%}.panel-ui .node-micro span{overflow-wrap:anywhere}
+.panel-ui .sidebar-modern nav a{min-height:44px}.panel-ui .sidebar-modern .nav-label{line-height:1.65}
+.panel-ui .node-meter-ticks{min-height:20px}.panel-ui .node-meter-ticks small{line-height:1.4}
+.panel-ui .dash-kpi>strong,.panel-ui .dash-network .metric b,.panel-ui .finance-tile strong{min-width:0;word-break:normal}
+.panel-ui .dash-network .metric b{line-height:1.4}
+@media(max-width:600px){
+ .panel-ui .dash-kpis,.panel-ui .dash-network{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .panel-ui .dash-network .metric b{overflow-wrap:anywhere}
+ .panel-ui .node-grid{grid-template-columns:1fr}
+ .panel-ui .header-profile{max-width:100%}
+ .panel-ui .membership-card .plan-buy,.panel-ui .traffic-card button{white-space:normal}
+ .auth-card .date-grid select{padding-inline:6px}
+}
+@media(max-width:360px){.panel-ui .dash-network,.panel-ui .dash-kpis{grid-template-columns:1fr}}
