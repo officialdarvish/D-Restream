@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 from node_agent import sample, NoRedirect
 from cluster import output_url
-from relay_engine import Relay
+from relay_engine import Relay, kick_target
 
 API="http://127.0.0.1:19997/v3"
 OPENER=urllib.request.build_opener(NoRedirect())
@@ -92,7 +92,7 @@ def reconcile(desired, ready):
     for path,s in desired.items():
         if path not in ready: continue
         for t in s["targets"][:5]:
-            wanted[(path,t["id"])]=t["url"]
+            wanted[(path,t["id"])]=(t["url"],t.get("platform"))
     for k,j in list(jobs.items()):
         relay=j[0]
         if wanted.get(k)!=j[1] or relay.proc.poll() is not None or relay.stalled(now):
@@ -100,14 +100,19 @@ def reconcile(desired, ready):
                 category="stalled" if relay.proc.poll() is None else (relay.error or "unknown")
                 print("Relay destination",k[1],category,flush=True)
             stop(j);jobs.pop(k);retry[k]=now+5
-    for k,url in wanted.items():
+    for k,(url,platform) in wanted.items():
         if k in jobs or retry.get(k,0)>now: continue
         retry[k]=now+10
-        if not safe_output(url):
+        try:
+            target=kick_target(url) if platform=="kick" else url
+            if not safe_output(target):
+                print("Relay destination",k[1],"policy",flush=True)
+                continue
+        except ValueError:
             print("Relay destination",k[1],"policy",flush=True)
             continue
         source="rtsp://reader:"+reader_secret+"@127.0.0.1:18554/"+k[0]
-        try: jobs[k]=(Relay(source,target=url),url)
+        try: jobs[k]=(Relay(source,target=target,platform=platform),(url,platform))
         except (OSError,ValueError):
             print("Relay destination",k[1],"start",flush=True)
     for k in list(retry):
