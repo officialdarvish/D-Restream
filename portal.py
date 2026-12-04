@@ -1,0 +1,291 @@
+"""Account portal and authenticated node telemetry. Broadcasting remains admin-only."""
+import hashlib
+import hmac
+import math
+import re
+import secrets
+import time
+from datetime import date
+from flask import abort, g, jsonify, make_response, redirect, render_template, request, url_for
+from argon2 import PasswordHasher
+from argon2.exceptions import VerificationError
+from itsdangerous import URLSafeTimedSerializer, BadSignature
+
+PH = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)
+DUMMY = PH.hash(secrets.token_hex(32))
+SESSION_AGE = 43200
+DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+def national_id_valid(value):
+    if not re.fullmatch(r"[0-9]{10}", value) or len(set(value)) == 1:
+        return False
+    remainder = sum(int(value[i]) * (10-i) for i in range(9)) % 11
+    return int(value[-1]) == (remainder if remainder < 2 else 11-remainder)
+
+def init_portal(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY, first_name TEXT NOT NULL, last_name TEXT NOT NULL,
+        birth_date TEXT NOT NULL, national_id BLOB NOT NULL, email TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL, created INTEGER NOT NULL,
+        preferred_node INTEGER)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS web_sessions (
+        token_hash TEXT PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        is_admin INTEGER NOT NULL CHECK(is_admin IN (0,1)), csrf TEXT NOT NULL,
+        expires INTEGER NOT NULL)""")
+    db.execute("CREATE INDEX IF NOT EXISTS web_session_expiry ON web_sessions(expires)")
+    db.execute("""CREATE TABLE IF NOT EXISTS auth_limits (
+        bucket TEXT PRIMARY KEY, count INTEGER NOT NULL, expires INTEGER NOT NULL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS nodes (
+        id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, region TEXT NOT NULL,
+        capacity REAL NOT NULL, token_hash TEXT NOT NULL, last_seen INTEGER,
+        rx REAL, tx REAL, cpu REAL, ram REAL, maintenance INTEGER NOT NULL DEFAULT 0)""")
+
+def install_portal(app, connect, box, password, csrf_secret):
+    serializer = URLSafeTimedSerializer(csrf_secret, salt="drestream-guest")
+    public = {"login", "register", "static", "node_heartbeat"}
+    user_routes = {"home", "profile", "servers", "node_status", "choose_node", "logout", "static"}
+    nav = [("home", "▦", "داشبورد", "Dashboard"), ("servers", "◉", "سرورها", "Servers"), ("profile", "○", "حساب کاربری", "Profile")]
+
+    def tr(fa, en):
+        return en if getattr(g, "lang", "fa") == "en" else fa
+
+    @app.context_processor
+    def portal_context():
+        return dict(tr=tr, lang=getattr(g,"lang","fa"), admin=getattr(g,"admin",False),
+                    nav=nav, csrf=getattr(g,"csrf",""))
+
+    @app.before_request
+    def guard():
+        g.lang = request.args.get("lang", request.cookies.get("dr_lang","fa"))
+        if g.lang not in ("fa","en"):
+            g.lang = "fa"
+        g.user = None
+        g.admin = False
+        g.csrf = ""
+        if request.endpoint in ("static","node_heartbeat"):
+            return
+        sid = request.cookies.get("dr_session","")
+        if re.fullmatch(r"[A-Za-z0-9_-]{40,100}",sid):
+            with connect() as db:
+                row = db.execute("SELECT * FROM web_sessions WHERE token_hash=? AND expires>?", (digest(sid),int(time.time()))).fetchone()
+                if row:
+                    g.admin = bool(row["is_admin"])
+                    if row["user_id"] is not None:
+                        g.user = db.execute("SELECT id,first_name,last_name,email,birth_date,preferred_node FROM users WHERE id=?", (row["user_id"],)).fetchone()
+                    g.csrf = row["csrf"]
+        if request.endpoint in public:
+            return
+        if not (g.admin or g.user):
+            if request.path.startswith("/api/") or request.path.startswith("/preview/"):
+                abort(401)
+            return redirect(url_for("login"))
+        if not g.admin and request.endpoint not in user_routes:
+            abort(403)
+        if request.method == "POST" and not hmac.compare_digest(request.form.get("csrf",""),g.csrf):
+            abort(403)
+
+    @app.after_request
+    def language_cookie(response):
+        if request.args.get("lang") in ("fa","en"):
+            response.set_cookie("dr_lang",g.lang,max_age=31536000,secure=True,samesite="Lax")
+        return response
+
+    def guest_valid():
+        token = request.form.get("csrf","")
+        if not token or not hmac.compare_digest(token,request.cookies.get("dr_guest","")):
+            return False
+        try:
+            return isinstance(serializer.loads(token,max_age=1800),str)
+        except BadSignature:
+            return False
+
+    def auth_page(mode,error="",status=200):
+        token = serializer.dumps(secrets.token_urlsafe(24))
+        response = make_response(render_template("auth.html",mode=mode,error=error,guest_csrf=token),status)
+        response.set_cookie("dr_guest",token,max_age=1800,secure=True,httponly=True,samesite="Strict")
+        return response
+
+    def rate(bucket, maximum, seconds):
+        now = int(time.time())
+        key = hmac.new(csrf_secret.encode(),bucket.encode(),hashlib.sha256).hexdigest()
+        with connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("DELETE FROM auth_limits WHERE expires<=?",(now,))
+            row=db.execute("SELECT count FROM auth_limits WHERE bucket=?",(key,)).fetchone()
+            if row and row["count"]>=maximum:
+                return False
+            db.execute("INSERT INTO auth_limits(bucket,count,expires) VALUES (?,1,?) ON CONFLICT(bucket) DO UPDATE SET count=count+1",(key,now+seconds))
+            return True
+
+    def start_session(user_id,admin):
+        sid=secrets.token_urlsafe(32)
+        now=int(time.time())
+        with connect() as db:
+            db.execute("DELETE FROM web_sessions WHERE expires<=? OR token_hash=?",(now,digest(request.cookies.get("dr_session",""))))
+            db.execute("INSERT INTO web_sessions VALUES (?,?,?,?,?)",(digest(sid),user_id,int(admin),secrets.token_urlsafe(32),now+SESSION_AGE))
+        response=redirect(url_for("home"),303)
+        response.set_cookie("dr_session",sid,max_age=SESSION_AGE,secure=True,httponly=True,samesite="Strict")
+        response.delete_cookie("dr_guest",secure=True,httponly=True,samesite="Strict")
+        return response
+
+    @app.route("/login",methods=["GET","POST"])
+    def login():
+        if request.method=="GET":
+            if g.admin or g.user:
+                return redirect(url_for("home"))
+            return auth_page("login")
+        if not guest_valid():
+            return auth_page("login",tr("فرم منقضی شده؛ دوباره تلاش کنید.","Form expired; please try again."),400)
+        email=request.form.get("email","").strip().lower()
+        value=request.form.get("password","")
+        if len(email)>254 or len(value)>256:
+            return auth_page("login",tr("ورودی نامعتبر است.","Invalid input."),400)
+        if not rate("login-global",120,900) or not rate("login:"+email,8,900):
+            return auth_page("login",tr("تلاش بیش از حد؛ بعداً امتحان کنید.","Too many attempts; try later."),429)
+        if email=="admin" and hmac.compare_digest(value.encode(),password.encode()):
+            return start_session(None,True)
+        with connect() as db:
+            row=db.execute("SELECT id,password_hash FROM users WHERE email=?",(email,)).fetchone()
+        try:
+            ok=PH.verify(row["password_hash"] if row else DUMMY,value)
+        except VerificationError:
+            ok=False
+        if row and ok:
+            return start_session(row["id"],False)
+        return auth_page("login",tr("ایمیل یا رمز عبور اشتباه است.","Invalid email or password."),401)
+
+    @app.route("/register",methods=["GET","POST"])
+    def register():
+        if request.method=="GET":
+            return auth_page("register")
+        if not guest_valid():
+            return auth_page("register",tr("فرم منقضی شده است.","Form expired."),400)
+        if not rate("register-global",30,3600):
+            return auth_page("register",tr("بعداً تلاش کنید.","Try again later."),429)
+        first=request.form.get("first_name","").strip()
+        last=request.form.get("last_name","").strip()
+        email=request.form.get("email","").strip().lower()
+        national=request.form.get("national_id","").translate(DIGITS).strip()
+        birth=request.form.get("birth_date","")
+        pw=request.form.get("password","")
+        try:
+            born=date.fromisoformat(birth)
+            valid_birth=date(1900,1,1)<=born<date.today()
+        except ValueError:
+            valid_birth=False
+        if not (1<=len(first)<=80 and 1<=len(last)<=80 and valid_birth and national_id_valid(national)
+                and len(email)<=254 and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+",email)
+                and 12<=len(pw)<=256 and pw==request.form.get("confirm","")
+                and request.form.get("consent")=="yes"):
+            return auth_page("register",tr("اطلاعات، تاریخ میلادی، کد ملی و رمز را بررسی کنید (حداقل ۱۲ نویسه).","Check the details, Gregorian date, Iranian national ID and password (12+ characters)."),400)
+        with connect() as db:
+            db.execute("INSERT OR IGNORE INTO users(first_name,last_name,birth_date,national_id,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",
+                       (first,last,born.isoformat(),box.encrypt(national.encode()),email,PH.hash(pw),int(time.time())))
+        return redirect(url_for("login",registered=1),303)
+
+    @app.post("/logout")
+    def logout():
+        with connect() as db:
+            db.execute("DELETE FROM web_sessions WHERE token_hash=?",(digest(request.cookies.get("dr_session","")),))
+        response=redirect(url_for("login"),303)
+        response.delete_cookie("dr_session",secure=True,httponly=True,samesite="Strict")
+        return response
+
+    def node_rows():
+        with connect() as db:
+            rows=db.execute("SELECT id,name,region,capacity,last_seen,rx,tx,cpu,ram,maintenance FROM nodes ORDER BY id").fetchall()
+        now=time.time()
+        result=[]
+        for r in rows:
+            d=dict(r)
+            d["online"]=bool(r["last_seen"] and now-r["last_seen"]<20)
+            d["load"]=round(max(r["rx"],r["tx"])/r["capacity"]*100,1) if d["online"] and r["rx"] is not None and r["tx"] is not None else None
+            if not d["online"]:
+                for k in ("rx","tx","cpu","ram"): d[k]=None
+            d["selectable"]=d["online"] and not d["maintenance"] and d["load"] is not None and d["load"]<80
+            result.append(d)
+        candidates=[d for d in result if d["selectable"]]
+        recommended=min(candidates,key=lambda d:d["load"])["id"] if candidates else None
+        return result,recommended
+
+    @app.get("/")
+    def home():
+        return render_template("portal.html",page="home")
+
+    @app.get("/servers")
+    def servers():
+        return render_template("portal.html",page="servers")
+
+    @app.get("/profile")
+    def profile():
+        return render_template("portal.html",page="profile")
+
+    @app.get("/api/nodes")
+    def node_status():
+        rows,recommended=node_rows()
+        return jsonify(nodes=rows,recommended=recommended,preferred=g.user["preferred_node"] if g.user else None)
+
+    @app.post("/servers/preference")
+    def choose_node():
+        if not g.user:
+            abort(403)
+        rows,recommended=node_rows()
+        value=request.form.get("node","")
+        try:
+            chosen=recommended if value=="auto" else int(value)
+        except ValueError:
+            abort(400)
+        if not any(n["id"]==chosen and n["selectable"] for n in rows):
+            abort(409)
+        with connect() as db:
+            db.execute("UPDATE users SET preferred_node=? WHERE id=?",(chosen,g.user["id"]))
+        return redirect(url_for("servers"),303)
+
+    @app.post("/admin/nodes")
+    def create_node():
+        name=request.form.get("name","").strip()
+        region=request.form.get("region","").strip()
+        try: capacity=float(request.form.get("capacity",""))
+        except ValueError: abort(400)
+        if not (1<=len(name)<=80 and len(region)<=80 and math.isfinite(capacity) and 1<=capacity<=100000):
+            abort(400)
+        token=secrets.token_urlsafe(32)
+        with connect() as db:
+            row=db.execute("INSERT OR IGNORE INTO nodes(name,region,capacity,token_hash) VALUES (?,?,?,?)",(name,region,capacity,digest(token)))
+            if row.rowcount!=1: abort(409)
+            node_id=row.lastrowid
+        return render_template("portal.html",page="token",node_token=str(node_id)+"."+token)
+
+    @app.post("/admin/nodes/<int:node_id>/<action>")
+    def manage_node(node_id,action):
+        with connect() as db:
+            if action=="delete":
+                db.execute("UPDATE users SET preferred_node=NULL WHERE preferred_node=?",(node_id,))
+                db.execute("DELETE FROM nodes WHERE id=?",(node_id,))
+            elif action in ("maintenance","enable"):
+                db.execute("UPDATE nodes SET maintenance=? WHERE id=?",(int(action=="maintenance"),node_id))
+            else: abort(404)
+        return redirect(url_for("servers"),303)
+
+    @app.post("/api/nodes/heartbeat")
+    def node_heartbeat():
+        auth=request.headers.get("Authorization","")
+        match=re.fullmatch(r"Bearer ([0-9]{1,12})\.([A-Za-z0-9_-]{40,100})",auth)
+        if not match: abort(401)
+        node_id=int(match[1])
+        data=request.get_json(silent=True)
+        if not isinstance(data,dict): abort(400)
+        def metric(name,upper):
+            v=data.get(name)
+            if v is None: return None
+            if type(v) not in (int,float) or not math.isfinite(v) or not 0<=v<=upper: abort(400)
+            return float(v)
+        with connect() as db:
+            row=db.execute("SELECT token_hash FROM nodes WHERE id=?",(node_id,)).fetchone()
+            if not row or not hmac.compare_digest(row["token_hash"],digest(match[2])): abort(401)
+            db.execute("UPDATE nodes SET last_seen=?,rx=?,tx=?,cpu=?,ram=? WHERE id=?",
+                       (int(time.time()),metric("rx",1000000),metric("tx",1000000),metric("cpu",100),metric("ram",100),node_id))
+        return jsonify(ok=True)

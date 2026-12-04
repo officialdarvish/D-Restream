@@ -1,23 +1,5 @@
-<!doctype html>
-<html lang="fa" dir="rtl">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>D Restream</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#0b1220;color:#e5edf9;font:15px/1.8 Tahoma,Arial,sans-serif}
-main{max-width:1060px;margin:auto;padding:28px 18px}header{display:flex;justify-content:space-between;align-items:center;gap:12px}
-h1,h2,p{margin:0 0 12px}h1{font-size:28px;direction:ltr}h2{font-size:18px}
-section{background:#121d30;border:1px solid #25334b;border-radius:16px;padding:20px;margin-top:18px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:12px}
-label{display:block;color:#aab8cf}input,textarea,select{width:100%;background:#0b1220;color:#fff;border:1px solid #34435d;border-radius:9px;padding:12px;font:inherit}
-button,a.button{font:inherit;background:#2675e9;color:#fff;border:0;padding:9px 16px;border-radius:9px;cursor:pointer;text-decoration:none;display:inline-block}
-button.stop{background:#475569}button.delete{background:#8e3045}small,.muted{color:#9eafc8}.good{color:#67e8a5}.bad{color:#fca5a5}
-.item{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:14px 0;border-bottom:1px solid #25334b}.item:last-child{border:0}.item strong{flex:1}
-form.inline{display:inline}textarea{min-height:120px}.error{color:#fca5a5}
-</style></head>
-<body><main>
-<header><div><h1>D Restream</h1><p class="muted">پنل مدیریت پخش هم‌زمان · v0.3.0</p></div><a class="button" href="/">به‌روزرسانی وضعیت</a></header>
-{% if error %}<p class="error">{{ error }}</p>{% endif %}
-<section><h2>اتصال OBS به D Restream</h2>
+{% extends "base.html" %}{% block heading %}{{ tr("استریم مدیر","Admin stream") if page=="stream" else tr("مقصدها","Destinations") if page=="destinations" else tr("بانک پیام","Message bank") }}{% endblock %}{% block body %}{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if page=="stream" %}<section><h2>اتصال OBS به D Restream</h2>
 <p class="{{ 'good' if public_ingest else 'muted' }}">{{ 'ورودی مستقیم RTMPS تنظیم شده است؛ دسترسی شبکه را بررسی کنید.' if public_ingest else 'ورودی محلی؛ برای اتصال مستقیم، اسکریپت راه‌اندازی RTMPS را روی VPS اجرا کنید.' }}</p>
 <div class="grid"><label>Server URL<input id="ingest-url" dir="ltr" readonly value="{{ ingest_url }}"></label>
 <label>Stream Key<input id="ingest-key" dir="ltr" type="password" readonly autocomplete="off" value="{{ ingest_key }}"></label></div>
@@ -34,7 +16,7 @@ form.inline{display:inline}textarea{min-height:120px}.error{color:#fca5a5}
 <video id="preview" controls muted playsinline style="width:100%;max-height:520px;aspect-ratio:16/9;background:#05080f;border-radius:12px"></video>
 <p id="preview-state" class="muted" role="status">در انتظار ورودی OBS</p>
 <p class="muted">پیش‌نمایش HLS با چند ثانیه تأخیر؛ صدا با کنترل پخش‌کننده فعال می‌شود.</p></section>
-<section><h2>افزودن مقصد مجاز</h2>
+{% endif %}{% if page=="destinations" %}<section><h2>افزودن مقصد مجاز</h2>
 <form method="post" action="/destinations"><input type="hidden" name="csrf" value="{{ csrf }}">
 <div class="grid"><label>پلتفرم<select id="platform" name="platform">{% for id,label in platforms.items() %}<option value="{{ id }}" {{ 'selected' if id == 'custom' else '' }}>{{ label }}</option>{% endfor %}</select></label>
 <label>نام کانال (اختیاری)<input name="name" maxlength="80" placeholder="نام دلخواه"></label>
@@ -47,7 +29,7 @@ form.inline{display:inline}textarea{min-height:120px}.error{color:#fca5a5}
 <form class="inline" method="post" action="/destinations/{{ r.id }}/{{ 'disable' if r.enabled else 'enable' }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="{{ 'stop' if r.enabled else '' }}">{{ 'توقف' if r.enabled else 'فعال‌سازی' }}</button></form>
 <form class="inline" method="post" action="/destinations/{{ r.id }}/delete"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="delete">حذف</button></form></div>
 {% else %}<p class="muted">هنوز مقصدی اضافه نشده است.</p>{% endfor %}</section>
-<section><h2>بانک پیشنهاد پیام</h2><p class="muted">هر ۸ دقیقه در زمان پخش یک پیام برای استفاده دستی پیشنهاد می‌شود. هیچ پیامی خودکار ارسال نمی‌شود.</p>
+{% endif %}{% if page=="comments" %}<section><h2>بانک پیشنهاد پیام</h2><p class="muted">هر ۸ دقیقه در زمان پخش یک پیام برای استفاده دستی پیشنهاد می‌شود. هیچ پیامی خودکار ارسال نمی‌شود.</p>
 <form method="post" action="/comments"><input type="hidden" name="csrf" value="{{ csrf }}"><textarea name="comments" maxlength="20000" placeholder="هر پیام در یک خط">{{ comments }}</textarea><button>ذخیره پیام‌ها</button></form>
 <p>پیشنهاد فعلی: <span id="suggestion">{{ suggestion or '—' }}</span></p></section>
-</main><script src="/static/hls.min.js" defer></script><script src="/static/dashboard.js" defer></script></body></html>
+{% endif %}{% endblock %}{% block scripts %}<script src="/static/hls.min.js" defer></script><script src="/static/dashboard.js" defer></script>{% endblock %}

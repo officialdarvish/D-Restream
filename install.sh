@@ -39,10 +39,10 @@ install -d -m 0700 "$root"
 if [[ -e "$root/.env" || -e "$root/runtime/mediamtx.yml" ]]; then
   [[ -f "$root/.env" && -f "$root/runtime/mediamtx.yml" ]] || { echo "Incomplete config; restore .env and runtime/mediamtx.yml before updating." >&2; exit 1; }
 fi
-for name in app.py setup.py compose.yaml Dockerfile requirements.txt README.md CHANGELOG.md .dockerignore .gitignore install.sh; do
+for name in app.py portal.py node_agent.py setup.py compose.yaml Dockerfile requirements.txt README.md CHANGELOG.md .dockerignore .gitignore install.sh; do
   install -m 0600 "$work/source/$name" "$root/$name"
 done
-cp -R "$work/source/templates" "$work/source/static" "$root/"
+cp -R "$work/source/templates" "$work/source/static" "$work/source/scripts" "$root/"
 cd "$root"
 if [[ ! -e .env ]]; then
   python3 setup.py

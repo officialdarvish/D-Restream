@@ -1,0 +1,1 @@
+"use strict";const menu=document.getElementById("menu");if(menu)menu.addEventListener("click",()=>document.querySelector(".sidebar").classList.toggle("open"));

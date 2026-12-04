@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.0 — account and telemetry foundation
+- HTTPS glass-style FA/EN login and registration, Argon2id, encrypted national ID, SQLite sessions, CSRF and rate limits.
+- Separate admin stream/destination/message pages and account dashboard/sidebar.
+- Authorized node enrollment, host telemetry and five-second dashboard polling, stale detection and lowest-load preference.
+- New accounts cannot access the legacy administrator ingest or destinations. Per-user media isolation, real scheduling/allocation and multi-node forwarding are pending.
+
 ## v0.3.0
 - OBS credentials in authenticated panel with copy/reveal controls.
 - Direct TLS RTMPS setup script for existing certificate, isolated port and renewal hook.

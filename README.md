@@ -1,4 +1,4 @@
-# D Restream — v0.3.0
+# D Restream — v0.4.0
 
 Private, self-hosted RTMP multistreaming for authorized broadcasting destinations.
 پنل اختصاصی ری‌استریم؛ یک ورودی OBS و چند خروجی RTMP/RTMPS مستقل.
@@ -160,3 +160,28 @@ encrypted destination URLs, persistent destinations, independent switches, retry
 input status and output progress, and local comment suggestions. Live preview and sampled FPS/bitrate are included. Recording,
 scheduled broadcasts, remote TLS provisioning, and comprehensive integration tests are pending.
 Platform compatibility (Aparat, YouTube, Twitch, Kick) must be verified with authorized test channels.
+
+## v0.4.0 account and telemetry beta
+
+Open the existing HTTPS domain. Administrator username remains admin and the
+existing PANEL_PASSWORD is preserved. Public registration stores a Gregorian
+birth date, Iranian ID (encrypted), email, names, and Argon2id password hash.
+No email verification or official identity verification is implemented.
+Review privacy obligations and data retention before inviting external users.
+Cookies require HTTPS. The old administrator stream is still available under
+Admin stream; new accounts have profile and node preference only. They cannot
+access the administrator stream, keys, preview or destinations. Do not treat
+node preference as a bandwidth reservation or working multi-node scheduler.
+
+In Servers, create one token per authorized VPS (including the current host
+if desired). Enter the provider's actual per-direction bandwidth cap. On each
+host with a trusted clone of this repo run:
+```bash
+bash scripts/install-node-agent.sh
+```
+Enter the central HTTPS URL, the actual host interface and the token shown once
+by the admin. The agent reports total interface ingress/egress (including other
+services), host CPU and RAM. It does not expose a listening port or run relays.
+Use systemctl status d-restream-node and journalctl -u d-restream-node for
+diagnostics. Remove a node to revoke its token. Five-second polling and a
+20-second expiry prevent stale nodes from appearing available.

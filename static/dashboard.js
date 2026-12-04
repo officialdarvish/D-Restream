@@ -21,10 +21,10 @@ function attach(url) {
   } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
     video.src=url; video.play().catch(()=>{});
   } else {
-    state.textContent="مرورگر از HLS پشتیبانی نمی‌کند.";
+    if(state) state.textContent="مرورگر از HLS پشتیبانی نمی‌کند.";
   }
 }
-video.addEventListener("error", () => { if(current){ reset(); retryAfter=Date.now()+3000; } });
+if(video) video.addEventListener("error", () => { if(current){ reset(); retryAfter=Date.now()+3000; } });
 const number = n => Number.isFinite(n) ? String(n) : "—";
 async function tick() {
   try {
@@ -32,26 +32,26 @@ async function tick() {
     if (!response.ok) throw Error("status");
     const s = await response.json();
     const live=document.getElementById("live-state");
-    live.textContent=s.online===true?"آنلاین":s.online===false?"آفلاین":"نامشخص";
-    live.className=s.online===true?"good":"bad";
-    document.getElementById("fps").textContent=number(s.fps)+" FPS";
-    document.getElementById("kbps").textContent=number(s.kbps)+" kbps";
-    document.getElementById("suggestion").textContent=s.suggestion||"—";
+    if(live) live.textContent=s.online===true?"آنلاین":s.online===false?"آفلاین":"نامشخص";
+    if(live) live.className=s.online===true?"good":"bad";
+    if(document.getElementById("fps")) document.getElementById("fps").textContent=number(s.fps)+" FPS";
+    if(document.getElementById("kbps")) document.getElementById("kbps").textContent=number(s.kbps)+" kbps";
+    if(document.getElementById("suggestion")) document.getElementById("suggestion").textContent=s.suggestion||"—";
     for (const [id,d] of Object.entries(s.destinations)) {
       const status=document.querySelector('[data-status="'+id+'"]');
       const metrics=document.querySelector('[data-metrics="'+id+'"]');
       if(status) status.textContent=d.status;
       if(metrics) metrics.textContent=number(d.fps)+" FPS / "+number(d.kbps)+" kbps";
     }
-    state.textContent=s.preview?(Date.now()<retryAfter?"اتصال مجدد پیش‌نمایش…":"پیش‌نمایش آماده است"):s.online?"در حال آماده‌سازی تصویر…":"در انتظار ورودی OBS";
-    if(!s.preview) { if(current) reset(); } else attach(s.preview);
+    if(state) state.textContent=s.preview?(Date.now()<retryAfter?"اتصال مجدد پیش‌نمایش…":"پیش‌نمایش آماده است"):s.online?"در حال آماده‌سازی تصویر…":"در انتظار ورودی OBS";
+    if(video){ if(!s.preview) { if(current) reset(); } else attach(s.preview); }
   } catch {
-    state.textContent="ارتباط با پنل قطع شده؛ تلاش مجدد…";
-    document.getElementById("fps").textContent="— FPS";
-    document.getElementById("kbps").textContent="— kbps";
-    document.getElementById("live-state").textContent="نامشخص";
+    if(state) state.textContent="ارتباط با پنل قطع شده؛ تلاش مجدد…";
+    if(document.getElementById("fps")) document.getElementById("fps").textContent="— FPS";
+    if(document.getElementById("kbps")) document.getElementById("kbps").textContent="— kbps";
+    if(document.getElementById("live-state")) document.getElementById("live-state").textContent="نامشخص";
     document.querySelectorAll("[data-metrics]").forEach(el=>el.textContent="— FPS / — kbps");
-  } finally { setTimeout(tick, 2000); }
+  } finally { setTimeout(tick, 5000); }
 }
 tick();
 
@@ -64,7 +64,7 @@ const presets = {
  facebook: ["", "Server URL و Stream Key را از Facebook Live Producer کپی کنید."],
  custom: ["", "آدرس و کلید را از داشبورد رسمی مقصد وارد کنید."]
 };
-document.getElementById("platform").addEventListener("change", e => {
+document.getElementById("platform")?.addEventListener("change", e => {
  const p=presets[e.target.value] || presets.custom;
  document.getElementById("destination-server").value=p[0];
  document.getElementById("platform-help").textContent=p[1];
@@ -75,7 +75,7 @@ document.querySelectorAll("[data-copy]").forEach(button => button.addEventListen
  try { await navigator.clipboard.writeText(field.value); status.textContent="کپی شد."; }
  catch { status.textContent="کپی خودکار ممکن نیست؛ مقدار را دستی کپی کنید."; }
 }));
-document.getElementById("toggle-key").addEventListener("click", e => {
+document.getElementById("toggle-key")?.addEventListener("click", e => {
  const key=document.getElementById("ingest-key");
  key.type=key.type==="password"?"text":"password";
  e.target.textContent=key.type==="password"?"نمایش کلید":"مخفی کردن کلید";

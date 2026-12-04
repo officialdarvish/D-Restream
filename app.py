@@ -18,6 +18,9 @@ from urllib.parse import urlsplit, quote
 from cryptography.fernet import Fernet
 from flask import Flask, abort, redirect, render_template, request, Response, url_for, jsonify, send_from_directory
 from waitress import serve
+from contextlib import contextmanager
+from portal import init_portal, install_portal
+from flask import g
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
@@ -42,13 +45,21 @@ preview_retry = 0.0
 input_kbps = None
 previous_sample = None
 
+@contextmanager
 def connect():
     db = sqlite3.connect(DB, timeout=10)
     db.row_factory = sqlite3.Row
-    return db
+    db.execute("PRAGMA foreign_keys=ON")
+    try:
+        with db:
+            yield db
+    finally:
+        db.close()
 
 def init_db():
     with connect() as db:
+        db.execute('PRAGMA journal_mode=WAL')
+        init_portal(db)
         db.execute("CREATE TABLE IF NOT EXISTS destinations (id INTEGER PRIMARY KEY, name TEXT NOT NULL, target BLOB NOT NULL, enabled INTEGER NOT NULL DEFAULT 0)")
         columns = {r["name"] for r in db.execute("PRAGMA table_info(destinations)")}
         if "platform" not in columns:
@@ -230,13 +241,7 @@ def supervise():
             app.logger.warning("Relay supervision failed; retrying.")
         time.sleep(3)
 
-@app.before_request
-def protect():
-    auth = request.authorization
-    if not auth or auth.type != "basic" or not hmac.compare_digest((auth.username or "").encode(), b"admin") or not hmac.compare_digest((auth.password or "").encode(), PASSWORD.encode()):
-        return Response("Authentication required", 401, {"WWW-Authenticate": 'Basic realm="D Restream"'})
-    if request.method == "POST" and not hmac.compare_digest(request.form.get("csrf", "").encode(), CSRF.encode()):
-        abort(403)
+install_portal(app, connect, BOX, PASSWORD, CSRF)
 
 @app.after_request
 def headers(response):
@@ -272,8 +277,11 @@ def preview_file(generation, name):
         return send_from_directory(preview.directory, name,
                                    mimetype="application/vnd.apple.mpegurl" if name.endswith(".m3u8") else "video/mp2t")
 
-@app.get("/")
-def index():
+@app.get("/manage")
+@app.get("/manage/<page>")
+def index(page="stream"):
+    if page not in ("stream","destinations","comments"):
+        abort(404)
     with LOCK, connect() as db:
         rows = []
         for r in db.execute("SELECT id,name,enabled,platform FROM destinations ORDER BY id"):
@@ -283,7 +291,7 @@ def index():
                 status = "ارسال فعال" if job.last and time.monotonic() - job.last < 20 else "در حال اتصال"
             rows.append(dict(r, status=status))
         row = db.execute("SELECT value FROM settings WHERE key='comments'").fetchone()
-        return render_template("index.html", rows=rows, online=online, csrf=CSRF,
+        return render_template("index.html", page=page, rows=rows, online=online, csrf=g.csrf,
                                comments=row["value"] if row else "", suggestion=suggestion,
                                limit=MAX_DESTINATIONS, error=request.args.get("error", ""),
                                platforms=PLATFORMS, public_ingest=bool(PUBLIC_INGEST_URL),
@@ -297,16 +305,16 @@ def add():
         abort(400)
     name = request.form.get("name", "").strip() or PLATFORMS[platform]
     if not name or len(name) > 80:
-        return redirect(url_for("index", error="نام مقصد نامعتبر است."), code=303)
+        return redirect(url_for("index", page="destinations", error="نام مقصد نامعتبر است."), code=303)
     try:
         url = target_url(request.form.get("server", ""), request.form.get("key", ""))
     except ValueError:
-        return redirect(url_for("index", error="آدرس یا کلید استریم نامعتبر است."), code=303)
+        return redirect(url_for("index", page="destinations", error="آدرس یا کلید استریم نامعتبر است."), code=303)
     with LOCK, connect() as db:
         if db.execute("SELECT COUNT(*) FROM destinations").fetchone()[0] >= MAX_DESTINATIONS:
-            return redirect(url_for("index", error="ظرفیت مقصدها تکمیل است."), code=303)
+            return redirect(url_for("index", page="destinations", error="ظرفیت مقصدها تکمیل است."), code=303)
         db.execute("INSERT INTO destinations(name,target,platform) VALUES (?,?,?)", (name, BOX.encrypt(url.encode()), platform))
-    return redirect(url_for("index"), code=303)
+    return redirect(url_for("index", page="destinations"), code=303)
 
 @app.post("/destinations/<int:i>/<action>")
 def change(i, action):
@@ -324,7 +332,7 @@ def change(i, action):
             if job:
                 job.stop()
         retry.pop(i, None)
-    return redirect(url_for("index"), code=303)
+    return redirect(url_for("index", page="destinations"), code=303)
 
 @app.post("/comments")
 def comments_save():
@@ -333,7 +341,7 @@ def comments_save():
         abort(400)
     with LOCK, connect() as db:
         db.execute("INSERT INTO settings(key,value) VALUES ('comments',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (value,))
-    return redirect(url_for("index"), code=303)
+    return redirect(url_for("index", page="comments"), code=303)
 
 if __name__ == "__main__":
     init_db()

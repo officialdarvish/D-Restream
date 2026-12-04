@@ -8,6 +8,7 @@ docker compose version >/dev/null
 docker compose -p d-restream config --quiet
 echo "Building D Restream revision $(git rev-parse --short HEAD)"
 docker compose -p d-restream build
+docker compose -p d-restream run --rm --no-deps -T panel python -m py_compile /app/app.py /app/portal.py
 docker compose -p d-restream up -d --wait --wait-timeout 90
 docker compose -p d-restream ps
 echo "Update applied. Verify web panel and OBS before broadcasting."

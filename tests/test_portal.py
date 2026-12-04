@@ -1,0 +1,40 @@
+import os
+import tempfile
+import unittest
+from cryptography.fernet import Fernet
+os.environ.update(PANEL_PASSWORD="test-admin-secret",CSRF_SECRET="test-secret",READER_PASSWORD="reader",PUBLISH_PASSWORD="publish",ENCRYPTION_KEY=Fernet.generate_key().decode())
+tmp=tempfile.TemporaryDirectory()
+os.environ["DATABASE_PATH"]=tmp.name+"/panel.db"
+from app import app,init_db,connect
+from portal import national_id_valid
+
+class PortalTest(unittest.TestCase):
+    def setUp(self):
+        init_db()
+        self.client=app.test_client()
+        self.base="https://localhost"
+    def sign_in(self, email, password):
+        self.client.get("/login",base_url=self.base)
+        token=self.client.get_cookie("dr_guest").value
+        return self.client.post("/login",base_url=self.base,data={"email":email,"password":password,"csrf":token})
+    def test_guest_and_admin(self):
+        self.assertEqual(self.client.get("/",base_url=self.base).status_code,302)
+        self.assertEqual(self.client.get("/api/status",base_url=self.base).status_code,401)
+        self.assertEqual(self.sign_in("admin","test-admin-secret").status_code,303)
+        self.assertEqual(self.client.get("/manage/stream",base_url=self.base).status_code,200)
+        self.assertEqual(self.client.get("/servers",base_url=self.base).status_code,200)
+        self.assertEqual(self.client.post("/comments",base_url=self.base,data={}).status_code,403)
+    def test_user_isolation(self):
+        from portal import PH
+        with connect() as db:
+            db.execute("INSERT OR IGNORE INTO users(first_name,last_name,birth_date,national_id,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",("A","B","2000-01-01",b"test","user@example.com",PH.hash("test-user-password"),1))
+        self.assertEqual(self.sign_in("user@example.com","test-user-password").status_code,303)
+        for route in ["/manage/stream","/api/status","/preview/anything/index.m3u8"]:
+            self.assertEqual(self.client.get(route,base_url=self.base).status_code,403)
+        self.assertEqual(self.client.get("/api/nodes",base_url=self.base).status_code,200)
+        self.assertEqual(self.client.get("/profile",base_url=self.base).status_code,200)
+    def test_invalid_id(self):
+        self.assertFalse(national_id_valid("0000000000"))
+    def test_no_node_token(self):
+        self.assertEqual(self.client.post("/api/nodes/heartbeat",base_url=self.base,json={}).status_code,401)
+if __name__=="__main__": unittest.main()
