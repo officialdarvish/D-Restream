@@ -27,6 +27,13 @@ class PortalTest(unittest.TestCase):
                     self.assertEqual(response.status_code,200)
                     html=response.get_data(as_text=True)
                     self.assertIn('class="auth-motion-art"',html)
+                    self.assertIn('class="auth-motion-art auth-motion-compact"',html)
+                    self.assertIn('viewBox="0 0 360 374"',html)
+                    self.assertIn('portal.css?v=073',html)
+                    self.assertIn('v0.7.3',html)
+                    self.assertEqual(html.count('class="packet out"'),6)
+                    for label in ("OBS Studio","D Restream","YouTube","Kick","Twitch"):
+                        self.assertIn(label,html)
                     self.assertIn('letter-spacing="'+spacing+'"',html)
                     self.assertIsNotNone(self.client.get_cookie("dr_guest"))
     def test_guest_and_owner(self):
