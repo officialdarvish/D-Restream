@@ -185,3 +185,5 @@ services), host CPU and RAM. It does not expose a listening port or run relays.
 Use systemctl status d-restream-node and journalctl -u d-restream-node for
 diagnostics. Remove a node to revoke its token. Five-second polling and a
 20-second expiry prevent stale nodes from appearing available.
+
+The updater runs account isolation and node API smoke tests in a disposable panel container using a temporary SQLite database before replacing the running services. A failing test stops the deployment. These tests are not a full streaming or security audit.

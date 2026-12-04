@@ -33,6 +33,20 @@ class PortalTest(unittest.TestCase):
             self.assertEqual(self.client.get(route,base_url=self.base).status_code,403)
         self.assertEqual(self.client.get("/api/nodes",base_url=self.base).status_code,200)
         self.assertEqual(self.client.get("/profile",base_url=self.base).status_code,200)
+    def test_node_token_and_preference(self):
+        import time
+        from portal import digest
+        token="a"*43
+        with connect() as db:
+            db.execute("INSERT OR IGNORE INTO nodes(name,region,capacity,token_hash) VALUES (?,?,?,?)",("Test node","Test",1000,digest(token)))
+            node_id=db.execute("SELECT id FROM nodes WHERE name='Test node'").fetchone()[0]
+        r=self.client.post("/api/nodes/heartbeat",base_url=self.base,headers={"Authorization":"Bearer "+str(node_id)+"."+token},json={"rx":10,"tx":20,"cpu":5,"ram":10})
+        self.assertEqual(r.status_code,200)
+        self.sign_in("admin","test-admin-secret")
+        data=self.client.get("/api/nodes",base_url=self.base).get_json()
+        self.assertEqual(data["recommended"],node_id)
+        self.assertEqual(data["nodes"][0]["load"],2.0)
+        self.assertNotIn("token_hash",data["nodes"][0])
     def test_invalid_id(self):
         self.assertFalse(national_id_valid("0000000000"))
     def test_no_node_token(self):

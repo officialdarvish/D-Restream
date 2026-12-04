@@ -10,6 +10,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 RUN groupadd -g 10001 panel && useradd -u 10001 -g panel -M panel && mkdir -p /data && chown panel:panel /data
 COPY --chown=panel:panel app.py portal.py .
 COPY --chown=panel:panel templates/ templates/
+COPY --chown=panel:panel tests/ tests/
 COPY --chown=panel:panel static/ static/
 COPY --from=player --chown=panel:panel /player/node_modules/hls.js/dist/hls.min.js /app/static/hls.min.js
 USER panel

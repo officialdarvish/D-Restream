@@ -42,7 +42,7 @@ fi
 for name in app.py portal.py node_agent.py setup.py compose.yaml Dockerfile requirements.txt README.md CHANGELOG.md .dockerignore .gitignore install.sh; do
   install -m 0600 "$work/source/$name" "$root/$name"
 done
-cp -R "$work/source/templates" "$work/source/static" "$work/source/scripts" "$root/"
+cp -R "$work/source/templates" "$work/source/static" "$work/source/scripts" "$work/source/tests" "$root/"
 cd "$root"
 if [[ ! -e .env ]]; then
   python3 setup.py
