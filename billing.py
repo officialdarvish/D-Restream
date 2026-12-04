@@ -26,6 +26,41 @@ def init_billing(db):
     db.execute("""CREATE TABLE IF NOT EXISTS purchase_requests(
         nonce TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
         created INTEGER NOT NULL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS extension_batches(
+        nonce TEXT PRIMARY KEY, actor INTEGER NOT NULL REFERENCES users(id), scope TEXT NOT NULL, target INTEGER,
+        days INTEGER NOT NULL, created INTEGER NOT NULL, affected INTEGER NOT NULL DEFAULT 0)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS extension_audit(
+        batch TEXT NOT NULL REFERENCES extension_batches(nonce), user_id INTEGER NOT NULL REFERENCES users(id),
+        old_end INTEGER, new_end INTEGER NOT NULL, plan TEXT NOT NULL, PRIMARY KEY(batch,user_id))""")
+def extend_subscriptions(db,actor,scope,target,days,nonce,fallback="",now=None):
+    if not db.execute("SELECT 1 FROM users WHERE id=? AND role IN ('owner','admin')",(actor,)).fetchone():raise PermissionError()
+    if type(days) is not int or not 1<=days<=365 or scope not in ("single","active","all") or not re.fullmatch(r"[A-Za-z0-9_-]{32}",nonce):raise ValueError("invalid extension")
+    if scope=="single" and (type(target) is not int or target<=0):raise ValueError("invalid target")
+    if scope!="single":target=None
+    if fallback and fallback not in PLANS:raise ValueError("invalid plan")
+    old=db.execute("SELECT * FROM extension_batches WHERE nonce=?",(nonce,)).fetchone()
+    if old:
+        if (old["actor"],old["scope"],old["target"],old["days"])!=(actor,scope,target,days):raise ValueError("reference mismatch")
+        return old["affected"]
+    now=int(time.time()) if now is None else now
+    sql="SELECT id,plan,subscription_start,subscription_end FROM users WHERE role='user'"
+    args=[]
+    if scope=="single":sql+=" AND id=?";args.append(target)
+    if scope=="active":sql+=" AND plan IN ('bronze','silver','gold','platinum') AND subscription_start<=? AND subscription_end>?";args.extend((now,now))
+    rows=db.execute(sql,args).fetchall()
+    if not rows:raise ValueError("no eligible users")
+    if any(r["plan"] not in PLANS for r in rows) and not fallback:raise ValueError("select a plan for unsubscribed users")
+    db.execute("INSERT INTO extension_batches VALUES (?,?,?,?,?,?,?)",(nonce,actor,scope,target,days,now,len(rows)))
+    for row in rows:
+        plan=row["plan"] if row["plan"] in PLANS else fallback
+        active=bool(row["plan"] in PLANS and row["subscription_start"] is not None and row["subscription_start"]<=now and row["subscription_end"] is not None and row["subscription_end"]>now)
+        start=row["subscription_start"] if active else now
+        end=(row["subscription_end"] if active else now)+days*86400
+        db.execute("UPDATE users SET plan=?,subscription_start=?,subscription_end=? WHERE id=?",(plan,start,end,row["id"]))
+        if not active:db.execute("DELETE FROM cluster_streams WHERE user_id=?",(row["id"],))
+        db.execute("UPDATE cluster_destinations SET enabled=0 WHERE user_id=? AND id NOT IN (SELECT id FROM cluster_destinations WHERE user_id=? ORDER BY id LIMIT ?)",(row["id"],row["id"],PLANS[plan]["outputs"]))
+        db.execute("INSERT INTO extension_audit VALUES (?,?,?,?,?)",(nonce,row["id"],row["subscription_end"],end,plan))
+    return len(rows)
 def catalog(db):
     prices={r["product"]:r["price"] for r in db.execute("SELECT product,price FROM billing_prices")}
     return {k:dict(v,price=prices.get(k,v["price"])) for k,v in PLANS.items()}, {k:prices.get("gb:"+str(k),v) for k,v in TRAFFIC.items()}
@@ -61,6 +96,28 @@ def install_billing(app,connect):
     def subscriptions():return page("subscriptions")
     @app.get("/traffic")
     def traffic_shop():return page("traffic_shop")
+    @app.route("/admin/subscriptions",methods=["GET","POST"])
+    def subscription_admin():
+        if not g.admin:abort(403)
+        if request.method=="POST":
+            scope=request.form.get("scope","")
+            if scope!="single" and request.form.get("confirm_bulk")!="yes":abort(400)
+            try:
+                days=int(request.form.get("days",""))
+                target=int(request.form.get("target","0")) if scope=="single" else None
+                with connect() as db:
+                    db.execute("BEGIN IMMEDIATE")
+                    count=extend_subscriptions(db,g.user["id"],scope,target,days,request.form.get("nonce",""),request.form.get("fallback",""))
+            except (ValueError,OverflowError):return redirect(url_for("subscription_admin",notice="invalid"),303)
+            return redirect(url_for("subscription_admin",notice="done",count=count,q=request.form.get("q","")[:254]),303)
+        q=request.args.get("q","").strip()[:254]
+        now=int(time.time())
+        with connect() as db:
+            rows=db.execute("SELECT id,username,email,plan,subscription_start,subscription_end FROM users WHERE role='user' AND (instr(lower(username),lower(?))>0 OR instr(lower(COALESCE(email,'')),lower(?))>0) ORDER BY username LIMIT 50",(q,q)).fetchall() if q else []
+            totals=db.execute("SELECT count(*) AS total,COALESCE(sum(CASE WHEN plan IN ('bronze','silver','gold','platinum') AND subscription_start<=? AND subscription_end>? THEN 1 ELSE 0 END),0) AS active FROM users WHERE role='user'",(now,now)).fetchone()
+            recent=db.execute("SELECT b.*,u.username AS actor_name FROM extension_batches b JOIN users u ON u.id=b.actor ORDER BY b.created DESC LIMIT 20").fetchall()
+        from telegram_payments import stamp
+        return render_template("subscription_admin.html",page="subscription_admin",rows=rows,q=q,totals=totals,plans=PLANS,recent=recent,stamp=stamp,now=now,nonce=secrets.token_urlsafe)
     @app.get("/admin/billing")
     def billing_admin():
         if not g.admin:abort(403)
