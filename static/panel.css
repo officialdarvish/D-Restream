@@ -86,3 +86,16 @@
 @media(max-width:750px){.panel-ui .mobile-menu-bar{display:flex;justify-content:flex-start;margin-bottom:12px}.panel-ui .mobile-menu-bar #menu{display:block;position:relative;z-index:21}.panel-ui .sidebar-modern{overflow:hidden}}
 
 @media(max-height:500px){.panel-ui .sidebar-modern{overflow-y:auto}.panel-ui .sidebar-modern nav{min-height:120px;overflow-y:visible}}
+
+/* Destination editor: inline disclosure, no new script or exposed saved secrets. */
+.panel-ui .destination-edit{min-width:0;margin:0}
+.panel-ui .destination-edit[open]{flex-basis:100%;width:100%;border-top:1px solid #405977;padding-top:10px}
+.panel-ui .destination-edit-toggle{display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;list-style:none;background:#273c56;border-color:#53739a;color:#c7e0ff;font-size:var(--type-body);font-weight:var(--weight-medium)}
+.panel-ui .destination-edit-toggle::-webkit-details-marker{display:none}
+.panel-ui .destination-edit-toggle svg{width:16px;height:16px}
+.panel-ui .destination-edit-toggle:focus-visible{outline:2px solid #a1bbef;outline-offset:3px}
+.panel-ui .destination-edit[open] .destination-edit-toggle{border-color:#9bbaff;color:#e3efff}
+.panel-ui .destination-edit-form{margin-top:12px;padding:15px;background:#102136;border:1px solid #426080;border-radius:12px}
+.panel-ui .destination-edit-form h3{margin:0 0 12px}
+.panel-ui .destination-edit-form .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:600px){.panel-ui .destination-edit-form .grid{grid-template-columns:1fr}}

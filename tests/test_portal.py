@@ -33,7 +33,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
                     self.assertIn('portal.css?v=088',html)
-                    self.assertIn('v0.8.9',html)
+                    self.assertIn('v0.8.10',html)
                     self.assertIn('auth.js?v=085',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
@@ -67,7 +67,7 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(response.status_code,200)
         html=response.get_data(as_text=True)
         self.assertIn('class="panel-ui"',html)
-        self.assertIn("/static/panel.css?v=089",html)
+        self.assertIn("/static/panel.css?v=0810",html)
         self.assertIn("membership-orbit",html)
         for label in ("dashuser","Bronze","<strong>6</strong>","days remaining"):
             self.assertIn(label,html)
@@ -182,7 +182,7 @@ class PortalTest(unittest.TestCase):
             self.assertEqual(db.execute("SELECT count(*) FROM extension_audit WHERE batch=?",(data["nonce"],)).fetchone()[0],1)
         self.assertEqual(self.client.post("/admin/subscriptions",base_url=self.base,data={"csrf":token,"scope":"all","days":"5","nonce":secrets.token_urlsafe(24)}).status_code,400)
     def test_aurora_panel_styles(self):
-        r=self.client.get("/static/panel.css?v=089",base_url=self.base)
+        r=self.client.get("/static/panel.css?v=0810",base_url=self.base)
         self.assertEqual(r.status_code,200)
         self.assertIn(".panel-ui",r.get_data(as_text=True))
         self.assertIn("public",r.headers["Cache-Control"])
@@ -194,7 +194,7 @@ class PortalTest(unittest.TestCase):
                     self.assertEqual(r.status_code,200)
                     html=r.get_data(as_text=True)
                     self.assertIn('class="panel-ui"',html)
-                    self.assertIn("/static/panel.css?v=089",html)
+                    self.assertIn("/static/panel.css?v=0810",html)
                     self.assertIn('id="panel-sidebar"',html)
                     self.assertIn('class="sidebar-profile"',html)
                     self.assertNotIn('class="panel-header"',html)
@@ -231,6 +231,87 @@ class PortalTest(unittest.TestCase):
             row=db.execute("SELECT plan,subscription_start,subscription_end FROM users WHERE id=?",(uid,)).fetchone()
             self.assertEqual(row["plan"],"gold")
             self.assertEqual(row["subscription_end"]-row["subscription_start"],7*86400)
+    def test_admin_destination_edit(self):
+        from app import BOX,jobs,retry
+        from unittest.mock import Mock
+        self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
+        with connect() as db:
+            csrf=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
+            target=BOX.encrypt(b"rtmps://example.com/app/old-secret-key")
+            i=db.execute("INSERT INTO destinations(name,platform,target,enabled) VALUES (?,?,?,1)",("Edit test","kick",target)).lastrowid
+            other=db.execute("INSERT INTO destinations(name,platform,target,enabled) VALUES (?,?,?,1)",("Other test","twitch",target)).lastrowid
+        path="/destinations/"+str(i)+"/edit"
+        job,other_job=Mock(),Mock()
+        jobs[i]=job;jobs[other]=other_job
+        try:
+            html=self.client.get("/manage/destinations?lang=en",base_url=self.base).get_data(as_text=True)
+            self.assertIn(path,html)
+            self.assertNotIn("old-secret-key",html)
+            data={"csrf":csrf,"name":"Renamed","platform":"kick","server":"","key":""}
+            self.assertEqual(self.client.post(path,base_url=self.base,data={**data,"csrf":"wrong"}).status_code,403)
+            r=self.client.post(path,base_url=self.base,data=data,follow_redirects=True)
+            self.assertEqual(r.status_code,200)
+            self.assertIn("Destination updated.",r.get_data(as_text=True))
+            job.stop.assert_not_called()
+            self.assertIn(i,jobs)
+            with connect() as db:
+                row=db.execute("SELECT * FROM destinations WHERE id=?",(i,)).fetchone()
+                self.assertEqual((row["name"],row["target"],row["enabled"]),("Renamed",target,1))
+            for invalid in ({"platform":"twitch"},{"server":"rtmps://example.com/app"},{"server":"https://example.com","key":"bad"}):
+                self.assertIn("edit_notice=invalid",self.client.post(path,base_url=self.base,data={**data,**invalid}).location)
+            r=self.client.post(path,base_url=self.base,data={**data,"server":"rtmps://example.com/new","key":"replacement-secret"},follow_redirects=True)
+            self.assertEqual(r.status_code,200)
+            self.assertNotIn("replacement-secret",r.get_data(as_text=True))
+            job.stop.assert_called_once()
+            other_job.stop.assert_not_called()
+            self.assertNotIn(i,jobs)
+            with connect() as db:
+                row=db.execute("SELECT * FROM destinations WHERE id=?",(i,)).fetchone()
+                self.assertEqual(BOX.decrypt(row["target"]),b"rtmps://example.com/new/replacement-secret")
+                self.assertEqual(row["enabled"],1)
+        finally:
+            jobs.pop(i,None);jobs.pop(other,None);retry.pop(i,None);retry.pop(other,None)
+            with connect() as db:db.execute("DELETE FROM destinations WHERE id IN (?,?)",(i,other))
+    def test_customer_destination_edit(self):
+        import time
+        from app import BOX
+        now=int(time.time())
+        with connect() as db:
+            for username in ("desteditone","destedittwo"):
+                db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",(username,"A","B","2000-01-01",username+"@example.com",PH.hash("test-user-password"),1))
+            uid=db.execute("SELECT id FROM users WHERE username='desteditone'").fetchone()[0]
+            other=db.execute("SELECT id FROM users WHERE username='destedittwo'").fetchone()[0]
+            db.execute("UPDATE users SET plan='bronze',subscription_start=?,subscription_end=? WHERE id=?",(now-10,now+86400,uid))
+            target=BOX.encrypt(b"rtmps://a.rtmps.youtube.com/live2/old-secret")
+            i=db.execute("INSERT INTO cluster_destinations(user_id,platform,target,enabled) VALUES (?,?,?,0)",(uid,"youtube",target)).lastrowid
+            other_id=db.execute("INSERT INTO cluster_destinations(user_id,platform,target) VALUES (?,?,?)",(other,"youtube",target)).lastrowid
+        self.assertEqual(self.sign_in("desteditone","test-user-password").status_code,303)
+        path="/my-stream/destinations/"+str(i)+"/edit"
+        with connect() as db:
+            csrf=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
+        data={"csrf":csrf,"name":"My stream","platform":"youtube","server":"","key":""}
+        html=self.client.get("/my-destinations?lang=en",base_url=self.base).get_data(as_text=True)
+        self.assertIn(path,html);self.assertNotIn("old-secret",html)
+        self.assertNotIn("/my-stream/destinations/"+str(other_id)+"/edit",html)
+        self.assertEqual(self.client.post("/my-stream/destinations/"+str(other_id)+"/edit",base_url=self.base,data=data).status_code,404)
+        self.assertEqual(self.client.post("/destinations/1/edit",base_url=self.base,data=data).status_code,403)
+        self.assertEqual(self.client.post(path,base_url=self.base,data={**data,"csrf":"bad"}).status_code,403)
+        for invalid in ({"platform":"kick"},{"server":"rtmp://127.0.0.1/app","key":"abc"},{"key":"abc"}):
+            self.assertIn("edit_notice=invalid",self.client.post(path,base_url=self.base,data={**data,**invalid}).location)
+        self.assertEqual(self.client.post(path,base_url=self.base,data=data,follow_redirects=True).status_code,200)
+        with connect() as db:
+            row=db.execute("SELECT * FROM cluster_destinations WHERE id=?",(i,)).fetchone()
+            self.assertEqual((row["name"],row["target"],row["enabled"]),("My stream",target,0))
+        data.update(platform="twitch",server="rtmp://live.twitch.tv/app",key="new-key")
+        response=self.client.post(path,base_url=self.base,data=data,follow_redirects=True)
+        self.assertEqual(response.status_code,200)
+        self.assertNotIn("new-key",response.get_data(as_text=True))
+        with connect() as db:
+            row=db.execute("SELECT * FROM cluster_destinations WHERE id=?",(i,)).fetchone()
+            self.assertEqual((row["platform"],BOX.decrypt(row["target"]),row["enabled"]),("twitch",b"rtmp://live.twitch.tv/app/new-key",0))
+            db.execute("UPDATE users SET subscription_end=? WHERE id=?",(now-1,uid))
+        self.assertEqual(self.client.post(path,base_url=self.base,data=data).status_code,403)
+        with connect() as db:db.execute("DELETE FROM cluster_destinations WHERE id IN (?,?)",(i,other_id))
     def test_guest_and_owner(self):
         self.assertEqual(self.client.get("/",base_url=self.base).status_code,302)
         self.assertEqual(self.client.get("/api/status",base_url=self.base).status_code,401)

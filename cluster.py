@@ -34,7 +34,9 @@ def init_cluster(db):
     db.execute("CREATE INDEX IF NOT EXISTS cluster_node_streams ON cluster_streams(node_id)")
     db.execute("""CREATE TABLE IF NOT EXISTS cluster_destinations (
         id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        platform TEXT NOT NULL,target BLOB NOT NULL, enabled INTEGER NOT NULL DEFAULT 1)""")
+        platform TEXT NOT NULL,target BLOB NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, name TEXT NOT NULL DEFAULT '')""")
+    if "name" not in {r["name"] for r in db.execute("PRAGMA table_info(cluster_destinations)")}:
+        db.execute("ALTER TABLE cluster_destinations ADD COLUMN name TEXT NOT NULL DEFAULT ''")
 
 def issue_code(connect):
     value=secrets.token_urlsafe(32)
@@ -200,7 +202,7 @@ def install_cluster(app, connect, box):
             row=db.execute("SELECT s.*,n.domain,n.name AS node_name,n.traffic_mode,n.relay_ready,n.maintenance,n.ingest_port,COALESCE(n.last_seen,0) AS last_seen FROM cluster_streams s JOIN nodes n ON n.id=s.node_id WHERE user_id=? AND expires>?",(g.user["id"],int(time.time()))).fetchone()
             _,limit=entitlement(db,g.user["id"])
             if not limit:row=None
-            outputs=db.execute("SELECT id,platform,enabled FROM cluster_destinations WHERE user_id=? ORDER BY id",(g.user["id"],)).fetchall()
+            outputs=db.execute("SELECT id,platform,enabled,name FROM cluster_destinations WHERE user_id=? ORDER BY id",(g.user["id"],)).fetchall()
         return render_template("cluster.html",page=page,assignment=row,key=box.decrypt(row["secret"]).decode() if row and page=="my_stream" else "",outputs=outputs,limit=limit,now=int(time.time()))
 
     @app.post("/my-stream/allocate")
@@ -242,6 +244,8 @@ def install_cluster(app, connect, box):
     def stream_destination():
         if not g.user or g.admin: abort(403)
         platform=request.form.get("platform","")
+        name=request.form.get("name","").strip()
+        if len(name)>80 or any(ord(c)<32 or ord(c)==127 for c in name):abort(400)
         try: target=output_url(platform,request.form.get("server",""),request.form.get("key",""))
         except (ValueError,TypeError): abort(400)
         with connect() as db:
@@ -249,12 +253,36 @@ def install_cluster(app, connect, box):
             _,limit=entitlement(db,g.user["id"])
             if not limit:abort(403)
             if db.execute("SELECT count(*) FROM cluster_destinations WHERE user_id=?",(g.user["id"],)).fetchone()[0]>=limit: abort(409)
-            db.execute("INSERT INTO cluster_destinations(user_id,platform,target) VALUES (?,?,?)",(g.user["id"],platform,box.encrypt(target.encode())))
+            db.execute("INSERT INTO cluster_destinations(user_id,platform,target,name) VALUES (?,?,?,?)",(g.user["id"],platform,box.encrypt(target.encode()),name))
         return redirect(url_for("user_destinations"),303)
 
     @app.post("/my-stream/destinations/<int:i>/<action>")
     def stream_destination_change(i,action):
         if not g.user or g.admin: abort(403)
+        if action=="edit":
+            uid=g.user["id"]
+            platform=request.form.get("platform","")
+            name=request.form.get("name","").strip()
+            server=request.form.get("server","").strip()
+            key=request.form.get("key","").strip()
+            if platform not in ("youtube","kick","twitch") or len(name)>80 or any(ord(c)<32 or ord(c)==127 for c in name) or bool(server)!=bool(key):
+                return redirect(url_for("user_destinations",edit_notice="invalid"),303)
+            try:target=output_url(platform,server,key) if server else None
+            except (ValueError,TypeError):
+                return redirect(url_for("user_destinations",edit_notice="invalid"),303)
+            with connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                row=db.execute("SELECT platform FROM cluster_destinations WHERE id=? AND user_id=?",(i,uid)).fetchone()
+                if not row:abort(404)
+                _,limit=entitlement(db,uid)
+                if not limit:abort(403)
+                if target is None and platform!=row["platform"]:
+                    return redirect(url_for("user_destinations",edit_notice="invalid"),303)
+                if target is None:
+                    db.execute("UPDATE cluster_destinations SET name=? WHERE id=? AND user_id=?",(name,i,uid))
+                else:
+                    db.execute("UPDATE cluster_destinations SET name=?,platform=?,target=? WHERE id=? AND user_id=?",(name,platform,box.encrypt(target.encode()),i,uid))
+            return redirect(url_for("user_destinations",edit_notice="saved"),303)
         with connect() as db:
             db.execute("BEGIN IMMEDIATE")
             if action=="enable":

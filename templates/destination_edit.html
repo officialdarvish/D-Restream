@@ -1,0 +1,19 @@
+{% macro edit_notice() %}
+{% if request.args.get("edit_notice")=="saved" %}<p class="notice good" role="status">{{ tr("تغییرات مقصد ذخیره شد.","Destination updated.") }}</p>{% elif request.args.get("edit_notice")=="invalid" %}<p class="notice bad" role="alert">{{ tr("نام، پلتفرم یا اطلاعات اتصال معتبر نیست. برای تغییر اتصال یا پلتفرم، آدرس و کلید جدید را با هم وارد کنید.","Invalid name, platform or connection settings. Enter both the server URL and stream key when changing the connection or platform.") }}</p>{% endif %}
+{% endmacro %}
+{% macro edit_destination(row,options,action) %}
+<details class="destination-edit">
+<summary class="button secondary destination-edit-toggle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l5-1L21 7l-4-4L5 15z"/></svg>{{ tr("ویرایش","Edit") }}</summary>
+<form method="post" action="{{ action }}" class="destination-edit-form">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<h3>{{ tr("ویرایش مقصد پخش","Edit destination") }} #{{ row.id }}</h3>
+<div class="grid"><label>{{ tr("نام مقصد","Destination name") }}<input name="name" maxlength="80" value="{{ row.name }}" placeholder="{{ tr('نام دلخواه','Optional name') }}"></label>
+<label>{{ tr("پلتفرم","Platform") }}<select name="platform">{% for value,label in options.items() %}<option value="{{ value }}" {% if value==row.platform %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>{{ tr("آدرس جدید RTMP/RTMPS","New RTMP/RTMPS URL") }}<input name="server" dir="ltr" maxlength="1024" placeholder="rtmps://server/app" autocomplete="off"></label>
+<label>{{ tr("کلید جدید استریم","New stream key") }}<input name="key" dir="ltr" type="password" maxlength="1024" autocomplete="new-password" placeholder="{{ tr('خالی = بدون تغییر اتصال','Blank = keep connection') }}"></label></div>
+<p class="muted">{{ tr("برای تغییر نام، آدرس و کلید را خالی بگذارید. برای تغییر آدرس، کلید یا پلتفرم، هر دو فیلد اتصال را تکمیل کنید. کلید قبلی به مرورگر ارسال نمی‌شود.","Leave both connection fields blank to rename only. To change the server, key or platform, provide both connection fields. The existing key is never sent to the browser.") }}</p>
+{% if row.enabled %}<p class="muted">{{ tr("تغییر اطلاعات اتصال، فقط همین مقصد را مجدداً متصل می‌کند.","Changing connection settings reconnects this destination only.") }}</p>{% endif %}
+<button type="submit">{{ tr("ذخیره تغییرات","Save changes") }}</button>
+</form>
+</details>
+{% endmacro %}

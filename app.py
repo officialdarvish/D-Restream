@@ -331,6 +331,37 @@ def add():
 
 @app.post("/destinations/<int:i>/<action>")
 def change(i, action):
+    if not g.admin: abort(403)
+    if action == "edit":
+        platform = request.form.get("platform", "")
+        if platform not in PLATFORMS:
+            return redirect(url_for("index", page="destinations", edit_notice="invalid"),303)
+        name = request.form.get("name", "").strip() or PLATFORMS[platform]
+        server = request.form.get("server", "").strip()
+        key = request.form.get("key", "").strip()
+        if len(name)>80 or any(ord(c)<32 or ord(c)==127 for c in name) or bool(server)!=bool(key):
+            return redirect(url_for("index", page="destinations", edit_notice="invalid"),303)
+        try:
+            target = target_url(server,key) if server else None
+        except ValueError:
+            return redirect(url_for("index", page="destinations", edit_notice="invalid"),303)
+        with LOCK:
+            with connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                row=db.execute("SELECT platform FROM destinations WHERE id=?",(i,)).fetchone()
+                if not row:abort(404)
+                if target is None and platform!=row["platform"]:
+                    return redirect(url_for("index",page="destinations",edit_notice="invalid"),303)
+                if target is None:
+                    db.execute("UPDATE destinations SET name=? WHERE id=?",(name,i))
+                else:
+                    db.execute("UPDATE destinations SET name=?,platform=?,target=? WHERE id=?",(name,platform,BOX.encrypt(target.encode()),i))
+            # Commit first; reconnect only the edited destination, never the input/preview.
+            if target is not None:
+                job=jobs.pop(i,None)
+                if job:job.stop()
+                retry.pop(i,None)
+        return redirect(url_for("index",page="destinations",edit_notice="saved"),303)
     with LOCK, connect() as db:
         if action in ("enable", "disable"):
             result = db.execute("UPDATE destinations SET enabled=? WHERE id=?", (int(action == "enable"), i))

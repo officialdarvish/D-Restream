@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.8.10 — Edit streaming destinations
+- Inline bilingual destination editor for administrators and subscribed customers, preserving IDs and enabled status.
+- Rename without reconnecting. For connection/platform changes, require both server URL and key; never expose stored keys. Existing validation and customer platform allowlist remain enforced.
+- Reconnect only the affected destination, preserving input and other outputs during edits. Add optional customer destination names with additive migration.
+- Add tests for authorization, CSRF, secret handling, invalid connection, and isolated relay restart.
+
 ## v0.8.9 — compact navigation and subscription result fix
 - Remove duplicated visible page headers and dashboard account badge; place account identity above tomato-red logout in sidebar, retain mobile menu.
 - Standardize Persian Restream spelling to ری استریم.
