@@ -49,7 +49,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
                     self.assertIn('portal.css?v=088',html)
-                    self.assertIn('v0.8.12',html)
+                    self.assertIn('v0.8.13',html)
                     self.assertIn('auth.js?v=085',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
