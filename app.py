@@ -18,6 +18,7 @@ from cryptography.fernet import Fernet
 from flask import Flask, abort, redirect, render_template, request, Response, url_for, jsonify, send_from_directory
 from waitress import serve
 from contextlib import contextmanager
+from relay_engine import Relay as SharedRelay, ERROR_LABELS
 from portal import init_portal, install_portal
 from cluster import init_cluster, install_cluster
 from billing import init_billing, install_billing
@@ -39,6 +40,7 @@ DB = os.getenv("DATABASE_PATH", "/data/panel.db")
 LOCK = threading.RLock()
 jobs = {}
 retry = {}
+relay_errors = {}
 online = None
 MAX_DESTINATIONS = 20
 app.config["ADMIN_MAX_DESTINATIONS"] = MAX_DESTINATIONS
@@ -101,73 +103,11 @@ def input_sample():
     except (OSError, ValueError):
         return None
 
-class Relay:
+class Relay(SharedRelay):
     def __init__(self, target=None, hls_dir=None):
-        source = "rtsp://reader:" + READER + "@media:8554/live/input"
-        self.last = 0.0
-        self.frames = 0
-        self.fps = None
-        self.sample_time = None
-        self.sample_frames = None
-        self.kbps = None
-        self.sample_bytes = None
-        self.stats_lock = threading.Lock()
-        self.started = time.monotonic()
-        args = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
-                "-rtsp_transport", "tcp", "-timeout", "10000000", "-i", source,
-                "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy",
-                "-stats_period", "1", "-progress", "pipe:1", "-nostats"]
-        if hls_dir is None:
-            args += ["-f", "flv", target]
-        else:
-            args += ["-f", "hls", "-hls_time", "2", "-hls_list_size", "5",
-                     "-hls_flags", "delete_segments+temp_file+omit_endlist",
-                     "-hls_segment_filename", str(hls_dir / "seg%09d.ts"),
-                     str(hls_dir / "index.m3u8")]
-        self.proc = subprocess.Popen(args, stdout=subprocess.PIPE,
-                                     stderr=subprocess.DEVNULL, text=True, bufsize=1)
-        threading.Thread(target=self.read_progress, daemon=True).start()
+        source = "rtsp://reader:" + quote(READER, safe="") + "@media:8554/live/input"
+        super().__init__(source, target=target, hls_dir=hls_dir)
 
-    def read_progress(self):
-        report = {}
-        with self.proc.stdout as pipe:
-            for line in pipe:
-                key, _, value = line.strip().partition("=")
-                report[key] = value
-                if key != "progress":
-                    continue
-                try:
-                    frames = int(report["frame"])
-                    size = int(report["total_size"]) if report.get("total_size", "").isdigit() else None
-                    now = time.monotonic()
-                    with self.stats_lock:
-                        if self.sample_time is not None and now > self.sample_time:
-                            elapsed = now - self.sample_time
-                            self.fps = round(max(0, frames - self.sample_frames) / elapsed, 1)
-                            if size is not None and self.sample_bytes is not None:
-                                self.kbps = round(max(0, size - self.sample_bytes) * 8 / elapsed / 1000)
-                        if frames > self.frames:
-                            self.last = now
-                        self.frames = frames
-                        self.sample_time, self.sample_frames, self.sample_bytes = now, frames, size
-                except (KeyError, ValueError):
-                    pass
-                report.clear()
-
-    def stats(self):
-        with self.stats_lock:
-            if self.proc.poll() is not None or not self.last or time.monotonic() - self.last > 8:
-                return {"fps": None, "kbps": None}
-            return {"fps": self.fps, "kbps": self.kbps}
-
-    def stop(self):
-        if self.proc.poll() is None:
-            self.proc.terminate()
-            try:
-                self.proc.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                self.proc.kill()
-                self.proc.wait()
 
 class Preview:
     def __init__(self):
@@ -225,8 +165,14 @@ def supervise():
                         preview_retry = now + 10
                 enabled = {r["id"]: r for r in db.execute("SELECT * FROM destinations WHERE enabled=1")}
                 for i, job in list(jobs.items()):
-                    stalled = now - (job.last or job.started) > 30
+                    stalled = job.stalled(now)
                     if i not in enabled or live is not True or job.proc.poll() is not None or stalled:
+                        failed = i in enabled and live is True
+                        if failed:
+                            relay_errors[i] = "stalled" if stalled and job.proc.poll() is None else (job.error or "unknown")
+                            app.logger.warning("Relay destination %s: %s", i, relay_errors[i])
+                        else:
+                            relay_errors.pop(i, None)
                         job.stop()
                         del jobs[i]
                         retry[i] = now + 5
@@ -236,6 +182,8 @@ def supervise():
                             try:
                                 jobs[i] = Relay(BOX.decrypt(row["target"]).decode())
                             except Exception:
+                                relay_errors[i] = "start"
+                                app.logger.warning("Relay destination %s: start", i)
                                 retry[i] = now + 15
         except Exception:
             # Do not log command arguments, keys, or decrypted targets.
@@ -276,7 +224,10 @@ def api_status():
             status = "خاموش" if not r["enabled"] else ("انتظار ورودی" if online is not True else "در انتظار اتصال")
             if job and job.proc.poll() is None:
                 status = "ارسال فعال" if job.last and time.monotonic() - job.last < 20 else "در حال اتصال"
-            destinations[str(r["id"])] = dict(stats, status=status)
+            error = relay_errors.get(r["id"]) if r["enabled"] and online is True and not (job and job.last and time.monotonic() - job.last < 20) else None
+            if error:
+                status = "در حال تلاش مجدد"
+            destinations[str(r["id"])] = dict(stats, status=status, error=error, error_label=ERROR_LABELS.get(error))
         fps = preview.relay.stats()["fps"] if preview and online else None
         return jsonify(online=online, fps=fps, kbps=input_kbps,
                        preview=url_for("preview_file", generation=preview.generation, name="index.m3u8") if preview and preview.ready() else None,
@@ -304,6 +255,8 @@ def index(page="stream"):
             status = "خاموش" if not r["enabled"] else ("انتظار ورودی" if online is not True else "در انتظار اتصال")
             if job and job.proc.poll() is None:
                 status = "ارسال فعال" if job.last and time.monotonic() - job.last < 20 else "در حال اتصال"
+            if r["enabled"] and online is True and relay_errors.get(r["id"]) and not (job and job.last and time.monotonic() - job.last < 20):
+                status = "در حال تلاش مجدد"
             rows.append(dict(r, status=status))
         return render_template("index.html", page=page, rows=rows, online=online, csrf=g.csrf,
                                limit=MAX_DESTINATIONS, error=request.args.get("error", ""),
@@ -361,6 +314,7 @@ def change(i, action):
                 job=jobs.pop(i,None)
                 if job:job.stop()
                 retry.pop(i,None)
+                relay_errors.pop(i,None)
         return redirect(url_for("index",page="destinations",edit_notice="saved"),303)
     with LOCK, connect() as db:
         if action in ("enable", "disable"):
@@ -376,6 +330,7 @@ def change(i, action):
             if job:
                 job.stop()
         retry.pop(i, None)
+        relay_errors.pop(i,None)
     return redirect(url_for("index", page="destinations"), code=303)
 
 if __name__ == "__main__":
