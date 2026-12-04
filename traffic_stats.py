@@ -22,6 +22,11 @@ def init_traffic_stats(db):
     db.execute("""CREATE TABLE IF NOT EXISTS media_usage_meta(
         key TEXT PRIMARY KEY, value TEXT NOT NULL)""")
     db.execute("INSERT OR IGNORE INTO media_usage_meta VALUES ('started',?)",(day_of(time.time()),))
+    db.execute("""CREATE TRIGGER IF NOT EXISTS media_usage_delete_user AFTER DELETE ON users
+        BEGIN
+          DELETE FROM media_usage_daily WHERE scope=OLD.id;
+          DELETE FROM media_usage_cursors WHERE scope=OLD.id;
+        END""")
 
 def add_daily(db, scope, now, ingress=0, egress=0):
     if not ingress and not egress:
