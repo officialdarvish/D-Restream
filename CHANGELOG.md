@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.8.7 — Aurora panel design
+- Shared, scoped panel skin with visual hierarchy, compact responsive cards, SVG iconography, platform identity, consistent form states, account header and refreshed navigation.
+- Refine dashboard, network, broadcast studio, destinations, audience, subscriptions, traffic, payment details, financial history, user directory, bot settings and subscription administration without altering business logic.
+- Preserve auth form switching, Persian font provisioning, Latin numerals and existing H1–H6 scale.
+
 ## v0.8.6 — Broadcast Studio & Audience Center
 - Responsive role-specific dashboard and redesigned administrator OBS studio.
 - Admin/owner-only customer search and free individual/group subscription extensions, explicit fallback tier, atomic audit and replay protection.
