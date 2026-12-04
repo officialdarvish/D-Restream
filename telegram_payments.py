@@ -56,47 +56,48 @@ def consume_code(db,code,tid):
     db.execute("DELETE FROM tg_codes WHERE digest=?",(code_hash(code),))
     return uid
 def new_order(db,uid,kind,product,amount,nonce):
+    if kind not in ("plan","traffic"):raise ValueError("unsupported product")
     if not re.fullmatch(r"[A-Za-z0-9_-]{16,80}",nonce):raise ValueError("invalid reference")
     existing=db.execute("SELECT * FROM payment_orders WHERE nonce=? AND user_id=?",(nonce,uid)).fetchone()
-    if existing:return existing
+    if existing:
+        if existing["kind"]!=kind or existing["product"]!=product:raise ValueError("reference mismatch")
+        return existing
     card=setting(db,"card")
     if not re.fullmatch(r"[0-9]{16}",card) or setting(db,"enabled")!="1" or not setting(db,"bot_name") or not owner_chat(db):raise ValueError("payment not configured")
-    if db.execute("SELECT count(*) FROM payment_orders WHERE user_id=? AND status IN ('awaiting','pending')",(uid,)).fetchone()[0]>=3:raise ValueError("too many pending orders")
+    if db.execute("SELECT count(*) FROM payment_orders WHERE user_id=? AND kind IN ('plan','traffic') AND status IN ('awaiting','pending')",(uid,)).fetchone()[0]>=3:raise ValueError("too many pending orders")
     if kind=="plan":
         plans,_=catalog(db)
         if product not in plans:raise ValueError("unknown plan")
         row,limit=entitlement(db,uid)
         if limit and row["plan"]!=product:raise ValueError("active plan")
         amount=plans[product]["price"]
-    elif kind=="wallet":
-        if type(amount) is not int or not 1000<=amount<=100000000:raise ValueError("invalid amount")
-        product=""
     elif kind=="traffic":
         if not re.fullmatch(r"[0-9]{1,3}",product) or int(product) not in TRAFFIC or not traffic_ready(db):raise ValueError("traffic not enabled")
         amount=catalog(db)[1][int(product)]
     else:raise ValueError("unsupported product")
     oid=db.execute("INSERT INTO payment_orders(user_id,kind,product,amount,card,status,created,nonce) VALUES (?,?,?,?,?,'awaiting',?,?)",(uid,kind,product,amount,card,int(time.time()),nonce)).lastrowid
+    notify(db,uid,"🧾 سفارش جدید #"+str(oid)+"\nمبلغ: "+f"{amount:,}"+" تومان\nدر انتظار پرداخت و ارسال رسید","order:"+str(oid))
     return db.execute("SELECT * FROM payment_orders WHERE id=?",(oid,)).fetchone()
 def attach_receipt(db,box,uid,oid,file_id,unique,bot_id):
     if not file_id or not unique or len(file_id)>512 or len(unique)>256:raise ValueError("invalid receipt")
-    row=db.execute("SELECT * FROM payment_orders WHERE id=? AND user_id=? AND status='awaiting'",(oid,uid)).fetchone()
+    row=db.execute("SELECT * FROM payment_orders WHERE id=? AND user_id=? AND kind IN ('plan','traffic') AND status='awaiting'",(oid,uid)).fetchone()
     if not row:raise ValueError("order not awaiting receipt")
     if db.execute("SELECT 1 FROM payment_orders WHERE receipt_unique=?",(unique,)).fetchone():raise ValueError("receipt already submitted")
     db.execute("UPDATE payment_orders SET status='pending',receipt=?,receipt_unique=?,receipt_bot=? WHERE id=?",(box.encrypt(file_id.encode()),unique,bot_id,oid))
-    notify(db,uid,"رسید جدید #"+str(oid)+" | "+str(row["amount"])+" تومان","receipt:"+str(oid),oid)
+    notify(db,uid,"🧾 رسید سفارش #"+str(oid)+"\nمبلغ: "+f"{row['amount']:,}"+" تومان\nلطفاً دریافت وجه را بررسی کنید.","receipt:"+str(oid),oid)
 def review(db,owner,oid,approve):
     if not db.execute("SELECT 1 FROM users WHERE id=? AND role='owner'",(owner,)).fetchone():raise PermissionError()
     row=db.execute("SELECT * FROM payment_orders WHERE id=? AND status='pending'",(oid,)).fetchone()
     if not row:raise ValueError("already reviewed")
     now=int(time.time());uid=row["user_id"]
+    if row["kind"] not in ("plan","traffic"):raise ValueError("legacy order requires reconciliation")
     if approve:
         if row["kind"]=="plan":activate_plan(db,uid,row["product"],now)
-        elif row["kind"]=="wallet":db.execute("UPDATE users SET wallet_toman=wallet_toman+? WHERE id=?",(row["amount"],uid))
         elif row["kind"]=="traffic":db.execute("UPDATE users SET traffic_bytes=traffic_bytes+? WHERE id=?",(int(row["product"])*10**9,uid))
         else:raise ValueError("unsupported")
-        db.execute("INSERT INTO wallet_entries(user_id,kind,amount,reference,created) VALUES (?,?,?,?,?)",(uid,"card_"+row["kind"],row["amount"] if row["kind"]=="wallet" else -row["amount"],"card:"+str(oid),now))
+        db.execute("INSERT INTO wallet_entries(user_id,kind,amount,reference,created) VALUES (?,?,?,?,?)",(uid,"card_"+row["kind"],-row["amount"],"card:"+str(oid),now))
     db.execute("UPDATE payment_orders SET status=?,reviewed=?,reviewer=? WHERE id=?",("approved" if approve else "rejected",now,owner,oid))
-    notify(db,uid,"پرداخت #"+str(oid)+(" تأیید شد." if approve else " رد شد."),"review:"+str(oid))
+    notify(db,uid,("✅ پرداخت تأیید شد" if approve else "❌ پرداخت رد شد")+"\n\nسفارش: #"+str(oid)+"\n"+("سرویس به حساب اضافه شد." if approve else "برای پیگیری با پشتیبانی در ارتباط باشید."),"review:"+str(oid))
 def record_usage(db,nid,items,now,metered=False):
     if not isinstance(items,list) or len(items)>1000:raise ValueError("invalid usage")
     for item in items:
@@ -144,7 +145,7 @@ def financial_period(db,start,end):
        FROM wallet_entries WHERE created>=? AND created<?""",(start,end)).fetchone()
     result=dict(row);result["sales"]=result["subscriptions"]+result["traffic"]
     result["cash_received"]=result["topups"]+result["direct_sales"]
-    result["pending"]=db.execute("SELECT (SELECT count(*) FROM payment_orders WHERE status='pending')+(SELECT count(*) FROM topups WHERE status='pending')").fetchone()[0]
+    result["pending"]=db.execute("SELECT count(*) FROM payment_orders WHERE status='pending' AND kind IN ('plan','traffic')").fetchone()[0]
     return result
 
 def install_telegram(app,connect,box):
@@ -225,7 +226,7 @@ def install_telegram(app,connect,box):
         owner()
         current=max(1,min(100000,request.args.get("p",1,type=int)))
         with connect() as db:
-            rows=db.execute("""SELECT u.id,u.username,u.first_name,u.last_name,u.email,u.created,u.role,u.plan,u.subscription_start,u.subscription_end,u.wallet_toman,u.traffic_gb,u.traffic_bytes,
+            rows=db.execute("""SELECT u.id,u.username,u.first_name,u.last_name,u.email,u.created,u.role,u.plan,u.subscription_start,u.subscription_end,u.traffic_gb,u.traffic_bytes,
               l.telegram_id,t.ingress_bytes,t.iran_bytes,t.updated,(SELECT count(*) FROM cluster_destinations d WHERE d.user_id=u.id) AS outputs,
               (SELECT count(*) FROM payment_orders p WHERE p.user_id=u.id) AS orders FROM users u LEFT JOIN tg_links l ON l.user_id=u.id LEFT JOIN usage_totals t ON t.user_id=u.id ORDER BY u.id DESC LIMIT 51 OFFSET ?""",((current-1)*50,)).fetchall()
         return render_template("users.html",page="user_directory",rows=rows[:50],stamp=stamp,current=current,more=len(rows)>50)
@@ -257,7 +258,7 @@ def install_telegram(app,connect,box):
         try:
             with connect() as db:
                 db.execute("BEGIN IMMEDIATE");row=new_order(db,uid,kind,product,int(amount),request.form.get("nonce",""))
-        except (ValueError,OverflowError):return redirect(url_for("wallet" if kind=="wallet" else "traffic_shop" if kind=="traffic" else "subscriptions",notice="card_unavailable"),303)
+        except (ValueError,OverflowError):return redirect(url_for("traffic_shop" if kind=="traffic" else "subscriptions",notice="card_unavailable"),303)
         return redirect(url_for("card_detail",oid=row["id"]),303)
     @app.get("/card/<int:oid>")
     def card_detail(oid):

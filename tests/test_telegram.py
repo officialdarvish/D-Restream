@@ -21,15 +21,17 @@ class TelegramTest(unittest.TestCase):
         c=create_code(self.db,2)
         self.assertEqual(consume_code(self.db,c,45678),2)
         with self.assertRaises(ValueError):consume_code(self.db,c,45679)
-    def test_wallet_receipt_and_review(self):
+    def test_plan_receipt_and_review(self):
         consume_code(self.db,create_code(self.db,2),45678)
-        row=new_order(self.db,2,"wallet","",100000,secrets.token_urlsafe(24))
+        with self.assertRaises(ValueError):new_order(self.db,2,"wallet","",100000,secrets.token_urlsafe(24))
+        row=new_order(self.db,2,"plan","bronze",0,secrets.token_urlsafe(24))
         oid=row["id"]
         attach_receipt(self.db,self.box,2,oid,"file","unique",100)
         with self.assertRaises(PermissionError):review(self.db,2,oid,True)
         review(self.db,1,oid,True)
         with self.assertRaises(ValueError):review(self.db,1,oid,True)
-        self.assertEqual(self.db.execute("SELECT wallet_toman FROM users WHERE id=2").fetchone()[0],100000)
+        self.assertEqual(self.db.execute("SELECT plan FROM users WHERE id=2").fetchone()[0],"bronze")
+        self.assertEqual(self.db.execute("SELECT wallet_toman FROM users WHERE id=2").fetchone()[0],0)
         self.assertEqual(history(self.db,2)[0]["status"],"approved")
     def test_traffic_disabled(self):
         with self.assertRaises(ValueError):new_order(self.db,2,"traffic","10",0,secrets.token_urlsafe(24))

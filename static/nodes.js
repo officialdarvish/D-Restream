@@ -3,8 +3,8 @@ const root=document.getElementById("nodes"),fa=document.documentElement.lang==="
 const tr=(a,b)=>fa?a:b;
 function el(tag,txt,cls){const x=document.createElement(tag);if(txt!==undefined)x.textContent=txt;if(cls)x.className=cls;return x;}
 function form(action,label,extraName,extraValue,disabled=false){const f=el("form");f.method="post";f.action=action;const csrf=el("input");csrf.type="hidden";csrf.name="csrf";csrf.value=root.dataset.csrf;f.append(csrf);const b=el("button",label);if(extraName){b.name=extraName;b.value=extraValue;}b.disabled=disabled;f.append(b);return f;}
-const number=new Intl.NumberFormat(fa?"fa-IR":"en-US",{maximumFractionDigits:1});
-const clock=new Intl.DateTimeFormat(fa?"fa-IR-u-ca-persian":"en-GB-u-ca-gregory",{dateStyle:"short",timeStyle:"medium"});
+const number=new Intl.NumberFormat(fa?"fa-IR-u-nu-latn":"en-US",{maximumFractionDigits:1});
+const clock=new Intl.DateTimeFormat(fa?"fa-IR-u-ca-persian-nu-latn":"en-GB-u-ca-gregory",{dateStyle:"short",timeStyle:"medium"});
 const num=(n,suffix="")=>Number.isFinite(n)?number.format(n)+suffix:"—";
 const kb=n=>Number.isFinite(n)?num(n*1000," kbps"):"—";
 const cards=new Map();let timer,busy=false;

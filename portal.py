@@ -29,7 +29,7 @@ FA_MONTHS = ("فروردین","اردیبهشت","خرداد","تیر","مردا
 EN_MONTHS = ("January","February","March","April","May","June","July","August","September","October","November","December")
 
 def local_digits(value, lang):
-    return str(value).translate(PERSIAN_DIGITS) if lang=="fa" else str(value)
+    return str(value).translate(DIGITS)
 
 def birth_options(lang):
     today=date.today()
@@ -117,9 +117,9 @@ def init_portal(db, initial_password):
 def install_portal(app, connect, box, password, csrf_secret):
     serializer = URLSafeTimedSerializer(csrf_secret, salt="drestream-guest")
     public = {"iranian_font","login", "register", "static", "node_heartbeat", "check_username","cluster_enroll","cluster_poll","cluster_domain","cluster_remove"}
-    user_routes = {"telegram_link","telegram_code","telegram_unlink","transactions","card_order","card_detail","card_cancel","subscriptions","traffic_shop","wallet","topup_request","buy_plan","buy_traffic","home", "profile", "servers", "node_status", "choose_node", "logout", "static","my_stream","user_destinations","allocate_stream","release_stream","stream_destination","stream_destination_change"}
+    user_routes = {"telegram_link","telegram_code","telegram_unlink","transactions","card_order","card_detail","card_cancel","subscriptions","traffic_shop","home", "profile", "servers", "node_status", "choose_node", "logout", "static","my_stream","user_destinations","allocate_stream","release_stream","stream_destination","stream_destination_change"}
     common_nav=[("home","▦","داشبورد","Dashboard"),("servers","◉","سرورها","Servers")]
-    user_nav=common_nav+[("user_destinations","↗","مقصدها","Destinations"),("my_stream","◉","اطلاعات ری‌استریم","Restream information"),("telegram_link","↗","اتصال تلگرام","Telegram connection"),("transactions","≡","تاریخچه تراکنش‌ها","Transaction history"),("profile","○","حساب کاربری","Account")]
+    user_nav=common_nav+[("user_destinations","↗","مقصدها","Destinations"),("my_stream","◉","اطلاعات ری‌استریم","Restream information"),("subscriptions","◇","خرید اشتراک","Subscriptions"),("traffic_shop","↕","شارژ حجم","Traffic packages"),("telegram_link","↗","اتصال تلگرام","Telegram connection"),("transactions","≡","تاریخچه تراکنش‌ها","Transaction history"),("profile","○","حساب کاربری","Account")]
     admin_nav=common_nav+[("destinations","↗","مقصدها","Destinations"),("telegram_link","↗","اتصال تلگرام","Telegram connection"),("transactions","≡","تاریخچه تراکنش‌ها","Transaction history"),("billing_admin","▤","مدیریت مالی","Financial management"),("profile","○","حساب کاربری","Account")]
     owner_extra=[("user_directory","○","کاربران","Users"),("telegram_settings","⚙","تنظیمات ربات","Bot settings")]
 
@@ -320,7 +320,7 @@ def install_portal(app, connect, box, password, csrf_secret):
         row,limit=entitlement(db,g.user["id"],now)
         used=db.execute("SELECT count(*) FROM cluster_destinations WHERE user_id=?",(g.user["id"],)).fetchone()[0]
         left=max(0,row["subscription_end"]-now) if limit else 0
-        return dict(username=g.user["username"],wallet=local_digits(f'{row["wallet_toman"]:,}',g.lang),
+        return dict(username=g.user["username"],
                     traffic=round(row["traffic_bytes"]/1e9,3),plan=PLANS.get(row["plan"]) if limit else None,days=math.ceil(left/86400),limit=limit,used=used,available=max(0,limit-used))
     @app.get("/")
     def home():
@@ -332,7 +332,7 @@ def install_portal(app, connect, box, password, csrf_secret):
                     pending=db.execute("SELECT count(*) FROM topups WHERE status='pending'").fetchone()[0],
                     streams=db.execute("SELECT count(*) FROM cluster_streams WHERE active=1 AND expires>?",(now,)).fetchone()[0])
                 if g.user["role"]=="owner":
-                    stats["sales"]=db.execute("SELECT COALESCE(-sum(amount),0) FROM wallet_entries WHERE kind='subscription'").fetchone()[0]
+                    stats["sales"]=db.execute("SELECT COALESCE(-sum(amount),0) FROM wallet_entries WHERE kind IN ('subscription','traffic','card_plan','card_traffic')").fetchone()[0]
                 return render_template("portal.html",page="home",stats=stats)
             return render_template("portal.html",page="home",account=account_summary(db))
     @app.get("/servers")

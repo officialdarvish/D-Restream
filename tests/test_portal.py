@@ -32,8 +32,8 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art"',html)
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
-                    self.assertIn('portal.css?v=084',html)
-                    self.assertIn('v0.8.4',html)
+                    self.assertIn('portal.css?v=085',html)
+                    self.assertIn('v0.8.5',html)
                     self.assertIn('auth.js?v=084',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
@@ -72,40 +72,22 @@ class PortalTest(unittest.TestCase):
         with connect() as db:
             db.execute("UPDATE users SET subscription_start=NULL,subscription_end=NULL,wallet_toman=0 WHERE username='dashuser'")
         self.assertIn("No subscription",self.client.get("/?lang=en",base_url=self.base).get_data(as_text=True))
-    def test_purchase_and_topup(self):
-        import time
+    def test_direct_payment_only(self):
         import secrets
         with connect() as db:
             db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",("buyeruser","A","B","2000-01-01","buyer@example.com",PH.hash("test-user-password"),1))
-            uid=db.execute("SELECT id FROM users WHERE username='buyeruser'").fetchone()[0]
-            db.execute("UPDATE users SET wallet_toman=300000,plan=NULL,subscription_start=NULL,subscription_end=NULL WHERE id=?",(uid,))
         self.assertEqual(self.sign_in("buyeruser","test-user-password").status_code,303)
-        def csrf():
-            with connect() as db:
-                return db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
-        self.assertEqual(self.client.get("/admin/billing",base_url=self.base).status_code,403)
-        self.assertEqual(self.client.get("/subscriptions",base_url=self.base).status_code,200)
-        self.assertEqual(self.client.get("/traffic",base_url=self.base).status_code,200)
-        nonce=secrets.token_urlsafe(24)
-        for _ in range(2):
-            self.assertEqual(self.client.post("/subscriptions/buy/bronze",base_url=self.base,data={"csrf":csrf(),"nonce":nonce}).status_code,303)
+        for path in ("/subscriptions","/traffic","/profile"):
+            r=self.client.get(path+"?lang=en",base_url=self.base)
+            self.assertEqual(r.status_code,200)
+            self.assertNotIn("/wallet",r.get_data(as_text=True))
         with connect() as db:
-            row=db.execute("SELECT * FROM users WHERE id=?",(uid,)).fetchone()
-            self.assertEqual(row["wallet_toman"],50000)
-            self.assertEqual(row["subscription_end"]-row["subscription_start"],30*86400)
-            self.assertEqual(row["plan"],"bronze")
-        self.assertEqual(self.client.post("/wallet/request",base_url=self.base,data={"csrf":csrf(),"amount":"100000"}).status_code,303)
-        with connect() as db:
-            topup=db.execute("SELECT max(id) FROM topups WHERE user_id=?",(uid,)).fetchone()[0]
-        self.assertEqual(self.client.post("/admin/billing/"+str(topup)+"/approve",base_url=self.base,data={"csrf":csrf()}).status_code,403)
-        self.client.post("/logout",base_url=self.base,data={"csrf":csrf()})
-        self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
-        self.assertEqual(self.client.post("/admin/billing/"+str(topup)+"/approve",base_url=self.base,data={"csrf":csrf()}).status_code,303)
-        self.assertEqual(self.client.post("/admin/billing/"+str(topup)+"/approve",base_url=self.base,data={"csrf":csrf()}).status_code,409)
-        with connect() as db:
-            self.assertEqual(db.execute("SELECT wallet_toman FROM users WHERE id=?",(uid,)).fetchone()[0],150000)
+            csrf=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
+        for path in ("/wallet/request","/subscriptions/buy/bronze","/traffic/buy/10"):
+            self.assertIn(self.client.post(path,base_url=self.base,data={"csrf":csrf,"nonce":secrets.token_urlsafe(24)}).status_code,(403,404,405))
+        self.assertEqual(self.client.post("/card/order",base_url=self.base,data={"csrf":csrf,"kind":"wallet","amount":"100000","nonce":secrets.token_urlsafe(24)}).status_code,303)
     def test_static_cache_only(self):
-        r=self.client.get("/static/portal.css?v=084",base_url=self.base)
+        r=self.client.get("/static/portal.css?v=085",base_url=self.base)
         self.assertEqual(r.status_code,200)
         self.assertIn("public",r.headers["Cache-Control"])
         self.assertIn("max-age=604800",r.headers["Cache-Control"])
@@ -117,7 +99,7 @@ class PortalTest(unittest.TestCase):
         with connect() as db:
             for username,role in (("navcustomer","user"),("navadmin","admin")):
                 db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created,role) VALUES (?,?,?,?,?,?,?,?)",(username,"A","B","2000-01-01",username+"@example.com",PH.hash("test-user-password"),1,role))
-        expected_user=["home","servers","user_destinations","my_stream","telegram_link","transactions","profile"]
+        expected_user=["home","servers","user_destinations","my_stream","subscriptions","traffic_shop","telegram_link","transactions","profile"]
         expected_admin=["home","servers","destinations","telegram_link","transactions","billing_admin","profile","stream"]
         for username,password,expected in (("navcustomer","test-user-password",expected_user),("navadmin","test-user-password",expected_admin),("Darvish","test-admin-secret",expected_admin+["user_directory","telegram_settings"])):
             self.client=app.test_client()
