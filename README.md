@@ -312,3 +312,17 @@ preview are unchanged. The two ingest ports and separate supervisors remain for
 compatibility; the per-account ingest migration planned for v0.9.0 is not included.
 Update each relay node using its existing updater to install relay_engine.py.
 Run the Docker test gate and verify Kick with an authorized broadcast before rollout.
+
+
+## v0.8.13 — RTMPS compatibility trial
+The panel runtime moves from Debian 12 (Bookworm) to Debian 13 (Trixie), using
+the distribution-maintained FFmpeg 7.1 series and CA bundle on ARM64 and AMD64.
+Docker build checks the installed FFmpeg version output, RTMPS availability and
+CA bundle. TLS verification remains enabled; there is no insecure fallback.
+FFmpeg EOF/pull errors are classified as closed connections, not necessarily
+certificate failures. Specific diagnostic categories survive generic follow-up
+I/O errors. Existing keys, database, OBS settings, HLS and relay routes are
+unchanged. Host-based cluster workers retain their installed FFmpeg version.
+This is a compatibility trial, not proof of a Kick fix: verify with a valid
+authorized stream key and H.264/AAC CBR, preferably 6000 kbps video and a
+two-second keyframe interval. Back up first and update outside active broadcasts.
