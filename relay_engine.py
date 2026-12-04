@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 
 ERROR_LABELS = {
     "tls": "TLS certificate or handshake error",
+    "closed": "Connection closed by peer or transport; verify the destination URL and stream key",
     "dns": "DNS resolution error",
     "timeout": "Connection timeout",
     "authentication": "Destination rejected authentication",
@@ -26,8 +27,9 @@ def error_category(line):
         ("timeout", r"timed out|timeout"),
         ("authentication", r"unauthorized|forbidden|authentication|invalid stream key|publish.*denied|netstream.publish.badname"),
         ("codec", r"codec.*not supported|unsupported codec|not compatible with flv|could not find tag for codec"),
-        ("connection", r"connection refused|connection reset|network is unreachable|broken pipe|connection failed"),
-        ("tls", r"certificate|tls|ssl|handshake"),
+        ("tls", r"certificate|handshake (?:failed|error|failure)|error (?:in|during) (?:the )?handshake|alert (?:handshake|unknown ca|bad certificate)|hostname mismatch"),
+        ("closed", r"error in the pull function|error in the push function|end of file|unexpected eof|connection (?:closed|reset)|broken pipe|premature termination|non-properly terminated"),
+        ("connection", r"connection refused|network is unreachable|connection failed|input/output error"),
         ("input", r"404 not found|no such file|could not find codec parameters|invalid data found"),
     )
     return next((code for code, pattern in rules if re.search(pattern, message)), "unknown")
@@ -77,7 +79,12 @@ class Relay:
         with self.proc.stderr as pipe:
             for line in pipe:
                 category = error_category(line)
-                if category != "unknown" or self.error is None:
+                # Keep the more actionable cause when FFmpeg follows it with a
+                # generic I/O error. Never persist raw stderr or a stream URL.
+                priority = {"unknown": 0, "connection": 1, "closed": 2,
+                            "input": 3, "timeout": 3, "dns": 4,
+                            "codec": 4, "authentication": 5, "tls": 5}
+                if self.error is None or priority.get(category, 0) >= priority.get(self.error, 0):
                     self.error = category
 
     def stalled(self, now=None):
