@@ -16,3 +16,5 @@ Premium authentication v0.7.5: scope auth components under .auth-premium; reuse 
 Spectrum v0.8.3: use blue, violet and teal accents on existing dark surfaces. Native form semantics, consent validation and FA/EN calendars remain intact. Navigation order is role-specific and shared across locales. Finance displays gross sales separately from deposits and recorded receipts. Do not equate gross sales with profit.
 
 v0.8.4: all native checkboxes share the root teal control tokens, forced-color fallback, visible focus and disabled styling. Auth views replace only the live card, never reset motion or fetch another page on tab navigation. Use owner-supplied A Iranian Sans with verified web-embedding rights, persistent volume and local/system fallback; no third-party font request.
+
+v0.8.5: display Latin digits in both locales, retaining the Persian font and Jalali calendar; use shared H1–H6 type tokens consistently. Telegram messages use plain text, clear sections, blank-line spacing, concise emoji labels and dynamic account values. Receipt upload is order-specific, never a separate main-menu item.

@@ -11,7 +11,7 @@ document.querySelectorAll("[data-reveal]").forEach(b=>b.addEventListener("click"
 let timer, controller, seq=0;
 const validUsername=v=>/^[A-Za-z][A-Za-z0-9_]{2,23}$/.test(v)&&! /^(admin|darvish|user_[0-9]+)$/i.test(v);
 function usernameCheck(){clearTimeout(timer);controller?.abort();const id=++seq,value=username.value.trim();mark.textContent="";
- if(!value){state(username,null);status.textContent=tr("۳ تا ۲۴ نویسه؛ شروع با حرف انگلیسی.","3–24 characters; start with an English letter.");return;}
+ if(!value){state(username,null);status.textContent=tr("3 تا 24 نویسه؛ شروع با حرف انگلیسی.","3–24 characters; start with an English letter.");return;}
  if(!validUsername(value)||value!==username.value){state(username,false);mark.textContent="×";status.textContent=tr("نام کاربری نامعتبر یا رزروشده است.","Invalid or reserved username.");return;}
  state(username,null);status.dataset.state="pending";status.textContent=tr("در حال بررسی…","Checking…");
  timer=setTimeout(async()=>{const ctrl=new AbortController();controller=ctrl;const timeout=setTimeout(()=>ctrl.abort(),4500);try{const body=new URLSearchParams({username:value,csrf:form.elements.csrf.value});const response=await fetch("/api/auth/check-username",{method:"POST",body,cache:"no-store",signal:ctrl.signal});if(!response.ok)throw Error();const data=await response.json();if(id!==seq)return;const ok=data.valid===true&&data.available===true;state(username,ok);mark.textContent=ok?"✓":"×";status.textContent=ok?tr("نام کاربری آزاد است.","Username available."):tr("نام کاربری در دسترس نیست.","Username unavailable.");}catch{if(id===seq){state(username,null);status.textContent=tr("بررسی موقتاً ممکن نیست؛ هنگام ثبت‌نام دوباره بررسی می‌شود.","Check unavailable; registration will verify again.");}}finally{clearTimeout(timeout);}},400);
@@ -30,7 +30,7 @@ function updatePasswordUI(){
  }
  strength.dataset.score=String(score);
  strengthLabel.textContent=[tr("وارد نشده","Not entered"),tr("ضعیف","Weak"),tr("متوسط","Fair"),tr("خوب","Good"),tr("قوی‌تر","Stronger")][score];
- if(confirmStatus&&confirm){const same=confirm.value&&confirm.value===value;confirmStatus.dataset.state=confirm.value?(same&&confirm.checkValidity()?"valid":"invalid"):"neutral";confirmStatus.textContent=!confirm.value?"":same?(confirm.checkValidity()?tr("رمزها یکسان هستند.","Passwords match."):tr("حداقل ۱۲ نویسه لازم است.","At least 12 characters required.")):tr("رمزها یکسان نیستند.","Passwords do not match.");}
+ if(confirmStatus&&confirm){const same=confirm.value&&confirm.value===value;confirmStatus.dataset.state=confirm.value?(same&&confirm.checkValidity()?"valid":"invalid"):"neutral";confirmStatus.textContent=!confirm.value?"":same?(confirm.checkValidity()?tr("رمزها یکسان هستند.","Passwords match."):tr("حداقل 12 نویسه لازم است.","At least 12 characters required.")):tr("رمزها یکسان نیستند.","Passwords do not match.");}
 }
 if(register){[pass,confirm].forEach(i=>{i.addEventListener("input",updatePasswordUI);i.addEventListener("change",updatePasswordUI);});window.addEventListener("pageshow",updatePasswordUI,{signal:life.signal});updatePasswordUI();}
 const dates=document.getElementById("birth-fields");

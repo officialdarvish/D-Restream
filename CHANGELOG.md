@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.8.5 — direct checkout and refined Telegram UX
+- Remove wallet purchase and top-up routes, balance displays, standalone receipt menu and legacy payment approvals. All new orders are plan or traffic card transfers. Preserve historical ledger and old balances for reconciliation; never silently erase customer funds.
+- Restore subscriptions and traffic packages to customer navigation. Use Latin digits in Persian UI and enforce a unified H1–H6 type scale.
+- Business-style Beta welcome message, structured dynamic account summary, product choices and order-specific receipt submission. Website orders continue through scoped Telegram deep links. In-chat payment remains opt-in under Telegram's digital goods rules.
+
 ## v0.8.4 — seamless auth and shared design controls
 - Replace full-page auth switching with pre-rendered inert templates and in-place navigation, preserving CSRF, localized validation and browser back/forward. Remove repeated entrance animation.
 - Shared accessible checkbox design across all pages, local owner-provisioned Persian font, and polished settings, subscription and restream panels.
