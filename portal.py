@@ -59,18 +59,37 @@ def display_birth(value, lang):
 def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
-def national_id_valid(value):
-    if not re.fullmatch(r"[0-9]{10}", value) or len(set(value)) == 1:
-        return False
-    remainder = sum(int(value[i]) * (10-i) for i in range(9)) % 11
-    return int(value[-1]) == (remainder if remainder < 2 else 11-remainder)
+OWNER_USERNAME = "Darvish"
 
-def init_portal(db):
-    db.execute("""CREATE TABLE IF NOT EXISTS users (
-        id INTEGER PRIMARY KEY, first_name TEXT NOT NULL, last_name TEXT NOT NULL,
-        birth_date TEXT NOT NULL, national_id BLOB NOT NULL, email TEXT NOT NULL UNIQUE,
-        password_hash TEXT NOT NULL, created INTEGER NOT NULL,
-        preferred_node INTEGER)""")
+def username_valid(value):
+    return bool(re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{2,23}",value)
+                and value.lower() not in ("admin","darvish")
+                and not re.fullmatch(r"user_[0-9]+",value,re.I))
+
+def init_portal(db, initial_password):
+    db.execute("PRAGMA secure_delete=ON")
+    db.execute("BEGIN IMMEDIATE")
+    old={r["name"] for r in db.execute("PRAGMA table_info(users)")}
+    schema="""(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        first_name TEXT NOT NULL, last_name TEXT NOT NULL, birth_date TEXT,
+        email TEXT UNIQUE, password_hash TEXT NOT NULL, created INTEGER NOT NULL,
+        preferred_node INTEGER, role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('owner','admin','user')),
+        needs_password INTEGER NOT NULL DEFAULT 0,
+        CHECK(role='owner' OR (email IS NOT NULL AND birth_date IS NOT NULL)))"""
+    if "national_id" in old or (old and "username" not in old):
+        db.execute("DROP TABLE IF EXISTS web_sessions")
+        db.execute("CREATE TABLE users_v6 "+schema)
+        db.execute("""INSERT INTO users_v6(id,username,first_name,last_name,birth_date,email,password_hash,created,preferred_node,role)
+                      SELECT id,'user_'||id,first_name,last_name,birth_date,email,password_hash,created,preferred_node,'user' FROM users""")
+        db.execute("DROP TABLE users")
+        db.execute("ALTER TABLE users_v6 RENAME TO users")
+    else:
+        db.execute("CREATE TABLE IF NOT EXISTS users "+schema)
+    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS single_owner ON users(role) WHERE role='owner'")
+    if not db.execute("SELECT id FROM users WHERE role='owner'").fetchone():
+        db.execute("""INSERT INTO users(username,first_name,last_name,password_hash,created,role,needs_password)
+                      VALUES (?,?,?,?,?,'owner',1)""",(OWNER_USERNAME,"Darvish","",PH.hash(initial_password),int(time.time())))
     db.execute("""CREATE TABLE IF NOT EXISTS web_sessions (
         token_hash TEXT PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
         is_admin INTEGER NOT NULL CHECK(is_admin IN (0,1)), csrf TEXT NOT NULL,
@@ -85,7 +104,7 @@ def init_portal(db):
 
 def install_portal(app, connect, box, password, csrf_secret):
     serializer = URLSafeTimedSerializer(csrf_secret, salt="drestream-guest")
-    public = {"login", "register", "static", "node_heartbeat"}
+    public = {"login", "register", "static", "node_heartbeat", "check_username"}
     user_routes = {"home", "profile", "servers", "node_status", "choose_node", "logout", "static"}
     nav = [("home", "▦", "داشبورد", "Dashboard"), ("servers", "◉", "سرورها", "Servers"), ("profile", "○", "حساب کاربری", "Profile")]
 
@@ -112,10 +131,10 @@ def install_portal(app, connect, box, password, csrf_secret):
             with connect() as db:
                 row = db.execute("SELECT * FROM web_sessions WHERE token_hash=? AND expires>?", (digest(sid),int(time.time()))).fetchone()
                 if row:
-                    g.admin = bool(row["is_admin"])
                     if row["user_id"] is not None:
-                        g.user = db.execute("SELECT id,first_name,last_name,email,birth_date,preferred_node FROM users WHERE id=?", (row["user_id"],)).fetchone()
-                    g.csrf = row["csrf"]
+                        g.user = db.execute("SELECT id,username,role,first_name,last_name,email,birth_date,preferred_node FROM users WHERE id=?", (row["user_id"],)).fetchone()
+                    g.admin = bool(g.user and g.user["role"] in ("owner","admin"))
+                    g.csrf = row["csrf"] if g.user else ""
         if request.endpoint in public:
             return
         if not (g.admin or g.user):
@@ -145,7 +164,7 @@ def install_portal(app, connect, box, password, csrf_secret):
     def auth_page(mode,error="",status=200):
         token = serializer.dumps(secrets.token_urlsafe(24))
         years,months=birth_options(g.lang)
-        retained={k:request.form.get(k,"")[:254] for k in ("first_name","last_name","email","birth_year","birth_month","birth_day")} if request.method=="POST" else {}
+        retained={k:request.form.get(k,"")[:254] for k in ("first_name","last_name","username","email","birth_year","birth_month","birth_day")} if request.method=="POST" else {}
         response = make_response(render_template("auth.html",mode=mode,error=error,guest_csrf=token,birth_years=years,birth_months=months,retained=retained),status)
         response.set_cookie("dr_guest",token,max_age=1800,secure=True,httponly=True,samesite="Strict")
         return response
@@ -181,23 +200,33 @@ def install_portal(app, connect, box, password, csrf_secret):
             return auth_page("login")
         if not guest_valid():
             return auth_page("login",tr("فرم منقضی شده؛ دوباره تلاش کنید.","Form expired; please try again."),400)
-        email=request.form.get("email","").strip().lower()
+        username=request.form.get("username","").strip()
         value=request.form.get("password","")
-        if len(email)>254 or len(value)>256:
+        if len(username)>24 or len(value)>256:
             return auth_page("login",tr("ورودی نامعتبر است.","Invalid input."),400)
-        if not rate("login-global",120,900) or not rate("login:"+email,8,900):
+        if not rate("login-global",120,900) or not rate("login:"+username.lower(),8,900):
             return auth_page("login",tr("تلاش بیش از حد؛ بعداً امتحان کنید.","Too many attempts; try later."),429)
-        if email=="admin" and hmac.compare_digest(value.encode(),password.encode()):
-            return start_session(None,True)
         with connect() as db:
-            row=db.execute("SELECT id,password_hash FROM users WHERE email=?",(email,)).fetchone()
+            row=db.execute("SELECT id,password_hash,role FROM users WHERE username=?",(username,)).fetchone()
         try:
             ok=PH.verify(row["password_hash"] if row else DUMMY,value)
         except VerificationError:
             ok=False
         if row and ok:
-            return start_session(row["id"],False)
-        return auth_page("login",tr("ایمیل یا رمز عبور اشتباه است.","Invalid email or password."),401)
+            return start_session(row["id"],row["role"] in ("owner","admin"))
+        return auth_page("login",tr("نام کاربری یا رمز عبور اشتباه است.","Invalid username or password."),401)
+
+    @app.post("/api/auth/check-username")
+    def check_username():
+        if not guest_valid():
+            abort(403)
+        if not rate("check-user-global",1200,60) or not rate("check-user:"+digest(request.cookies.get("dr_guest","")),90,60):
+            abort(429)
+        username=request.form.get("username","").strip()
+        valid=username_valid(username)
+        with connect() as db:
+            available=valid and db.execute("SELECT 1 FROM users WHERE username=?",(username,)).fetchone() is None
+        return jsonify(valid=valid,available=available)
 
     @app.route("/register",methods=["GET","POST"])
     def register():
@@ -210,21 +239,26 @@ def install_portal(app, connect, box, password, csrf_secret):
         first=request.form.get("first_name","").strip()
         last=request.form.get("last_name","").strip()
         email=request.form.get("email","").strip().lower()
-        national=request.form.get("national_id","").translate(DIGITS).strip()
+        username=request.form.get("username","").strip()
         pw=request.form.get("password","")
         try:
             born=parse_birth(request.form.get("birth_year",""),request.form.get("birth_month",""),request.form.get("birth_day",""),g.lang)
             valid_birth=True
         except (ValueError,OverflowError):
             valid_birth=False
-        if not (1<=len(first)<=80 and 1<=len(last)<=80 and valid_birth and national_id_valid(national)
+        if not (1<=len(first)<=80 and 1<=len(last)<=80 and valid_birth and username_valid(username)
                 and len(email)<=254 and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+",email)
                 and 12<=len(pw)<=256 and pw==request.form.get("confirm","")
                 and request.form.get("consent")=="yes"):
-            return auth_page("register",tr("اطلاعات، تاریخ شمسی، کد ملی و رمز را بررسی کنید (حداقل ۱۲ نویسه).","Check the details, Gregorian date, Iranian national ID and password (12+ characters)."),400)
-        with connect() as db:
-            db.execute("INSERT OR IGNORE INTO users(first_name,last_name,birth_date,national_id,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",
-                       (first,last,born.isoformat(),box.encrypt(national.encode()),email,PH.hash(pw),int(time.time())))
+            return auth_page("register",tr("اطلاعات، نام کاربری، تاریخ تولد و رمز را بررسی کنید (حداقل ۱۲ نویسه).","Check the details, username, date of birth and password (12+ characters)."),400)
+        import sqlite3
+        try:
+            hashed=PH.hash(pw)
+            with connect() as db:
+                db.execute("INSERT INTO users(username,first_name,last_name,birth_date,email,password_hash,created,role) VALUES (?,?,?,?,?,?,?,'user')",
+                           (username,first,last,born.isoformat(),email,hashed,int(time.time())))
+        except sqlite3.IntegrityError:
+            return auth_page("register",tr("نام کاربری یا ایمیل قبلاً ثبت شده است.","Username or email is already registered."),409)
         return redirect(url_for("login",registered=1),303)
 
     @app.post("/logout")
@@ -275,7 +309,7 @@ def install_portal(app, connect, box, password, csrf_secret):
 
     @app.post("/servers/preference")
     def choose_node():
-        if not g.user:
+        if not g.user or g.admin:
             abort(403)
         rows,recommended=node_rows()
         value=request.form.get("node","")
@@ -334,3 +368,32 @@ def install_portal(app, connect, box, password, csrf_secret):
             db.execute("UPDATE nodes SET last_seen=?,rx=?,tx=?,cpu=?,ram=? WHERE id=?",
                        (int(time.time()),metric("rx",1000000),metric("tx",1000000),metric("cpu",100),metric("ram",100),node_id))
         return jsonify(ok=True)
+
+def configure_owner(connect):
+    import getpass
+    import sys
+    with connect() as db:
+        row=db.execute("SELECT id,needs_password FROM users WHERE role='owner'").fetchone()
+    if not row:
+        raise SystemExit("Owner account not initialized.")
+    if not row["needs_password"]:
+        print("Owner account already configured.")
+        return
+    if not sys.stdin.isatty():
+        print("Owner uses the previous PANEL_PASSWORD until interactive setup is run.")
+        return
+    print("Configure Darvish owner password (use a new, unique password).")
+    while True:
+        value=getpass.getpass("Owner password (10-256 characters): ")
+        if not 10<=len(value)<=256:
+            print("Invalid password length.")
+            continue
+        if value!=getpass.getpass("Confirm owner password: "):
+            print("Passwords do not match.")
+            continue
+        break
+    hashed=PH.hash(value)
+    with connect() as db:
+        db.execute("UPDATE users SET password_hash=?,needs_password=0 WHERE id=? AND role='owner'",(hashed,row["id"]))
+        db.execute("DELETE FROM web_sessions WHERE user_id=?",(row["id"],))
+    print("Owner password configured.")

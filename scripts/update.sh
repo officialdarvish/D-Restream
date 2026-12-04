@@ -11,4 +11,9 @@ docker compose -p d-restream build
 docker compose -p d-restream run --rm --no-deps -T -e PYTHONDONTWRITEBYTECODE=1 panel python -m unittest discover -s /app/tests -v
 docker compose -p d-restream up -d --wait --wait-timeout 90
 docker compose -p d-restream ps
+if [[ -t 0 && -t 1 ]]; then
+  docker compose -p d-restream exec panel python -c 'from app import connect; from portal import configure_owner; configure_owner(connect)'
+else
+  echo "If this is your first v0.6 update, configure Darvish interactively using the README command."
+fi
 echo "Update applied. Verify web panel and OBS before broadcasting."

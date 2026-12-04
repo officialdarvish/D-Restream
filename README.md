@@ -1,4 +1,4 @@
-# D Restream — v0.5.0
+# D Stream (D-Restream) — v0.6.0
 
 Private, self-hosted RTMP multistreaming for authorized broadcasting destinations.
 پنل اختصاصی ری‌استریم؛ یک ورودی OBS و چند خروجی RTMP/RTMPS مستقل.
@@ -197,3 +197,28 @@ validates and stores Gregorian ISO dates; existing SQLite rows need no migration
 Profile dates and node timestamps follow locale. Server cards show measured
 bandwidth and utilization every five seconds; selection remains a preference
 rather than a reservation or independent media allocation.
+
+## v0.6.0 — account migration and branding
+
+Run the usual `d restream update` on your existing host. On first interactive
+update, enter a NEW unique owner password twice in the hidden prompt. Owner
+username is Darvish (case-insensitive). Until provisioning is completed, the
+previous PANEL_PASSWORD is hashed into the owner account as a recovery path.
+No shared default password is committed. Subsequent updates do not ask again.
+If the prompt was skipped, run:
+
+```bash
+cd /opt/d-restream
+docker compose -p d-restream exec panel python -c 'from app import connect; from portal import configure_owner; configure_owner(connect)'
+```
+
+All existing user rows keep their IDs, emails, birth dates, password hashes and
+server preferences. Their assigned usernames are user_<old numeric ID>, which
+the owner can communicate privately. Public registration cannot claim Darvish,
+admin or the legacy user_<ID> namespace. Email is only for contact/support.
+The national ID field is removed from the current database, forms and profile;
+the migration enables SQLite secure_delete and truncates WAL after commit.
+Old backups, snapshots and earlier exported files may still contain old data;
+review retention and remove them securely when no longer needed. Migration
+invalidates pre-v0.6 web sessions. Administrator streaming and node settings
+are retained. Independent user broadcasting remains disabled.

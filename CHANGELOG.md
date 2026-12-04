@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.6.0 — D Stream brand and username accounts
+- D Stream vector wordmark, lightweight looped OBS-to-platform SVG motion, eye icons and neon field validation.
+- Case-insensitive unique username and numeric user ID; support email separate from sign-in.
+- Owner Darvish, privileged role enforcement, one-time local password provisioning; public registrations are users only.
+- Transactional SQLite migration removes national_id while retaining existing IDs and password hashes; legacy usernames assigned and sessions revoked.
+- Shared semantic heading scale and validation styles; calendar and node dashboard retained.
+
 ## v0.5.0 — unified UI and localized calendars
 - Responsive glass login and registration, animated CSS ambient background, reduced-motion support and password visibility.
 - Shared design tokens, standardized form controls, Persian Jalali / English Gregorian date selection with server-side validation and conversion.

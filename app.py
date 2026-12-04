@@ -59,12 +59,14 @@ def connect():
 def init_db():
     with connect() as db:
         db.execute('PRAGMA journal_mode=WAL')
-        init_portal(db)
+        init_portal(db, PASSWORD)
         db.execute("CREATE TABLE IF NOT EXISTS destinations (id INTEGER PRIMARY KEY, name TEXT NOT NULL, target BLOB NOT NULL, enabled INTEGER NOT NULL DEFAULT 0)")
         columns = {r["name"] for r in db.execute("PRAGMA table_info(destinations)")}
         if "platform" not in columns:
             db.execute("ALTER TABLE destinations ADD COLUMN platform TEXT NOT NULL DEFAULT 'custom'")
         db.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    with connect() as db:
+        db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
 
 def target_url(server, key):
     server, key = server.strip(), key.strip()
