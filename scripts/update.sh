@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Rebuild the checked-out revision without resetting local settings or other stacks.
+set -Eeuo pipefail
+cd "$(dirname "$(readlink -f "$0")")/.."
+[[ -f .env && -f runtime/mediamtx.yml ]] || { echo "Missing existing installation configuration; aborting." >&2; exit 1; }
+command -v docker >/dev/null
+docker compose version >/dev/null
+docker compose -p d-restream config --quiet
+echo "Building D Restream revision $(git rev-parse --short HEAD)"
+docker compose -p d-restream build
+docker compose -p d-restream up -d --wait --wait-timeout 90
+docker compose -p d-restream ps
+echo "Update applied. Verify web panel and OBS before broadcasting."
