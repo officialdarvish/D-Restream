@@ -58,6 +58,46 @@ Ports are bound to loopback by default. Keep the SSH tunnel or deploy an audited
 proxy for the web panel and secure ingest separately before exposing publicly.
 Plain RTMP is not encrypted. Never expose MediaMTX's internal API.
 
+
+## One-command update for an existing Git clone (private repo)
+
+On the VPS, as root, create a NEW fine-grained PAT restricted to this repository
+with Contents: Read-only. Never paste the token into a command, URL or chat.
+Configure a repository-local credential helper once:
+
+```bash
+cd /opt/d-restream
+umask 077
+install -d -m 0700 /root/.config/d-restream
+touch /root/.config/d-restream/git-credentials
+chmod 0600 /root/.config/d-restream/git-credentials
+git config --local --unset-all credential.helper || true
+git config --local --add credential.helper ''
+git config --local --add credential.helper 'store --file /root/.config/d-restream/git-credentials'
+git config --local credential.useHttpPath true
+read -rsp 'GitHub read-only token: ' DR_TOKEN; echo
+printf 'protocol=https\nhost=github.com\npath=officialdarvish/D-Restream.git\nusername=officialdarvish\npassword=%s\n\n' "$DR_TOKEN" | git credential approve
+unset DR_TOKEN
+GIT_TERMINAL_PROMPT=0 git ls-remote --exit-code origin refs/heads/main
+```
+
+The helper stores the token in plaintext in a root-only file, outside the Git
+working tree. Root compromise can expose it. Revoke or replace it on expiry.
+An SSH read-only deploy key is an alternative. Do not use the previous
+`-c credential.helper=` argument for updates, as it disables the helper.
+
+Then update with:
+
+```bash
+cd /opt/d-restream && GIT_TERMINAL_PROMPT=0 git pull --ff-only origin main && bash scripts/update.sh
+```
+
+The helper rebuilds and restarts only the d-restream Compose project. It does not
+reset local compose changes, overwrite .env or remove volumes. Git will stop
+rather than overwrite conflicting local changes; resolve such changes manually.
+Back up config/data and run outside active broadcasts. Initial direct RTMPS
+setup remains a separate one-time step as documented below.
+
 ## Direct OBS input and platform presets
 
 For an existing VPS installation with a valid Let's Encrypt certificate for
