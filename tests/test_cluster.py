@@ -46,7 +46,7 @@ class ClusterTest(unittest.TestCase):
             INSERT INTO cluster_streams VALUES (1,5,1000,1),(2,6,1000,1);
             CREATE TABLE cluster_output_health(destination INTEGER PRIMARY KEY,node_id INTEGER,state TEXT,fps REAL,kbps REAL,profile TEXT,error TEXT,updated INTEGER);
             """)
-            item=dict(uid=1,destination=10,state="sending",fps=25,kbps=4300,profile="kick-720")
+            item=dict(uid=1,destination=10,state="sending",fps=25,kbps=4300,profile="copy")
             record_output_health(db,6,[item],100)
             self.assertEqual(customer_health(db,1,100)["10"]["state"],"unknown")
             record_output_health(db,5,[item],100)
