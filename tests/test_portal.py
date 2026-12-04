@@ -13,12 +13,28 @@ from portal import username_valid, PH, digest, init_portal, parse_birth, display
 class PortalTest(unittest.TestCase):
     def setUp(self):
         init_db()
+        # Each test has its own authentication window. Keep production limits
+        # enabled, and reset counters only in this suite's temporary database.
+        with connect() as db:
+            database=db.execute("PRAGMA database_list").fetchone()[2]
+            self.assertEqual(os.path.realpath(database),os.path.realpath(tmp.name+"/panel.db"))
+            db.execute("DELETE FROM auth_limits")
         self.client=app.test_client()
         self.base="https://localhost"
     def sign_in(self, username, password):
         self.client.get("/login",base_url=self.base)
         token=self.client.get_cookie("dr_guest").value
         return self.client.post("/login",base_url=self.base,data={"username":username,"password":password,"csrf":token})
+    def test_login_rate_limit_is_enforced(self):
+        # The limiter must still count requests across browser sessions and
+        # case variants of the same username within one test.
+        for _ in range(8):
+            self.client=app.test_client()
+            with self.sign_in("RateLimitProbe","invalid-test-password") as response:
+                self.assertEqual(response.status_code,401)
+        self.client=app.test_client()
+        with self.sign_in("ratelimitprobe","invalid-test-password") as response:
+            self.assertEqual(response.status_code,429)
     def test_auth_motion_both_languages(self):
         for route in ("/login", "/register"):
             for lang, spacing in (("fa", "0"), ("en", "0.7")):
@@ -90,11 +106,11 @@ class PortalTest(unittest.TestCase):
             self.assertIn(self.client.post(path,base_url=self.base,data={"csrf":csrf,"nonce":secrets.token_urlsafe(24)}).status_code,(403,404,405))
         self.assertEqual(self.client.post("/card/order",base_url=self.base,data={"csrf":csrf,"kind":"wallet","amount":"100000","nonce":secrets.token_urlsafe(24)}).status_code,303)
     def test_static_cache_only(self):
-        r=self.client.get("/static/portal.css?v=088",base_url=self.base)
-        self.assertEqual(r.status_code,200)
-        self.assertIn("public",r.headers["Cache-Control"])
-        self.assertIn("max-age=604800",r.headers["Cache-Control"])
-        self.assertIn("app;dur=",r.headers["Server-Timing"])
+        with self.client.get("/static/portal.css?v=088",base_url=self.base) as r:
+            self.assertEqual(r.status_code,200)
+            self.assertIn("public",r.headers["Cache-Control"])
+            self.assertIn("max-age=604800",r.headers["Cache-Control"])
+            self.assertIn("app;dur=",r.headers["Server-Timing"])
         r=self.client.get("/login",base_url=self.base)
         self.assertEqual(r.headers["Cache-Control"],"no-store")
     def test_role_navigation_order(self):
@@ -130,11 +146,13 @@ class PortalTest(unittest.TestCase):
             self.assertIn('/static/fonts/'+font+'?v=088',html)
             self.assertNotIn("iranian-sans.ttf",html)
         for font in ("noto-sans-arabic-arabic-wght-normal.woff2","noto-sans-arabic-latin-wght-normal.woff2","noto-sans-latin-wght-normal.woff2"):
-            r=self.client.get("/static/fonts/"+font+"?v=088",base_url=self.base)
+            with self.client.get("/static/fonts/"+font+"?v=088",base_url=self.base) as r:
+                self.assertEqual(r.status_code,200)
+                self.assertEqual(r.data[:4],b"wOF2")
+                self.assertIn("public",r.headers["Cache-Control"])
+        with self.client.get("/static/typography.css?v=088",base_url=self.base) as r:
             self.assertEqual(r.status_code,200)
-            self.assertEqual(r.data[:4],b"wOF2")
-            self.assertIn("public",r.headers["Cache-Control"])
-        css=self.client.get("/static/typography.css?v=088",base_url=self.base).get_data(as_text=True)
+            css=r.get_data(as_text=True)
         import re
         # CSS whitespace around declarations has no semantic significance.
         faces=re.findall(r"@font-face\s*\{([^}]+)\}",css)
@@ -182,10 +200,10 @@ class PortalTest(unittest.TestCase):
             self.assertEqual(db.execute("SELECT count(*) FROM extension_audit WHERE batch=?",(data["nonce"],)).fetchone()[0],1)
         self.assertEqual(self.client.post("/admin/subscriptions",base_url=self.base,data={"csrf":token,"scope":"all","days":"5","nonce":secrets.token_urlsafe(24)}).status_code,400)
     def test_aurora_panel_styles(self):
-        r=self.client.get("/static/panel.css?v=0811",base_url=self.base)
-        self.assertEqual(r.status_code,200)
-        self.assertIn(".panel-ui",r.get_data(as_text=True))
-        self.assertIn("public",r.headers["Cache-Control"])
+        with self.client.get("/static/panel.css?v=0811",base_url=self.base) as r:
+            self.assertEqual(r.status_code,200)
+            self.assertIn(".panel-ui",r.get_data(as_text=True))
+            self.assertIn("public",r.headers["Cache-Control"])
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         for lang in ("fa","en"):
             for path in ("/","/servers","/manage/stream","/manage/destinations","/audience","/admin/subscriptions","/admin/billing","/admin/users","/admin/telegram","/transactions","/telegram","/profile"):
