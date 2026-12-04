@@ -342,3 +342,22 @@ limits remain unchanged. The worker must be updated on each relay host; its
 FFmpeg must include libx264. The existing separate legacy and cluster ingest
 ports remain unchanged. Source: https://help.kick.com/en/articles/7066931-how-to-stream-on-kick-com
 and https://help.kick.com/en/articles/7135578-how-to-connect-your-kick-stream-to-restream-service
+
+
+## v0.8.15 — account traffic analytics
+The dashboard shows lifetime recorded ingress, aggregate egress, combined
+recorded volume and a grouped daily chart of ten days ending on the selected
+date. It refreshes every ten minutes; the date filter fetches immediately.
+Day boundaries use Asia/Tehran; the input date is Gregorian, chart labels
+follow the panel language. The admin/owner dashboard reports the shared legacy
+admin stream, not the sum of all customers. Customers see only their own data.
+Ingress uses existing MediaMTX cumulative samples (historical account totals
+are preserved); egress uses cumulative FFmpeg muxed bytes for each output,
+including the actual re-encoded Kick output and excluding HLS preview. This is
+media volume, not exact network wire usage or platform-confirmed delivery.
+Daily history and egress start with this update; earlier missing dates are
+shown as unavailable, not fabricated. Missing counters, process shutdown or
+unreachable nodes may cause undercount; retries are deduplicated and the
+worker retry buffer is bounded and in-memory. Deltas are dated when received.
+The existing Iran ingress quota/billing behavior is unchanged.
+Update the master first and each remote relay worker to enable egress reporting.
