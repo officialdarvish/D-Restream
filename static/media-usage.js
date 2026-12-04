@@ -1,0 +1,68 @@
+"use strict";
+(() => {
+  const root=document.getElementById("media-usage");
+  if(!root)return;
+  const fa=document.documentElement.lang==="fa", tr=(a,b)=>fa?a:b;
+  const by=id=>document.getElementById(id);
+  const number=new Intl.NumberFormat(fa?"fa-IR":"en-US",{maximumFractionDigits:2});
+  const shortDate=new Intl.DateTimeFormat(fa?"fa-IR-u-ca-persian":"en-GB",{month:"numeric",day:"numeric",timeZone:"UTC"});
+  const fullDate=new Intl.DateTimeFormat(fa?"fa-IR-u-ca-persian":"en-GB",{year:"numeric",month:"short",day:"numeric",timeZone:"UTC"});
+  const fmtDay=(value,full=false)=>(full?fullDate:shortDate).format(new Date(value+"T12:00:00Z"));
+  const fmt=n=>{
+    if(n===null||!Number.isFinite(n))return "—";
+    if(n===0)return "0 GB";
+    const units=[[1e12,"TB"],[1e9,"GB"],[1e6,"MB"],[1e3,"KB"],[1,"B"]];
+    const [scale,unit]=units.find(x=>n>=x[0])||units[4];
+    return number.format(n/scale)+" "+unit;
+  };
+  const sum=(a,b)=>a===null||b===null?null:a+b;
+  const input=by("usage-day");
+  let followToday=true, seq=0, lastFetch=0;
+  function text(id,value){by(id).textContent=value}
+  function make(tag,cls,value){const el=document.createElement(tag);if(cls)el.className=cls;if(value!==undefined)el.textContent=value;return el}
+  function render(d){
+    input.max=d.today;input.min="1970-01-11";input.value=d.selected;
+    text("usage-life-in",fmt(d.lifetime.ingress));text("usage-life-out",fmt(d.lifetime.egress));text("usage-life-total",fmt(sum(d.lifetime.ingress,d.lifetime.egress)));
+    const day=d.days[d.days.length-1];
+    text("usage-day-in",fmt(day.ingress));text("usage-day-out",fmt(day.egress));text("usage-day-total",fmt(sum(day.ingress,day.egress)));
+    text("usage-selected",fmtDay(d.selected,true));
+    text("usage-range",fmtDay(d.days[0].day,true)+" – "+fmtDay(d.selected,true));
+    text("usage-coverage",tr("شروع ثبت روزانه: ","Daily recording since: ")+fmtDay(d.coverage,true));
+    const max=Math.max(1,...d.days.flatMap(x=>[x.ingress||0,x.egress||0]));
+    const mag=10**Math.floor(Math.log10(max));
+    const scale=Math.ceil(max/mag)*mag;
+    const axis=by("usage-axis"),bars=by("usage-bars"),table=by("usage-table-body");
+    axis.replaceChildren();bars.replaceChildren();table.replaceChildren();
+    for(let i=4;i>=0;i--)axis.append(make("span","",fmt(scale*i/4)));
+    for(const x of d.days){
+      const group=make("div","usage-group"+(x.day===d.selected?" is-selected":""));
+      const pair=make("div","usage-pair");
+      const desc=fmtDay(x.day,true)+" · "+tr("ورودی: ","Ingress: ")+fmt(x.ingress)+" · "+tr("خروجی: ","Egress: ")+fmt(x.egress);
+      group.title=desc;group.setAttribute("aria-label",desc);
+      if(x.ingress===null&&x.egress===null)pair.append(make("span","usage-missing","—"));
+      else for(const [key,cls] of [["ingress","in"],["egress","out"]]){
+        const bar=make("span","usage-bar "+cls);
+        bar.style.height=(x[key]===null?0:Math.min(100,x[key]/scale*100))+"%";
+        if(x[key]>0)bar.style.minHeight="2px";
+        pair.append(bar);
+      }
+      group.append(pair,make("small","",fmtDay(x.day)));bars.append(group);
+      const row=make("tr");for(const value of [fmtDay(x.day,true),fmt(x.ingress),fmt(x.egress)])row.append(make("td","",value));table.append(row);
+    }
+    const stamp=new Intl.DateTimeFormat(fa?"fa-IR":"en-GB",{timeStyle:"short",timeZone:"Asia/Tehran"}).format(new Date(d.updated*1000));
+    text("usage-status",tr("آخرین دریافت: ","Last refresh: ")+stamp);
+  }
+  async function refresh(){
+    const token=++seq;lastFetch=Date.now();
+    try{
+      const url="/api/media-usage"+(!followToday&&input.value?"?day="+encodeURIComponent(input.value):"");
+      const response=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(10000)});
+      if(!response.ok)throw Error("usage");
+      const data=await response.json();if(token===seq)render(data);
+    }catch{if(token===seq)text("usage-status",tr("دریافت آمار ناموفق؛ اطلاعات قبلی حفظ شده است.","Refresh failed; previous values retained."))}
+  }
+  input.addEventListener("change",()=>{followToday=!input.value||input.value===input.max;refresh()});
+  by("usage-today").addEventListener("click",()=>{followToday=true;refresh()});
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&Date.now()-lastFetch>=600000)refresh()});
+  setInterval(()=>{if(!document.hidden)refresh()},600000);refresh();
+})();
