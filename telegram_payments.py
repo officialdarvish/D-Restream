@@ -2,7 +2,7 @@
 import hashlib,hmac,re,secrets,time,json
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from flask import abort,g,render_template,request,redirect,url_for,make_response
+from flask import abort,g,render_template,request,redirect,url_for,make_response,Response
 from billing import PLANS,TRAFFIC,catalog,entitlement,activate_plan
 
 def init_telegram(db):
@@ -58,7 +58,7 @@ def new_order(db,uid,kind,product,amount,nonce):
     existing=db.execute("SELECT * FROM payment_orders WHERE nonce=? AND user_id=?",(nonce,uid)).fetchone()
     if existing:return existing
     card=setting(db,"card")
-    if not re.fullmatch(r"[0-9]{16}",card):raise ValueError("payment not configured")
+    if not re.fullmatch(r"[0-9]{16}",card) or setting(db,"enabled")!="1" or not setting(db,"bot_name") or not owner_chat(db):raise ValueError("payment not configured")
     if db.execute("SELECT count(*) FROM payment_orders WHERE user_id=? AND status IN ('awaiting','pending')",(uid,)).fetchone()[0]>=3:raise ValueError("too many pending orders")
     if kind=="plan":
         plans,_=catalog(db)
@@ -187,6 +187,17 @@ def install_telegram(app,connect,box):
               l.telegram_id,t.ingress_bytes,t.updated,(SELECT count(*) FROM cluster_destinations d WHERE d.user_id=u.id) AS outputs,
               (SELECT count(*) FROM payment_orders p WHERE p.user_id=u.id) AS orders FROM users u LEFT JOIN tg_links l ON l.user_id=u.id LEFT JOIN usage_totals t ON t.user_id=u.id ORDER BY u.id DESC LIMIT 200""").fetchall()
         return render_template("users.html",page="user_directory",rows=rows,stamp=stamp)
+    @app.get("/admin/card/<int:oid>/receipt")
+    def card_receipt(oid):
+        owner()
+        with connect() as db:
+            row=db.execute("SELECT receipt,receipt_bot FROM payment_orders WHERE id=?",(oid,)).fetchone()
+            token=setting(db,"token");bot=setting(db,"bot_id")
+        if not row or not row["receipt"] or not token or str(row["receipt_bot"])!=str(bot):abort(404)
+        from telegram_bot import receipt_bytes
+        try:data=receipt_bytes(box.decrypt(token).decode(),box.decrypt(row["receipt"]).decode())
+        except Exception:abort(503)
+        return Response(data,mimetype="image/jpeg",headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"})
     @app.post("/admin/card/<int:oid>/<action>")
     def card_review(oid,action):
         uid=owner()

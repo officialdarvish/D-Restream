@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.1 — Telegram and card-transfer orders
+- Lightweight long polling, one-use account links, synchronized prices, owner-only settings and receipt review, durable notification queue, payment history and owner user directory.
+- Card payment in bot is opt-in/off by default; Telegram requires Stars for digital goods sold in-app. Website card orders can submit photo receipts via linked bot. Traffic purchase remains disabled pending verified domestic metering.
+
 ## v0.8.0 — subscription commerce and role-specific dashboards
 - Bronze/Silver/Gold/Platinum 30-day subscriptions, wallet debit and owner-reviewed top-up requests; enforce per-plan destination caps and expiration.
 - Distinct user, administrator and owner dashboard data; plan-aware server availability and average bitrate indicators.
