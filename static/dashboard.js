@@ -63,7 +63,7 @@ tick();
 const presets = {
  youtube: ["rtmps://a.rtmps.youtube.com:443/live2", local("کلید YouTube Studio → Go Live را وارد کنید. آدرس قابل تغییر است.","Enter the key from YouTube Studio → Go Live. The URL can be edited.")],
  twitch: ["rtmp://live-fra.twitch.tv/app", local("کلید Creator Dashboard → Settings → Stream؛ سرور فرانکفورت پیشنهادی و قابل تغییر است.","Enter the key from Creator Dashboard → Settings → Stream; the Frankfurt server can be changed.")],
- kick: ["", local("Stream URL و Stream Key را از Channel → Stream URL and Key در Kick کپی کنید.","Copy Stream URL and Stream Key from your Kick dashboard.")],
+ kick: ["", local("آدرس و کلید Kick را وارد کنید؛ خروجی سازگار 720p/30 و CBR 4500 به‌صورت خودکار فعال است.","Enter your Kick URL and key; automatic 720p/30 CBR 4500 compatibility encoding is enabled.")],
  aparat: ["", local("آدرس سرور و کلید پخش را از داشبورد پخش زنده آپارات وارد کنید.","Enter the server URL and stream key from Aparat.")],
  telelive: ["", local("در صورت ارائه RTMP/RTMPS در داشبورد تله‌لایو، آدرس و کلید رسمی را وارد کنید.","If TeleLive provides RTMP/RTMPS, enter its official URL and key.")],
  facebook: ["", local("Server URL و Stream Key را از Facebook Live Producer کپی کنید.","Copy the server URL and key from Facebook Live Producer.")],
