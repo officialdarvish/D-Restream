@@ -21,6 +21,37 @@ class RelayEngineTest(unittest.TestCase):
         self.assertEqual(error_category("rtmps://example.com/SECRET: Connection refused"),"connection")
         self.assertEqual(error_category("certificate verification failed"),"tls")
         self.assertEqual(error_category("unknown SECRET"),"unknown")
+    def test_rtmps_eof_is_not_certificate_failure(self):
+        for message in (
+            "[tls @ 0x123] Error in the pull function.",
+            "[tls @ 0x123] IO error: End of file",
+            "The TLS connection was non-properly terminated.",
+            "rtmps://example.com/app/SECRET: Connection reset by peer",
+        ):
+            self.assertEqual(error_category(message), "closed")
+        self.assertEqual(error_category("TLS handshake failed"), "tls")
+        self.assertEqual(error_category("certificate verification failed"), "tls")
+
+    def test_specific_reason_survives_generic_io_error(self):
+        import io
+        from types import SimpleNamespace
+        relay = Relay.__new__(Relay)
+        relay.error = None
+        relay.proc = SimpleNamespace(stderr=io.StringIO(
+            "[tls @ 0x123] Error in the pull function.\n"
+            "[tls @ 0x123] IO error: End of file\n"
+            "rtmps://example.com/app/SECRET: Input/output error\n"
+        ))
+        relay.read_errors()
+        self.assertEqual(relay.error, "closed")
+        relay.error = None
+        relay.proc = SimpleNamespace(stderr=io.StringIO(
+            "certificate verification failed\n"
+            "[tls @ 0x123] IO error: End of file\n"
+        ))
+        relay.read_errors()
+        self.assertEqual(relay.error, "tls")
+
     def test_watchdog(self):
         relay=Relay.__new__(Relay)
         relay.started=10
