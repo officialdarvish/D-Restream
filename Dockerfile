@@ -2,8 +2,11 @@ FROM node:22-bookworm-slim AS player
 WORKDIR /player
 RUN npm install --ignore-scripts --no-audit --no-fund --save-exact hls.js@1.7.4 country-flag-emoji-polyfill@0.1.10
 
-FROM python:3.12-slim-bookworm
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates && rm -rf /var/lib/apt/lists/*
+FROM python:3.12-slim-trixie
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates && rm -rf /var/lib/apt/lists/* \
+    && ffmpeg -version \
+    && ffmpeg -hide_banner -protocols | grep -qw rtmps \
+    && test -s /etc/ssl/certs/ca-certificates.crt
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
