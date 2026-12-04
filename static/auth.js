@@ -1,10 +1,12 @@
 "use strict";
 const fa=document.documentElement.lang==="fa", tr=(a,b)=>fa?a:b;
-const form=document.querySelector(".auth-form"), register=form.dataset.mode==="register";
+function bindAuth(card){
+const life=new AbortController();
+const form=card.querySelector(".auth-form"), register=form.dataset.mode==="register";
 const username=document.getElementById("username"), status=document.getElementById("username-status"), mark=document.getElementById("username-mark");
 const pass=document.getElementById("password"), confirm=document.getElementById("confirm");
 function state(input,valid){if(input===username&&status){status.dataset.state=valid===true?"valid":valid===false?"invalid":"neutral";}input.classList.toggle("field-valid",valid===true);input.classList.toggle("field-invalid",valid===false);if(valid===false)input.setAttribute("aria-invalid","true");else input.removeAttribute("aria-invalid");}
-function check(input){if(!input.value){state(input,null);return;}let ok=input.checkValidity()&&input.value.trim().length>0;if(input.type==="email")ok=ok&&/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.value);if(input===confirm)ok=ok&&input.value===pass.value;state(input,ok);}
+function check(input){if(!register){state(input,null);return;}if(!input.value){state(input,null);return;}let ok=input.checkValidity()&&input.value.trim().length>0;if(input.type==="email")ok=ok&&/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.value);if(input===confirm)ok=ok&&input.value===pass.value;state(input,ok);}
 document.querySelectorAll("[data-reveal]").forEach(b=>b.addEventListener("click",()=>{const input=document.getElementById(b.dataset.reveal),show=input.type==="password";input.type=show?"text":"password";b.setAttribute("aria-pressed",String(show));b.setAttribute("aria-label",show?tr("مخفی کردن رمز عبور","Hide password"):tr("نمایش رمز عبور","Show password"));}));
 let timer, controller, seq=0;
 const validUsername=v=>/^[A-Za-z][A-Za-z0-9_]{2,23}$/.test(v)&&! /^(admin|darvish|user_[0-9]+)$/i.test(v);
@@ -30,7 +32,7 @@ function updatePasswordUI(){
  strengthLabel.textContent=[tr("وارد نشده","Not entered"),tr("ضعیف","Weak"),tr("متوسط","Fair"),tr("خوب","Good"),tr("قوی‌تر","Stronger")][score];
  if(confirmStatus&&confirm){const same=confirm.value&&confirm.value===value;confirmStatus.dataset.state=confirm.value?(same&&confirm.checkValidity()?"valid":"invalid"):"neutral";confirmStatus.textContent=!confirm.value?"":same?(confirm.checkValidity()?tr("رمزها یکسان هستند.","Passwords match."):tr("حداقل ۱۲ نویسه لازم است.","At least 12 characters required.")):tr("رمزها یکسان نیستند.","Passwords do not match.");}
 }
-if(register){[pass,confirm].forEach(i=>{i.addEventListener("input",updatePasswordUI);i.addEventListener("change",updatePasswordUI);});window.addEventListener("pageshow",updatePasswordUI);updatePasswordUI();}
+if(register){[pass,confirm].forEach(i=>{i.addEventListener("input",updatePasswordUI);i.addEventListener("change",updatePasswordUI);});window.addEventListener("pageshow",updatePasswordUI,{signal:life.signal});updatePasswordUI();}
 const dates=document.getElementById("birth-fields");
 if(dates){
  const y=document.getElementById("birth-year"),m=document.getElementById("birth-month"),d=document.getElementById("birth-day");
@@ -53,7 +55,33 @@ if(dates){
   }catch{fields.forEach(check);}
  }
  fields.forEach(i=>{i.addEventListener("change",update);i.addEventListener("input",update);});
- window.addEventListener("pageshow",update);update();
+ window.addEventListener("pageshow",update,{signal:life.signal});update();
 }
 if(form.dataset.authFailed==="1"){state(username,false);state(pass,false);}
 form.addEventListener("submit",e=>{if(register&&(!validUsername(username.value)||username.classList.contains("field-invalid")||pass.value!==confirm.value||dates?.querySelector(".field-invalid"))){e.preventDefault();if(pass.value!==confirm.value)state(confirm,false);form.querySelector(".field-invalid")?.focus();}});
+
+return ()=>{life.abort();clearTimeout(timer);controller?.abort();++seq;};
+}
+let currentCard=document.querySelector(".auth-card");
+let unbind=bindAuth(currentCard);
+function switchMode(mode,href,push){
+ if(!["login","register"].includes(mode)||currentCard.querySelector(".auth-form").dataset.mode===mode)return;
+ const template=document.getElementById("auth-"+mode+"-template");
+ if(!template)return;
+ const fresh=template.content.firstElementChild.cloneNode(true);
+ unbind();
+ // The detached form may contain credentials; clear them before discarding.
+ currentCard.querySelectorAll("input[type=password],input[name=password],input[name=confirm]").forEach(input=>{input.value="";});
+ currentCard.replaceWith(fresh);currentCard=fresh;unbind=bindAuth(currentCard);
+ if(push)history.pushState({authMode:mode},"",href);
+ document.title="D Restream · "+tr(mode==="login"?"ورود":"ثبت‌نام",mode==="login"?"Sign in":"Register");
+ const selected=currentCard.querySelector(".auth-tabs a.active");if(selected)selected.focus({preventScroll:true});
+}
+document.addEventListener("click",event=>{
+ const anchor=event.target.closest(".auth-tabs a,.auth-alt a");
+ if(!anchor||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+ const url=new URL(anchor.href,location.href);
+ if(url.origin!==location.origin||!["/login","/register"].includes(url.pathname)||url.searchParams.get("lang")!==document.documentElement.lang)return;
+ event.preventDefault();switchMode(url.pathname.slice(1),url.href,true);
+});
+window.addEventListener("popstate",()=>{const mode=location.pathname.slice(1);if(mode==="login"||mode==="register")switchMode(mode,location.href,false);});

@@ -25,13 +25,16 @@ class PortalTest(unittest.TestCase):
                 with self.subTest(route=route, lang=lang):
                     response=self.client.get(route+"?lang="+lang,base_url=self.base)
                     self.assertEqual(response.status_code,200)
-                    html=response.get_data(as_text=True)
+                    full=response.get_data(as_text=True)
+                    self.assertIn('id="auth-login-template"',full)
+                    self.assertIn('id="auth-register-template"',full)
+                    html=full.split('<template id="auth-login-template">',1)[0]+full.split("</template>",2)[-1]
                     self.assertIn('class="auth-motion-art"',html)
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
-                    self.assertIn('portal.css?v=083',html)
-                    self.assertIn('v0.8.3',html)
-                    self.assertIn('auth.js?v=075',html)
+                    self.assertIn('portal.css?v=084',html)
+                    self.assertIn('v0.8.4',html)
+                    self.assertIn('auth.js?v=084',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
                     self.assertIn('aria-current="page"',html)
@@ -102,7 +105,7 @@ class PortalTest(unittest.TestCase):
         with connect() as db:
             self.assertEqual(db.execute("SELECT wallet_toman FROM users WHERE id=?",(uid,)).fetchone()[0],150000)
     def test_static_cache_only(self):
-        r=self.client.get("/static/portal.css?v=083",base_url=self.base)
+        r=self.client.get("/static/portal.css?v=084",base_url=self.base)
         self.assertEqual(r.status_code,200)
         self.assertIn("public",r.headers["Cache-Control"])
         self.assertIn("max-age=604800",r.headers["Cache-Control"])
@@ -133,6 +136,16 @@ class PortalTest(unittest.TestCase):
                 self.assertEqual(self.client.get("/admin/billing",base_url=self.base).status_code,200)
                 self.assertEqual(self.client.get("/admin/billing?period=1",base_url=self.base).status_code,200)
                 self.assertEqual(self.client.get("/my-destinations",base_url=self.base).status_code,403)
+    def test_font_permission(self):
+        import io
+        self.assertEqual(self.client.get("/assets/iranian-sans.ttf",base_url=self.base).status_code,404)
+        self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
+        with connect() as db:
+            token=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
+        self.assertEqual(self.client.post("/admin/appearance/font",base_url=self.base,data={"csrf":token,"font":(io.BytesIO(b"bad"),"font.ttf")}).status_code,400)
+        response=self.client.post("/admin/appearance/font",base_url=self.base,data={"csrf":token,"font_permission":"yes","font":(io.BytesIO(b"bad"),"font.ttf")})
+        self.assertEqual(response.status_code,303)
+        self.assertIn("font=invalid",response.location)
     def test_guest_and_owner(self):
         self.assertEqual(self.client.get("/",base_url=self.base).status_code,302)
         self.assertEqual(self.client.get("/api/status",base_url=self.base).status_code,401)

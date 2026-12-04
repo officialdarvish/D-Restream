@@ -252,13 +252,15 @@ install_telegram(app, connect, BOX)
 @app.after_request
 def headers(response):
     # Never cache HTML, authenticated API or private media. Static assets contain no user data.
-    if request.endpoint=="static" and response.status_code in (200,304):
+    if request.endpoint=="iranian_font" and response.status_code in (200,304):
+        response.headers["Cache-Control"]="public, max-age=3600"
+    elif request.endpoint=="static" and response.status_code in (200,304):
         response.headers["Cache-Control"]="public, max-age=86400" if not request.args.get("v") else "public, max-age=604800"
     else:response.headers["Cache-Control"]="no-store"
     response.headers["Server-Timing"]="app;dur=%.1f"%((time.monotonic()-getattr(g,"request_start",time.monotonic()))*1000)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
-    response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self'; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+    response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
     return response
 
 @app.get("/api/status")

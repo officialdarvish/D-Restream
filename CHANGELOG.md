@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.8.4 — seamless auth and shared design controls
+- Replace full-page auth switching with pre-rendered inert templates and in-place navigation, preserving CSRF, localized validation and browser back/forward. Remove repeated entrance animation.
+- Shared accessible checkbox design across all pages, local owner-provisioned Persian font, and polished settings, subscription and restream panels.
+- Font binaries are not distributed in Git; use owner profile upload with web-embedding rights.
+
 ## v0.8.3 — Spectrum auth and OSD navigation
 - Color-accented login and registration, custom accessible consent checkbox and shorter privacy copy.
 - Ordered FA/EN menus by role, separate customer destinations and restream information pages, centered brand caption and logout.

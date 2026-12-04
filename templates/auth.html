@@ -14,11 +14,7 @@
 {% elif name=='arrow' %}<path d="M4 12h15m-6-6 6 6-6 6"/>{% endif %}
 </svg>
 {%- endmacro %}
-<!doctype html><html lang="{{ lang }}" dir="{{ 'rtl' if lang=='fa' else 'ltr' }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>D Restream · {{ tr('ورود','Sign in') if mode=='login' else tr('ثبت‌نام','Register') }}</title><link rel="stylesheet" href="/static/portal.css?v=083"><link rel="icon" type="image/webp" href="/static/brand-icon-hd.webp"></head><body class="auth-page auth-premium auth-spectrum">
-<div class="ambient" aria-hidden="true"><i></i><i></i><i></i></div><div class="auth-shell">
-<header class="auth-top"><a class="brand" href="/">{{ logo() }}</a><nav class="language-switch" aria-label="{{ tr('زبان','Language') }}">{{ ui_icon('globe') }}<a href="?lang=fa" lang="fa" hreflang="fa" aria-current="{{ 'true' if lang=='fa' else 'false' }}" class="{{ 'active' if lang=='fa' else '' }}">فارسی</a><a href="?lang=en" lang="en" hreflang="en" aria-current="{{ 'true' if lang=='en' else 'false' }}" class="{{ 'active' if lang=='en' else '' }}">EN</a></nav></header>
-<div class="auth-layout"><aside class="auth-hero"><span class="eyebrow"><span class="status-dot"></span> {{ tr('مرکز پخش هم‌زمان','MULTISTREAM CONTROL CENTER') }}</span><p class="hero-title">{{ tr('یک استریم.','One stream.') }}<br><span>{{ tr('چندین مقصد.','Multiple destinations.') }}</span></p><p>{{ tr('تمام مقصدهای پخش و سرورهای خود را از یک پنل یکپارچه مدیریت کنید.','Manage streaming destinations and servers from one unified workspace.') }}</p>
-{% include "auth_motion.html" %}</aside>
+{% macro auth_card(mode,error="",retained={},auth_failed=false,show_registered=false) %}
 <div class="glass auth-card auth-card--{{ mode }}">
 <nav class="auth-tabs" aria-label="{{ tr('نوع حساب','Authentication') }}">
 <a href="{{ url_for('login',lang=lang) }}" class="{{ 'active' if mode=='login' else '' }}" {% if mode=='login' %}aria-current="page"{% endif %}>{{ ui_icon('login') }}<span>{{ tr('ورود','Sign in') }}</span></a>
@@ -31,8 +27,8 @@
 <p class="muted">{{ tr('فضای پخش اختصاصی شما منتظر شماست.','Your streaming workspace is waiting.') if mode=='login' else tr('فضای پخش اختصاصی خود را بسازید.','Create your own streaming workspace.') }}</p></div>
 </div>
 {% if error %}<div class="auth-alert auth-alert-error" role="alert">{{ ui_icon('alert') }}<span>{{ error }}</span></div>{% endif %}
-{% if request.args.get('registered') and mode=='login' %}<div class="auth-alert auth-alert-success" role="status">{{ ui_icon('check') }}<span>{{ tr('حساب شما ساخته شد؛ با نام کاربری وارد شوید.','Account created; sign in with your username.') }}</span></div>{% endif %}
-<form method="post" class="auth-form" data-mode="{{ mode }}" data-auth-failed="{{ 1 if auth_failed else 0 }}">
+{% if show_registered and mode=='login' %}<div class="auth-alert auth-alert-success" role="status">{{ ui_icon('check') }}<span>{{ tr('حساب شما ساخته شد؛ با نام کاربری وارد شوید.','Account created; sign in with your username.') }}</span></div>{% endif %}
+<form method="post" action="{{ url_for(mode,lang=lang) }}" class="auth-form" data-mode="{{ mode }}" data-auth-failed="{{ 1 if auth_failed else 0 }}">
 <input type="hidden" name="csrf" value="{{ guest_csrf }}">
 {% if mode=='register' %}
 <div class="auth-group-heading auth-personal-heading">{{ ui_icon('user') }}<h2>{{ tr('اطلاعات شخصی','Personal details') }}</h2></div>
@@ -44,7 +40,7 @@
 <div class="auth-group-heading auth-credentials-heading">{{ ui_icon('shield') }}<h2>{{ tr('اطلاعات ورود','Account credentials') }}</h2></div>
 {% endif %}
 <label class="auth-field auth-user-field" for="username"><span class="auth-field-label">{{ tr('نام کاربری','Username') }}</span>
-<span class="auth-control username-wrap auth-ltr">{{ ui_icon('user') }}<input id="username" name="username" dir="ltr" autocomplete="username" required maxlength="24" {% if mode=='register' %}minlength="3" pattern="[A-Za-z][A-Za-z0-9_]{2,23}" aria-describedby="username-status"{% endif %} placeholder="username" value="{{ retained.get('username','') }}"><span id="username-mark" class="field-mark" aria-hidden="true"></span></span>
+<span class="auth-control username-wrap auth-ltr">{{ ui_icon('user') }}<input id="username" name="username" dir="ltr" autocomplete="username" required maxlength="24" {% if mode=='register' %}minlength="3" pattern="[A-Za-z][A-Za-z0-9_]{2,23}" aria-describedby="username-status"{% endif %} placeholder="username" value="{{ retained.get('username','') }}">{% if mode=="register" %}<span id="username-mark" class="field-mark" aria-hidden="true"></span>{% endif %}</span>
 {% if mode=='register' %}<small id="username-status" class="auth-field-help" role="status">{{ tr('۳ تا ۲۴ حرف انگلیسی، عدد یا زیرخط؛ شروع با حرف.','3–24 letters, numbers or underscores; start with a letter.') }}</small>{% endif %}</label>
 {% if mode=='register' %}
 <label class="auth-field auth-mail-field" for="email"><span class="auth-field-label">{{ tr('ایمیل پشتیبانی','Support email') }}</span><span class="auth-control auth-ltr">{{ ui_icon('mail') }}<input id="email" name="email" dir="ltr" type="email" autocomplete="email" maxlength="254" required placeholder="name@example.com" value="{{ retained.get('email','') }}"></span></label>
@@ -65,4 +61,12 @@
 <button type="submit" class="wide auth-submit"><span>{{ tr('ورود به داشبورد','Sign in') if mode=='login' else tr('ایجاد حساب کاربری','Create account') }}</span>{{ ui_icon('arrow') }}</button>
 </form>
 <div class="auth-card-bottom"><p class="auth-alt">{{ tr('حساب کاربری ندارید؟','No account yet?') if mode=='login' else tr('قبلاً ثبت‌نام کرده‌اید؟','Already registered?') }} <a href="{{ url_for('register' if mode=='login' else 'login',lang=lang) }}">{{ tr('ثبت‌نام','Register') if mode=='login' else tr('ورود','Sign in') }}</a></p><span class="auth-secure-note">{{ ui_icon('shield') }}{{ tr('اتصال امن HTTPS','Secure HTTPS connection') }}</span></div>
-</div></div><footer class="auth-footer"><span>{{ tr('اتصال امن HTTPS','Secure HTTPS connection') }}</span><span>D RESTREAM · v0.8.3</span></footer></div><script src="/static/auth.js?v=075" defer></script></body></html>
+</div>
+{% endmacro %}
+<!doctype html><html class="{{ 'fa-font-ready' if font_installed and lang=='fa' else '' }}" lang="{{ lang }}" dir="{{ 'rtl' if lang=='fa' else 'ltr' }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>D Restream · {{ tr('ورود','Sign in') if mode=='login' else tr('ثبت‌نام','Register') }}</title>{% if font_installed and lang=="fa" %}<link rel="preload" href="{{ url_for('iranian_font') }}" as="font" type="font/ttf" crossorigin>{% endif %}<link rel="stylesheet" href="/static/portal.css?v=084"><link rel="icon" type="image/webp" href="/static/brand-icon-hd.webp"></head><body class="auth-page auth-premium auth-spectrum">
+<div class="ambient" aria-hidden="true"><i></i><i></i><i></i></div><div class="auth-shell">
+<header class="auth-top"><a class="brand" href="/">{{ logo() }}</a><nav class="language-switch" aria-label="{{ tr('زبان','Language') }}">{{ ui_icon('globe') }}<a href="?lang=fa" lang="fa" hreflang="fa" aria-current="{{ 'true' if lang=='fa' else 'false' }}" class="{{ 'active' if lang=='fa' else '' }}">فارسی</a><a href="?lang=en" lang="en" hreflang="en" aria-current="{{ 'true' if lang=='en' else 'false' }}" class="{{ 'active' if lang=='en' else '' }}">EN</a></nav></header>
+<div class="auth-layout"><aside class="auth-hero"><span class="eyebrow"><span class="status-dot"></span> {{ tr('مرکز پخش هم‌زمان','MULTISTREAM CONTROL CENTER') }}</span><p class="hero-title">{{ tr('یک استریم.','One stream.') }}<br><span>{{ tr('چندین مقصد.','Multiple destinations.') }}</span></p><p>{{ tr('تمام مقصدهای پخش و سرورهای خود را از یک پنل یکپارچه مدیریت کنید.','Manage streaming destinations and servers from one unified workspace.') }}</p>
+{% include "auth_motion.html" %}</aside>
+{{ auth_card(mode,error,retained,auth_failed,request.args.get("registered")) }}
+</div><template id="auth-login-template">{{ auth_card("login") }}</template><template id="auth-register-template">{{ auth_card("register") }}</template><footer class="auth-footer"><span>{{ tr('اتصال امن HTTPS','Secure HTTPS connection') }}</span><span>D RESTREAM · v0.8.4</span></footer></div><script src="/static/auth.js?v=084" defer></script></body></html>
