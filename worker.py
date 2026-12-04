@@ -16,6 +16,7 @@ status={"ready":False,"users":[]}
 jobs={}
 retry={}
 samples={}
+output_pending={}
 api_secret=""
 reader_secret=""
 
@@ -70,8 +71,18 @@ def kick(row):
                 break
             except Exception: pass
 
-def stop(job):
+def collect_output(key,job):
+    relay,_,uid=job
+    count=relay.usage_bytes()
+    if type(count) is int and count>0:
+        output_pending[relay.usage_id]=dict(uid=uid,destination=key[1],session=relay.usage_id,bytes=count)
+        while len(output_pending)>2000:
+            output_pending.pop(next(iter(output_pending)))
+
+def stop(job,key=None):
     job[0].stop()
+    if key is not None:
+        collect_output(key,job)
 
 def safe_output(url):
     server, key=url.rsplit("/",1)
@@ -99,7 +110,7 @@ def reconcile(desired, ready):
             if wanted.get(k)==j[1]:
                 category="stalled" if relay.proc.poll() is None else (relay.error or "unknown")
                 print("Relay destination",k[1],category,flush=True)
-            stop(j);jobs.pop(k);retry[k]=now+5
+            stop(j,k);jobs.pop(k);retry[k]=now+5
     for k,(url,platform) in wanted.items():
         if k in jobs or retry.get(k,0)>now: continue
         retry[k]=now+10
@@ -112,7 +123,7 @@ def reconcile(desired, ready):
             print("Relay destination",k[1],"policy",flush=True)
             continue
         source="rtsp://reader:"+reader_secret+"@127.0.0.1:18554/"+k[0]
-        try: jobs[k]=(Relay(source,target=target,platform=platform),(url,platform))
+        try: jobs[k]=(Relay(source,target=target,platform=platform),(url,platform),desired[k[0]]["id"])
         except (OSError,ValueError):
             print("Relay destination",k[1],"start",flush=True)
     for k in list(retry):
@@ -147,8 +158,14 @@ def main():
                 path=row.get("name");sid=(row.get("source") or {}).get("id","");count=row.get("inboundBytes",row.get("bytesReceived"))
                 if path in current and path in ready and re.fullmatch(r"[a-fA-F0-9-]{36}",sid) and type(count) is int and count>=0:
                     usage.append(dict(uid=current[path]["id"],session=sid,bytes=count))
+            for key,job in list(jobs.items()):
+                collect_output(key,job)
+            batch=list(output_pending.values())[:100]
             try:
-                result=call(endpoint+"/api/cluster/poll",dict(metrics,active=active,ready=media_ready,max_outputs=5,usage=usage,meter_version=1),conf["token"])
+                result=call(endpoint+"/api/cluster/poll",dict(metrics,active=active,ready=media_ready,max_outputs=5,usage=usage,meter_version=1,egress_usage=batch),conf["token"])
+                if result.get("media_usage_version")==1:
+                    for item in batch:
+                        output_pending.pop(item["session"],None)
                 desired={"live/"+s["key"]:s for s in result["streams"] if re.fullmatch(r"[A-Za-z0-9_-]{43}",s["key"])}
                 with LOCK: allowed=desired;last_contact=time.monotonic()
             except Exception:
@@ -178,7 +195,7 @@ def main():
         except Exception:
             with LOCK:
                 allowed={};last_contact=0;status={"ready":False,"users":[]}
-            for job in list(jobs.values()): stop(job)
+            for key,job in list(jobs.items()): stop(job,key)
             jobs.clear()
             print("Worker cycle failed; retrying",flush=True)
 
