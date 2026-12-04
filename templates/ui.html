@@ -1,0 +1,24 @@
+{% macro icon(name) -%}
+<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{% if name=='server' %}<rect x="3" y="3" width="18" height="8" rx="2"/><rect x="3" y="13" width="18" height="8" rx="2"/><path d="M7 7h.01M7 17h.01M12 7h5M12 17h5"/>
+{% elif name=='users' %}<circle cx="10" cy="7" r="3"/><path d="M3 20v-3a7 7 0 0 1 14 0v3M17 4a3 3 0 0 1 0 6m2 3a5 5 0 0 1 2 4v3"/>
+{% elif name=='plan' %}<path d="m3 8 9-5 9 5-9 13zM3 8h18M8 8l4 13 4-13"/>
+{% elif name=='payment' %}<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/>
+{% elif name=='live' %}<circle cx="12" cy="12" r="2"/><path d="M8 8a6 6 0 0 0 0 8m8-8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>
+{% elif name=='traffic' %}<path d="M7 3v17m-4-4 4 4 4-4M17 21V4m-4 4 4-4 4 4"/>
+{% elif name=='revenue' %}<path d="M3 3v18h18M7 15l5-5 4 3 5-7m-5 0h5v5"/>
+{% elif name=='destinations' %}<circle cx="5" cy="12" r="2"/><path d="M7 12h5m0 0 5-6h4m-9 6h9m-9 0 5 6h4"/>
+{% elif name=='chat' %}<path d="M4 4h16v12H9l-5 4zM8 9h8m-8 3h5"/>
+{% elif name=='telegram' %}<path d="m3 11 18-8-4 18-5-6-4 3v-6l9-5-12 6z"/>
+{% elif name=='lock' %}<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>
+{% elif name=='check' %}<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>
+{% elif name=='clock' %}<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+{% elif name=='receipt' %}<path d="M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2zM9 9h6m-6 4h6m-6 4h3"/>
+{% elif name=='profile' %}<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>
+{% elif name=='globe' %}<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>
+{% elif name=='settings' %}<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>
+{% else %}<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 12h8"/>
+{% endif %}</svg>
+{%- endmacro %}
+{% macro emblem(name,tone='blue') %}<span class="ui-emblem tone-{{ tone }}">{{ icon(name) }}</span>{% endmacro %}
+{% macro platform(name) %}<span class="platform-symbol platform-{{ name if name in ('youtube','twitch','kick','aparat','facebook') else 'custom' }}" aria-hidden="true">{% if name=='youtube' %}<svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="4" fill="currentColor"/><path d="m10 9 6 3-6 3z" fill="#132139"/></svg>{% elif name=='twitch' %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 3h17v12l-5 5h-5l-4 3v-3H4zM10 7v6m5-6v6"/></svg>{% elif name=='kick' %}<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 3h6v7l6-7h6l-8 9 8 9h-7l-5-6v6H4z"/></svg>{% else %}{{ icon('live') }}{% endif %}</span>{% endmacro %}
