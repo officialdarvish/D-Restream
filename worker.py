@@ -139,6 +139,21 @@ def reconcile(desired, ready):
         for k in list(mapping):
             if k not in wanted: mapping.pop(k,None)
 
+def health_report(current,ready):
+    result=[]
+    for path,s in current.items():
+        for target in s["targets"][:5]:
+            k=(path,target["id"]);job=jobs.get(k)
+            profile=("kick-480" if kick_tiers.get(k,0) else "kick-720") if target.get("platform")=="kick" else "copy"
+            item=dict(uid=s["id"],destination=k[1],state="connecting" if path in ready else "waiting",profile=profile,error=None)
+            if path in ready and job and job[1]==(target["url"],target.get("platform")):
+                item.update(job[0].output_health())
+            if path in ready and item["state"]!="sending" and k in output_errors:
+                item.update(state="retrying",error=output_errors[k])
+            result.append(item)
+            if len(result)>=150:return result
+    return result
+
 def main():
     global allowed,last_contact,status,api_secret,reader_secret
     conf=json.loads((Path(os.environ["CREDENTIALS_DIRECTORY"])/"node.json").read_text())
@@ -172,7 +187,7 @@ def main():
                 collect_output(key,job)
             batch=list(output_pending.values())[:100]
             try:
-                result=call(endpoint+"/api/cluster/poll",dict(metrics,active=active,ready=media_ready,max_outputs=5,usage=usage,meter_version=1,egress_usage=batch),conf["token"])
+                result=call(endpoint+"/api/cluster/poll",dict(metrics,active=active,ready=media_ready,max_outputs=5,usage=usage,meter_version=1,egress_usage=batch,output_health=health_report(current,ready)),conf["token"])
                 if result.get("media_usage_version")==1:
                     for item in batch:
                         output_pending.pop(item["session"],None)
