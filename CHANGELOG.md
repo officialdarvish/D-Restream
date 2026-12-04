@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.7.1 — official D Restream logo
+- Use the supplied transparent wordmark and cropped symbol on login, registration, dashboard sidebar, animated network and favicon.
+- Optimized local WebP assets; permit same-origin images in CSP. No database or node protocol changes.
+
 ## v0.7.0 beta — master/node cluster
 - Single-use node enrollment, per-node bearer credentials, authenticated polling, per-user stream leases and atomic capacity-based selection.
 - Private ingest keys, independent destination ownership, restricted public relay targets and node status.
