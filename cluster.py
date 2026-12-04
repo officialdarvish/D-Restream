@@ -140,7 +140,7 @@ def customer_health(db,uid,now):
         WHERE d.user_id=? ORDER BY d.id""",(now,uid))
     result={}
     for r in rows:
-        profile="kick-720" if r["platform"]=="kick" else "copy"
+        profile="copy"
         state="disabled" if not r["enabled"] else "waiting" if not r["active"] else "unknown"
         item=dict(state=state,profile=profile,fps=None,kbps=None,error=None)
         if r["enabled"] and r["active"] and r["updated"] is not None and 0<=now-r["updated"]<=20:
