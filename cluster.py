@@ -151,7 +151,10 @@ def install_cluster(app, connect, box):
             node=node_auth(db)
             nid=node["id"]
             from telegram_payments import record_usage
-            try:record_usage(db,nid,data.get("usage",[]),now,metered=node["traffic_mode"]=="iran" and data.get("meter_version")==1)
+            from traffic_stats import record_egress
+            try:
+                record_usage(db,nid,data.get("usage",[]),now,metered=node["traffic_mode"]=="iran" and data.get("meter_version")==1)
+                record_egress(db,nid,data.get("egress_usage",[]),now)
             except ValueError:abort(400)
             db.execute("DELETE FROM cluster_streams WHERE expires<=? OR user_id IN (SELECT id FROM users WHERE plan IS NULL OR plan NOT IN ('bronze','silver','gold','platinum') OR subscription_start IS NULL OR subscription_start>? OR subscription_end IS NULL OR subscription_end<=?)",(now,now,now))
             db.execute("UPDATE cluster_streams SET active=0 WHERE node_id=?",(nid,))
@@ -169,7 +172,7 @@ def install_cluster(app, connect, box):
                 if not limit or limit>(5 if data.get("max_outputs")==5 else 3):continue
                 targets=[{"id":r["id"],"url":box.decrypt(r["target"]).decode(),"platform":r["platform"]} for r in db.execute("SELECT id,target,platform FROM cluster_destinations WHERE user_id=? AND enabled=1 ORDER BY id LIMIT ?",(row["user_id"],limit))]
                 streams.append(dict(id=row["user_id"],username=row["username"],key=box.decrypt(row["secret"]).decode(),targets=targets,metered=node["traffic_mode"]=="iran",remaining_bytes=account["traffic_bytes"] if node["traffic_mode"]=="iran" else None))
-        return jsonify(streams=streams)
+        return jsonify(streams=streams,media_usage_version=1)
 
     @app.post("/api/cluster/domain")
     def cluster_domain():
