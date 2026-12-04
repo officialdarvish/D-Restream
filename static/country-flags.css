@@ -1,0 +1,17 @@
+/* Twemoji country flag subset by TalkJS, artwork by Twemoji contributors.
+ * CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+ * Upstream notice: /static/fonts/flag-licenses/
+ * https://github.com/talkjs/country-flag-emoji-polyfill
+ * Only regional indicators use this face; all ordinary text keeps Noto.
+ */
+@font-face {
+  font-family: "D Restream Country Flags";
+  src: url("/static/fonts/TwemojiCountryFlags.woff2?v=1") format("woff2");
+  font-display: swap;
+  font-weight: 100 900;
+  unicode-range: U+1F1E6-1F1FF, U+1F3F4, U+E0062-E0063, U+E0065, U+E0067, U+E006C, U+E006E, U+E0073-E0074, U+E0077, U+E007F;
+}
+:root {
+  --font-fa: "D Restream Country Flags", "Noto Sans Arabic", "Noto Sans", sans-serif;
+  --font-en: "D Restream Country Flags", "Noto Sans", "Noto Sans Arabic", sans-serif;
+}
