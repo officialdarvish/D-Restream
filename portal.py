@@ -165,7 +165,7 @@ def install_portal(app, connect, box, password, csrf_secret):
         token = serializer.dumps(secrets.token_urlsafe(24))
         years,months=birth_options(g.lang)
         retained={k:request.form.get(k,"")[:254] for k in ("first_name","last_name","username","email","birth_year","birth_month","birth_day")} if request.method=="POST" else {}
-        response = make_response(render_template("auth.html",mode=mode,error=error,guest_csrf=token,birth_years=years,birth_months=months,retained=retained),status)
+        response = make_response(render_template("auth.html",mode=mode,error=error,guest_csrf=token,birth_years=years,birth_months=months,retained=retained,auth_failed=(mode=="login" and status==401)),status)
         response.set_cookie("dr_guest",token,max_age=1800,secure=True,httponly=True,samesite="Strict")
         return response
 
@@ -372,10 +372,19 @@ def install_portal(app, connect, box, password, csrf_secret):
 def configure_owner(connect):
     import getpass
     import sys
-    with connect() as db:
-        row=db.execute("SELECT id,needs_password FROM users WHERE role='owner'").fetchone()
+    import sqlite3
+    row=None
+    for attempt in range(20):
+        try:
+            with connect() as db:
+                row=db.execute("SELECT id,needs_password FROM users WHERE role='owner'").fetchone()
+            if row:
+                break
+        except sqlite3.OperationalError:
+            pass
+        time.sleep(1)
     if not row:
-        raise SystemExit("Owner account not initialized.")
+        raise SystemExit("Owner account not initialized; check panel logs.")
     if not row["needs_password"]:
         print("Owner account already configured.")
         return
