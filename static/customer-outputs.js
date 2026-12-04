@@ -15,8 +15,8 @@
         const d=data[field.dataset.customerOutput];if(!d)continue;
         const parts=[text(labels[d.state]||labels.unknown)];
         if(Object.hasOwn(errors,d.error))parts.push(text(errors[d.error]));
-        if(d.state!=="disabled"&&d.profile==="kick-720")parts.push("≤720p / 4500 kbps");
-        if(d.state!=="disabled"&&d.profile==="kick-480")parts.push("≤480p / 2500 kbps");
+        if(d.state==="sending"&&d.profile==="copy")parts.push(tr("بدون تبدیل","Stream copy"));
+        if(d.state==="sending"&&["kick-720","kick-480"].includes(d.profile))parts.push(tr("نود قدیمی؛ نیازمند آپدیت","Legacy encoding node; update required"));
         if(d.state==="sending"&&Number.isFinite(d.fps))parts.push(d.fps+" FPS");
         if(d.state==="sending"&&Number.isFinite(d.kbps))parts.push(d.kbps+" kbps");
         field.textContent=parts.join(" · ");
