@@ -1,0 +1,33 @@
+services:
+  media:
+    image: bluenviron/mediamtx:1.22.0
+    command: ["/config/mediamtx.yml"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1935:1935"
+    volumes:
+      - ./runtime/mediamtx.yml:/config/mediamtx.yml:ro
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+  panel:
+    build: .
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - panel-data:/data
+    depends_on:
+      - media
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+volumes:
+  panel-data:

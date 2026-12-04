@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>D Restream</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1220;color:#e5edf9;font:15px/1.8 Tahoma,Arial,sans-serif}
+main{max-width:1060px;margin:auto;padding:28px 18px}header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1,h2,p{margin:0 0 12px}h1{font-size:28px;direction:ltr}h2{font-size:18px}
+section{background:#121d30;border:1px solid #25334b;border-radius:16px;padding:20px;margin-top:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:12px}
+label{display:block;color:#aab8cf}input,textarea{width:100%;background:#0b1220;color:#fff;border:1px solid #34435d;border-radius:9px;padding:12px;font:inherit}
+button,a.button{font:inherit;background:#2675e9;color:#fff;border:0;padding:9px 16px;border-radius:9px;cursor:pointer;text-decoration:none;display:inline-block}
+button.stop{background:#475569}button.delete{background:#8e3045}small,.muted{color:#9eafc8}.good{color:#67e8a5}.bad{color:#fca5a5}
+.item{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:14px 0;border-bottom:1px solid #25334b}.item:last-child{border:0}.item strong{flex:1}
+form.inline{display:inline}textarea{min-height:120px}.error{color:#fca5a5}
+</style></head>
+<body><main>
+<header><div><h1>D Restream</h1><p class="muted">پنل مدیریت پخش هم‌زمان · v0.1.0</p></div><a class="button" href="/">به‌روزرسانی وضعیت</a></header>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<div class="grid"><section><small>ورودی OBS</small><h2 class="{{ 'good' if online else 'bad' }}">{{ 'آنلاین' if online else ('آفلاین' if online == false else 'نامشخص') }}</h2></section>
+<section><small>مقصدهای ثبت شده</small><h2>{{ rows|length }} / {{ limit }}</h2></section>
+<section><small>مقصدهای فعال‌شده</small><h2>{{ rows|selectattr('enabled')|list|length }}</h2></section></div>
+<section><h2>افزودن مقصد مجاز</h2>
+<form method="post" action="/destinations"><input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="grid"><label>نام کانال<input name="name" maxlength="80" required placeholder="Aparat"></label>
+<label>آدرس RTMP/RTMPS<input dir="ltr" name="server" required placeholder="rtmps://server/app"></label>
+<label>کلید استریم<input dir="ltr" type="password" name="key" autocomplete="off" required></label></div>
+<p class="muted">مقصد پس از ثبت خاموش است؛ برای شروع آن را فعال کنید.</p><button>ثبت مقصد</button></form></section>
+<section><h2>مقصدهای پخش</h2>{% for r in rows %}
+<div class="item"><strong>{{ r.name }}</strong><span>{{ r.status }}</span>
+<form class="inline" method="post" action="/destinations/{{ r.id }}/{{ 'disable' if r.enabled else 'enable' }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="{{ 'stop' if r.enabled else '' }}">{{ 'توقف' if r.enabled else 'فعال‌سازی' }}</button></form>
+<form class="inline" method="post" action="/destinations/{{ r.id }}/delete"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="delete">حذف</button></form></div>
+{% else %}<p class="muted">هنوز مقصدی اضافه نشده است.</p>{% endfor %}</section>
+<section><h2>بانک پیشنهاد پیام</h2><p class="muted">هر ۸ دقیقه در زمان پخش یک پیام برای استفاده دستی پیشنهاد می‌شود. هیچ پیامی خودکار ارسال نمی‌شود.</p>
+<form method="post" action="/comments"><input type="hidden" name="csrf" value="{{ csrf }}"><textarea name="comments" maxlength="20000" placeholder="هر پیام در یک خط">{{ comments }}</textarea><button>ذخیره پیام‌ها</button></form>
+<p>پیشنهاد فعلی: {{ suggestion or '—' }}</p></section>
+</main></body></html>
