@@ -18,7 +18,7 @@ from cryptography.fernet import Fernet
 from flask import Flask, abort, redirect, render_template, request, Response, url_for, jsonify, send_from_directory
 from waitress import serve
 from contextlib import contextmanager
-from relay_engine import Relay as SharedRelay, ERROR_LABELS
+from relay_engine import Relay as SharedRelay, ERROR_LABELS, kick_server
 from portal import init_portal, install_portal
 from cluster import init_cluster, install_cluster
 from billing import init_billing, install_billing
@@ -77,12 +77,16 @@ def init_db():
     with connect() as db:
         db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
 
-def target_url(server, key):
+def target_url(server, key, platform=None):
     server, key = server.strip(), key.strip()
     if not server or not key or len(server) + len(key) > 1024:
         raise ValueError("آدرس یا کلید نامعتبر است.")
     if any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in server + key):
         raise ValueError("آدرس نباید فاصله یا نویسه کنترلی داشته باشد.")
+    if platform == "kick":
+        server = kick_server(server)
+        if not re.fullmatch(r"[A-Za-z0-9_=-]+",key):
+            raise ValueError("Invalid Kick stream key")
     p = urlsplit(server)
     if p.scheme not in ("rtmp", "rtmps") or not p.hostname or p.username or p.password or p.query or p.fragment:
         raise ValueError("آدرس سرور باید RTMP یا RTMPS و بدون اطلاعات ورود باشد.")
@@ -104,9 +108,9 @@ def input_sample():
         return None
 
 class Relay(SharedRelay):
-    def __init__(self, target=None, hls_dir=None):
+    def __init__(self, target=None, hls_dir=None, platform=None):
         source = "rtsp://reader:" + quote(READER, safe="") + "@media:8554/live/input"
-        super().__init__(source, target=target, hls_dir=hls_dir)
+        super().__init__(source, target=target, hls_dir=hls_dir, platform=platform)
 
 
 class Preview:
@@ -180,7 +184,7 @@ def supervise():
                     for i, row in enabled.items():
                         if i not in jobs and now >= retry.get(i, 0):
                             try:
-                                jobs[i] = Relay(BOX.decrypt(row["target"]).decode())
+                                jobs[i] = Relay(BOX.decrypt(row["target"]).decode(), platform=row["platform"])
                             except Exception:
                                 relay_errors[i] = "start"
                                 app.logger.warning("Relay destination %s: start", i)
@@ -273,7 +277,7 @@ def add():
     if not name or len(name) > 80:
         return redirect(url_for("index", page="destinations", error="نام مقصد نامعتبر است."), code=303)
     try:
-        url = target_url(request.form.get("server", ""), request.form.get("key", ""))
+        url = target_url(request.form.get("server", ""), request.form.get("key", ""), platform)
     except ValueError:
         return redirect(url_for("index", page="destinations", error="آدرس یا کلید استریم نامعتبر است."), code=303)
     with LOCK, connect() as db:
@@ -295,7 +299,7 @@ def change(i, action):
         if len(name)>80 or any(ord(c)<32 or ord(c)==127 for c in name) or bool(server)!=bool(key):
             return redirect(url_for("index", page="destinations", edit_notice="invalid"),303)
         try:
-            target = target_url(server,key) if server else None
+            target = target_url(server,key,platform) if server else None
         except ValueError:
             return redirect(url_for("index", page="destinations", edit_notice="invalid"),303)
         with LOCK:
