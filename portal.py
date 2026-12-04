@@ -1,11 +1,5 @@
 """Account portal and authenticated node telemetry. Broadcasting remains admin-only."""
 import calendar
-import io
-import os
-import struct
-import tempfile
-import zipfile
-from pathlib import Path
 import jdatetime
 import hashlib
 import hmac
@@ -14,7 +8,7 @@ import re
 import secrets
 import time
 from datetime import date, datetime, timezone
-from flask import abort, g, jsonify, make_response, redirect, render_template, request, url_for, send_from_directory
+from flask import abort, g, jsonify, make_response, redirect, render_template, request, url_for
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from itsdangerous import URLSafeTimedSerializer, BadSignature
@@ -115,21 +109,20 @@ def init_portal(db, initial_password):
 
 def install_portal(app, connect, box, password, csrf_secret):
     serializer = URLSafeTimedSerializer(csrf_secret, salt="drestream-guest")
-    public = {"iranian_font","login", "register", "static", "node_heartbeat", "check_username","cluster_enroll","cluster_poll","cluster_domain","cluster_remove"}
+    public = {"login", "register", "static", "node_heartbeat", "check_username","cluster_enroll","cluster_poll","cluster_domain","cluster_remove"}
     user_routes = {"audience","audience_add","audience_remove","audience_credentials","audience_status","telegram_link","telegram_code","telegram_unlink","transactions","card_order","card_detail","card_cancel","subscriptions","traffic_shop","home", "profile", "servers", "node_status", "choose_node", "logout", "static","my_stream","user_destinations","allocate_stream","release_stream","stream_destination","stream_destination_change"}
     common_nav=[("home","▦","داشبورد","Dashboard"),("servers","◉","سرورها","Servers")]
     user_nav=common_nav+[("user_destinations","↗","مقصدها","Destinations"),("my_stream","◉","اطلاعات ری‌استریم","Restream information"),("audience","◉","چت و بینندگان","Chat & viewers"),("subscriptions","◇","خرید اشتراک","Subscriptions"),("traffic_shop","↕","شارژ حجم","Traffic packages"),("telegram_link","↗","اتصال تلگرام","Telegram connection"),("transactions","≡","تاریخچه تراکنش‌ها","Transaction history"),("profile","○","حساب کاربری","Account")]
     admin_nav=common_nav+[("destinations","↗","مقصدها","Destinations"),("telegram_link","↗","اتصال تلگرام","Telegram connection"),("transactions","≡","تاریخچه تراکنش‌ها","Transaction history"),("billing_admin","▤","مدیریت مالی","Financial management"),("profile","○","حساب کاربری","Account")]
     owner_extra=[("user_directory","○","کاربران","Users"),("telegram_settings","⚙","تنظیمات ربات","Bot settings")]
 
-    font_path=Path(os.environ.get("DATABASE_PATH","/data/panel.db")).parent/"iranian-sans.ttf"
 
     def tr(fa, en):
         return en if getattr(g, "lang", "fa") == "en" else fa
 
     @app.context_processor
     def portal_context():
-        return dict(font_installed=font_path.is_file(),tr=tr, lang=getattr(g,"lang","fa"), admin=getattr(g,"admin",False),
+        return dict(tr=tr, lang=getattr(g,"lang","fa"), admin=getattr(g,"admin",False),
                     nav=(admin_nav+[("stream","◉","اطلاعات ری‌استریم مدیر","Admin restream"),("audience","◉","چت و بینندگان","Chat & viewers"),("subscription_admin","◇","مدیریت اشتراک‌ها","Manage subscriptions")]+(owner_extra if g.user["role"]=="owner" else []) if getattr(g,"admin",False) else user_nav), csrf=getattr(g,"csrf",""), display_birth=display_birth, local_digits=local_digits)
 
     @app.before_request
@@ -140,7 +133,7 @@ def install_portal(app, connect, box, password, csrf_secret):
         g.user = None
         g.admin = False
         g.csrf = ""
-        if request.endpoint in ("iranian_font","static","node_heartbeat","cluster_poll","cluster_enroll","cluster_domain","cluster_remove"):
+        if request.endpoint in ("static","node_heartbeat","cluster_poll","cluster_enroll","cluster_domain","cluster_remove"):
             return
         sid = request.cookies.get("dr_session","")
         if re.fullmatch(r"[A-Za-z0-9_-]{40,100}",sid):
@@ -337,44 +330,6 @@ def install_portal(app, connect, box, password, csrf_secret):
     @app.get("/servers")
     def servers():
         return render_template("portal.html",page="servers")
-    @app.get("/assets/iranian-sans.ttf")
-    def iranian_font():
-        if not font_path.is_file():abort(404)
-        return send_from_directory(font_path.parent,font_path.name,mimetype="font/ttf",conditional=True,max_age=3600)
-
-    @app.post("/admin/appearance/font")
-    def install_persian_font():
-        if not g.user or g.user["role"]!="owner":abort(403)
-        if request.form.get("font_permission")!="yes":abort(400)
-        uploaded=request.files.get("font")
-        if not uploaded:abort(400)
-        try:
-            raw=uploaded.stream.read(65537)
-            if len(raw)>65536:raise ValueError()
-            if raw[:4]==b"PK\x03\x04":
-                with zipfile.ZipFile(io.BytesIO(raw)) as archive:
-                    entries=[i for i in archive.infolist() if not i.is_dir() and Path(i.filename).name=="Iranian Sans.ttf"]
-                    if len(entries)!=1 or not 1<=entries[0].file_size<=512*1024:raise ValueError()
-                    with archive.open(entries[0]) as source:raw=source.read(512*1024+1)
-            if not 12<=len(raw)<=512*1024 or raw[:4]!=b"\x00\x01\x00\x00":raise ValueError()
-            count=struct.unpack_from(">H",raw,4)[0]
-            if not 1<=count<=128 or 12+count*16>len(raw):raise ValueError()
-            tables=set()
-            for i in range(count):
-                tag,checksum,offset,length=struct.unpack_from(">4sIII",raw,12+i*16)
-                if offset+length>len(raw) or offset<12+count*16:raise ValueError()
-                tables.add(tag)
-            if not {b"head",b"cmap",b"name",b"glyf",b"loca"}.issubset(tables):raise ValueError()
-        except (ValueError,RuntimeError,zipfile.BadZipFile,struct.error,NotImplementedError):
-            return redirect(url_for("profile",font="invalid"),303)
-        # Owner-supplied font only, never extract arbitrary archive paths or ship licensed fonts in Git.
-        with tempfile.NamedTemporaryFile(dir=font_path.parent,delete=False) as out:
-            temp=Path(out.name)
-            out.write(raw)
-        try:os.replace(temp,font_path)
-        finally:temp.unlink(missing_ok=True)
-        return redirect(url_for("profile",font="installed"),303)
-
     @app.get("/profile")
     def profile():
         with connect() as db:

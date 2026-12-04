@@ -15,8 +15,11 @@ Premium authentication v0.7.5: scope auth components under .auth-premium; reuse 
 
 Spectrum v0.8.3: use blue, violet and teal accents on existing dark surfaces. Native form semantics, consent validation and FA/EN calendars remain intact. Navigation order is role-specific and shared across locales. Finance displays gross sales separately from deposits and recorded receipts. Do not equate gross sales with profit.
 
-v0.8.4: all native checkboxes share the root teal control tokens, forced-color fallback, visible focus and disabled styling. Auth views replace only the live card, never reset motion or fetch another page on tab navigation. Use owner-supplied A Iranian Sans with verified web-embedding rights, persistent volume and local/system fallback; no third-party font request.
+v0.8.4: all native checkboxes share the root teal control tokens, forced-color fallback, visible focus and disabled styling. Auth views replace only the live card, never reset motion or fetch another page on tab navigation. Font provisioning from v0.8.4 is retired by v0.8.8.
 
 v0.8.5: display Latin digits in both locales, retaining the Persian font and Jalali calendar; use shared H1–H6 type tokens consistently. Telegram messages use plain text, clear sections, blank-line spacing, concise emoji labels and dynamic account values. Receipt upload is order-specific, never a separate main-menu item.
 
 Aurora v0.8.7: authenticated pages share `static/panel.css` scoped to `.panel-ui` and reusable SVG macros in `templates/ui.html`. Accent colors communicate product tier, platform or data category, not fabricated status. Keep compact network cards and existing polling; no extra graphic downloads or JS frameworks. Preserve semantic headings, visible focus, native form actions and the previous auth switch behavior.
+
+## Final typography (v0.8.8)
+All application text uses local Noto Sans Arabic for fa and Noto Sans for en, with script fallback and font-display: swap. Use `static/typography.css` as the sole source of typography sizes and weights; do not add font-size or font-weight overrides in component styles. Main 28/700; page 24/600; cards/H3 18/600; H4 16/600; H5 14/600; H6 12/600; body 14/400; control/menu 14/500; descriptions 12/400; statistics 32/700. SVG diagram text uses the same family but keeps geometry-specific sizes. Local Arabic and Latin subsets, OFL notices and provenance manifest are bundled. Legacy TTF upload is disabled. Embedded third-party interfaces retain provider fonts.

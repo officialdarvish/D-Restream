@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.8.8 — Final Noto typography
+- Vendor verified local Noto Sans Arabic and Noto Sans variable WOFF2 subsets and SIL OFL licenses.
+- Centralize bilingual typography tokens across authenticated pages, auth forms, menus, controls, headings and dashboard statistics; preserve Latin numerals and RTL/LTR.
+- Retire legacy Iranian Sans font serving and upload routes; preserve previously uploaded file inactive in persistent data. No external font CDN or manual installation.
+
 ## v0.8.7 — Aurora panel design
 - Shared, scoped panel skin with visual hierarchy, compact responsive cards, SVG iconography, platform identity, consistent form states, account header and refreshed navigation.
 - Refine dashboard, network, broadcast studio, destinations, audience, subscriptions, traffic, payment details, financial history, user directory, bot settings and subscription administration without altering business logic.

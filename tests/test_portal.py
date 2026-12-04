@@ -32,8 +32,8 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art"',html)
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
-                    self.assertIn('portal.css?v=087',html)
-                    self.assertIn('v0.8.7',html)
+                    self.assertIn('portal.css?v=088',html)
+                    self.assertIn('v0.8.8',html)
                     self.assertIn('auth.js?v=085',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
@@ -67,7 +67,7 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(response.status_code,200)
         html=response.get_data(as_text=True)
         self.assertIn('class="panel-ui"',html)
-        self.assertIn("/static/panel.css?v=087",html)
+        self.assertIn("/static/panel.css?v=088",html)
         self.assertIn("membership-orbit",html)
         for label in ("dashuser","Bronze","<strong>6</strong>","days remaining"):
             self.assertIn(label,html)
@@ -90,7 +90,7 @@ class PortalTest(unittest.TestCase):
             self.assertIn(self.client.post(path,base_url=self.base,data={"csrf":csrf,"nonce":secrets.token_urlsafe(24)}).status_code,(403,404,405))
         self.assertEqual(self.client.post("/card/order",base_url=self.base,data={"csrf":csrf,"kind":"wallet","amount":"100000","nonce":secrets.token_urlsafe(24)}).status_code,303)
     def test_static_cache_only(self):
-        r=self.client.get("/static/portal.css?v=087",base_url=self.base)
+        r=self.client.get("/static/portal.css?v=088",base_url=self.base)
         self.assertEqual(r.status_code,200)
         self.assertIn("public",r.headers["Cache-Control"])
         self.assertIn("max-age=604800",r.headers["Cache-Control"])
@@ -121,16 +121,26 @@ class PortalTest(unittest.TestCase):
                 self.assertEqual(self.client.get("/admin/billing",base_url=self.base).status_code,200)
                 self.assertEqual(self.client.get("/admin/billing?period=1",base_url=self.base).status_code,200)
                 self.assertEqual(self.client.get("/my-destinations",base_url=self.base).status_code,403)
-    def test_font_permission(self):
-        import io
-        self.assertEqual(self.client.get("/assets/iranian-sans.ttf",base_url=self.base).status_code,404)
+    def test_bundled_typography(self):
+        for lang,font in (("fa","noto-sans-arabic-arabic-wght-normal.woff2"),("en","noto-sans-latin-wght-normal.woff2")):
+            r=self.client.get("/login?lang="+lang,base_url=self.base)
+            self.assertEqual(r.status_code,200)
+            html=r.get_data(as_text=True)
+            self.assertIn("/static/typography.css?v=088",html)
+            self.assertIn('/static/fonts/'+font+'?v=088',html)
+            self.assertNotIn("iranian-sans.ttf",html)
+        for font in ("noto-sans-arabic-arabic-wght-normal.woff2","noto-sans-arabic-latin-wght-normal.woff2","noto-sans-latin-wght-normal.woff2"):
+            r=self.client.get("/static/fonts/"+font+"?v=088",base_url=self.base)
+            self.assertEqual(r.status_code,200)
+            self.assertEqual(r.data[:4],b"wOF2")
+            self.assertIn("public",r.headers["Cache-Control"])
+        css=self.client.get("/static/typography.css?v=088",base_url=self.base).get_data(as_text=True)
+        for token in ("font-display:swap","--type-h1:28px","--type-h2:24px","--type-card:18px","--type-body:14px","--type-caption:12px","--type-stat:32px","--weight-medium:500","--weight-semibold:600"):
+            self.assertIn(token,css)
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
-        with connect() as db:
-            token=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
-        self.assertEqual(self.client.post("/admin/appearance/font",base_url=self.base,data={"csrf":token,"font":(io.BytesIO(b"bad"),"font.ttf")}).status_code,400)
-        response=self.client.post("/admin/appearance/font",base_url=self.base,data={"csrf":token,"font_permission":"yes","font":(io.BytesIO(b"bad"),"font.ttf")})
-        self.assertEqual(response.status_code,303)
-        self.assertIn("font=invalid",response.location)
+        profile=self.client.get("/profile",base_url=self.base).get_data(as_text=True)
+        self.assertNotIn("/admin/appearance/font",profile)
+        self.assertIn("/static/typography.css?v=088",profile)
     def test_audience_and_extension_permissions(self):
         import secrets,time
         from audience import init_audience
@@ -162,7 +172,7 @@ class PortalTest(unittest.TestCase):
             self.assertEqual(db.execute("SELECT count(*) FROM extension_audit WHERE batch=?",(data["nonce"],)).fetchone()[0],1)
         self.assertEqual(self.client.post("/admin/subscriptions",base_url=self.base,data={"csrf":token,"scope":"all","days":"5","nonce":secrets.token_urlsafe(24)}).status_code,400)
     def test_aurora_panel_styles(self):
-        r=self.client.get("/static/panel.css?v=087",base_url=self.base)
+        r=self.client.get("/static/panel.css?v=088",base_url=self.base)
         self.assertEqual(r.status_code,200)
         self.assertIn(".panel-ui",r.get_data(as_text=True))
         self.assertIn("public",r.headers["Cache-Control"])
@@ -174,7 +184,7 @@ class PortalTest(unittest.TestCase):
                     self.assertEqual(r.status_code,200)
                     html=r.get_data(as_text=True)
                     self.assertIn('class="panel-ui"',html)
-                    self.assertIn("/static/panel.css?v=087",html)
+                    self.assertIn("/static/panel.css?v=088",html)
                     self.assertIn('id="panel-sidebar"',html)
     def test_guest_and_owner(self):
         self.assertEqual(self.client.get("/",base_url=self.base).status_code,302)
