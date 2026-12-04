@@ -17,7 +17,6 @@ jobs={}
 retry={}
 samples={}
 output_pending={}
-kick_tiers={}
 output_errors={}
 api_secret=""
 reader_secret=""
@@ -108,15 +107,13 @@ def reconcile(desired, ready):
             wanted[(path,t["id"])]=(t["url"],t.get("platform"))
     for k,j in list(jobs.items()):
         relay=j[0]
-        slower=relay.fallback_needed(now)
-        if wanted.get(k)!=j[1] or relay.proc.poll() is not None or relay.stalled(now) or slower:
+        if wanted.get(k)!=j[1] or relay.proc.poll() is not None or relay.stalled(now):
             if wanted.get(k)==j[1]:
                 category="stalled" if relay.proc.poll() is None else (relay.error or "unknown")
                 output_errors[k]=category
-                if j[1][1]=="kick" and (slower or category in ("stalled","closed")):kick_tiers[k]=1
                 print("Relay destination",k[1],category,flush=True)
             else:
-                kick_tiers.pop(k,None);output_errors.pop(k,None)
+                output_errors.pop(k,None)
             stop(j,k);jobs.pop(k);retry[k]=now+5
     for k,(url,platform) in wanted.items():
         if k in jobs or retry.get(k,0)>now: continue
@@ -130,21 +127,20 @@ def reconcile(desired, ready):
             print("Relay destination",k[1],"policy",flush=True)
             continue
         source="rtsp://reader:"+reader_secret+"@127.0.0.1:18554/"+k[0]
-        try: jobs[k]=(Relay(source,target=target,platform=platform,kick_tier=kick_tiers.get(k,0)),(url,platform),desired[k[0]]["id"])
+        try: jobs[k]=(Relay(source,target=target,platform=platform),(url,platform),desired[k[0]]["id"])
         except (OSError,ValueError):
             output_errors[k]="start";print("Relay destination",k[1],"start",flush=True)
     for k in list(retry):
         if k not in wanted: retry.pop(k,None)
-    for mapping in (kick_tiers,output_errors):
-        for k in list(mapping):
-            if k not in wanted: mapping.pop(k,None)
+    for k in list(output_errors):
+        if k not in wanted: output_errors.pop(k,None)
 
 def health_report(current,ready):
     result=[]
     for path,s in current.items():
         for target in s["targets"][:5]:
             k=(path,target["id"]);job=jobs.get(k)
-            profile=("kick-480" if kick_tiers.get(k,0) else "kick-720") if target.get("platform")=="kick" else "copy"
+            profile="copy"
             item=dict(uid=s["id"],destination=k[1],state="connecting" if path in ready else "waiting",profile=profile,error=None)
             if path in ready and job and job[1]==(target["url"],target.get("platform")):
                 item.update(job[0].output_health())
