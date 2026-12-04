@@ -38,6 +38,10 @@ def init_cluster(db):
         platform TEXT NOT NULL,target BLOB NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, name TEXT NOT NULL DEFAULT '')""")
     if "name" not in {r["name"] for r in db.execute("PRAGMA table_info(cluster_destinations)")}:
         db.execute("ALTER TABLE cluster_destinations ADD COLUMN name TEXT NOT NULL DEFAULT ''")
+    db.execute("""CREATE TABLE IF NOT EXISTS cluster_output_health (
+        destination INTEGER PRIMARY KEY REFERENCES cluster_destinations(id) ON DELETE CASCADE,
+        node_id INTEGER NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+        state TEXT NOT NULL, fps REAL, kbps REAL, profile TEXT, error TEXT, updated INTEGER NOT NULL)""")
 
 def issue_code(connect):
     value=secrets.token_urlsafe(32)
@@ -106,6 +110,44 @@ def provision_master(connect,domain,capacity):
             nid=db.execute("INSERT INTO nodes(name,region,capacity,token_hash,domain,is_master,ingest_port) VALUES (?,?,?,?,?,1,11937)",("Master","",capacity,digest(token),domain)).lastrowid
     return str(nid)+"."+token
 
+def record_output_health(db,nid,items,now):
+    # Health telemetry is optional and never affects ingest authorization.
+    from relay_engine import ERROR_LABELS
+    if not isinstance(items,list):return
+    for item in items[:150]:
+        if not isinstance(item,dict):continue
+        uid,dest=item.get("uid"),item.get("destination")
+        state,profile,error=item.get("state"),item.get("profile"),item.get("error")
+        if type(uid) is not int or type(dest) is not int or not 1<=uid<2**63 or not 1<=dest<2**63:continue
+        if state not in ("sending","connecting","retrying","waiting"):continue
+        if profile not in ("kick-720","kick-480","copy"):continue
+        if not isinstance(error,str) or error not in ERROR_LABELS:error=None
+        def metric(name,cap):
+            x=item.get(name)
+            return x if type(x) in (float,int) and math.isfinite(x) and 0<=x<=cap else None
+        if not db.execute("""SELECT 1 FROM cluster_destinations d JOIN cluster_streams s ON s.user_id=d.user_id
+            WHERE d.id=? AND d.user_id=? AND d.enabled=1 AND s.node_id=? AND s.expires>?""",(dest,uid,nid,now)).fetchone():continue
+        db.execute("""INSERT INTO cluster_output_health VALUES (?,?,?,?,?,?,?,?)
+            ON CONFLICT(destination) DO UPDATE SET node_id=excluded.node_id,state=excluded.state,
+            fps=excluded.fps,kbps=excluded.kbps,profile=excluded.profile,error=excluded.error,updated=excluded.updated""",
+            (dest,nid,state,metric("fps",240),metric("kbps",1000000),profile,error,now))
+
+def customer_health(db,uid,now):
+    rows=db.execute("""SELECT d.id,d.platform,d.enabled,s.node_id,s.active,
+        h.state,h.fps,h.kbps,h.profile,h.error,h.updated
+        FROM cluster_destinations d LEFT JOIN cluster_streams s ON s.user_id=d.user_id AND s.expires>?
+        LEFT JOIN cluster_output_health h ON h.destination=d.id AND h.node_id=s.node_id
+        WHERE d.user_id=? ORDER BY d.id""",(now,uid))
+    result={}
+    for r in rows:
+        profile="kick-720" if r["platform"]=="kick" else "copy"
+        state="disabled" if not r["enabled"] else "waiting" if not r["active"] else "unknown"
+        item=dict(state=state,profile=profile,fps=None,kbps=None,error=None)
+        if r["enabled"] and r["active"] and r["updated"] is not None and 0<=now-r["updated"]<=20:
+            item.update(state=r["state"],profile=r["profile"],fps=r["fps"],kbps=r["kbps"],error=r["error"])
+        result[str(r["id"])]=item
+    return result
+
 def install_cluster(app, connect, box):
     from billing import entitlement
     def node_auth(db):
@@ -169,6 +211,7 @@ def install_cluster(app, connect, box):
             count=db.execute("SELECT count(*) FROM cluster_streams WHERE node_id=? AND active=1",(nid,)).fetchone()[0]
             db.execute("UPDATE nodes SET last_seen=?,rx=?,tx=?,cpu=?,ram=?,relay_ready=?,active_users=?,worker_outputs=?,meter_version=? WHERE id=?",
                 (now,number("rx",1000000),number("tx",1000000),number("cpu",100),number("ram",100),int(data.get("ready") is True),count,5 if data.get("max_outputs")==5 else 3,1 if data.get("meter_version")==1 else 0,nid))
+            record_output_health(db,nid,data.get("output_health",[]),now)
             streams=[]
             for row in db.execute("SELECT s.*,u.username FROM cluster_streams s JOIN users u ON u.id=s.user_id WHERE s.node_id=? AND s.expires>?",(nid,now)):
                 account,limit=entitlement(db,row["user_id"],now)
@@ -199,6 +242,12 @@ def install_cluster(app, connect, box):
             db.execute("UPDATE users SET preferred_node=NULL WHERE preferred_node=?",(row["id"],))
             db.execute("DELETE FROM nodes WHERE id=?",(row["id"],))
         return jsonify(ok=True)
+
+    @app.get("/api/my-stream/outputs")
+    def customer_output_status():
+        if not g.user or g.admin:abort(403)
+        with connect() as db:
+            return jsonify(destinations=customer_health(db,g.user["id"],int(time.time())))
 
     @app.get("/my-stream")
     def my_stream():
