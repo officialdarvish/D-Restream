@@ -114,7 +114,7 @@ def stamp(ts,lang):
         from portal import local_digits
         return local_digits(jdatetime.datetime.fromgregorian(datetime=dt.replace(tzinfo=None)).strftime("%Y/%m/%d %H:%M:%S")+" تهران",lang)
     return dt.strftime("%Y-%m-%d %H:%M:%S UTC")
-def history(db,uid=None):
+def history(db,uid=None,page=1):
     where=" WHERE user_id=?" if uid is not None else ""
     args=(uid,) if uid is not None else ()
     # Wallet journal includes approved orders, so exclude duplicates already represented by payment order / legacy topup.
@@ -122,7 +122,7 @@ def history(db,uid=None):
       " UNION ALL SELECT id,user_id,'wallet','',amount,status,created,reviewed,'legacy' FROM topups"+where+
       " UNION ALL SELECT id,user_id,kind,'',abs(amount),'approved',created,created,'wallet' FROM wallet_entries WHERE kind='subscription'"+(" AND user_id=?" if uid is not None else "")+
       " UNION ALL SELECT id,user_id,\'subscription\',product,amount,reason,created,created,\'wallet\' FROM payment_failures"+where+
-      " ORDER BY created DESC LIMIT 200",args+args+args+args).fetchall()
+      " ORDER BY created DESC, id DESC LIMIT 51 OFFSET ?",args+args+args+args+((page-1)*50,)).fetchall()
 def install_telegram(app,connect,box):
     from telegram_bot import api
     def owner():
@@ -176,7 +176,10 @@ def install_telegram(app,connect,box):
                         put(db,"token",box.encrypt(token.encode()));put(db,"bot_id",str(meta["id"]));put(db,"bot_name",meta["username"])
                     for k,v in (("card",card),("cardholder",holder),("site",site),("support",support),("enabled","1" if request.form.get("enabled") and setting(db,"token") else "0"),("chat_payments","1" if request.form.get("chat_payments") else "0")):put(db,k,v)
                 return redirect(url_for("telegram_settings"),303)
-        with connect() as db:cfg=config(db);plans,traffic=catalog(db)
+        with connect() as db:
+            cfg=config(db);plans,traffic=catalog(db)
+            last=db.execute("SELECT value FROM tg_runtime WHERE key=\'last_ok\'").fetchone()
+            cfg["online"]=bool(last and cfg["enabled"]=="1" and int(time.time())-int(last[0])<60)
         return render_template("telegram_settings.html",page="telegram_settings",cfg=cfg,plans=plans,traffic=traffic,error=error)
     @app.post("/admin/prices")
     def update_prices():
@@ -190,16 +193,18 @@ def install_telegram(app,connect,box):
         return redirect(url_for("telegram_settings"),303)
     @app.get("/transactions")
     def transactions():
-        with connect() as db:rows=history(db,None if g.admin else g.user["id"])
-        return render_template("transactions.html",page="transactions",rows=rows,stamp=stamp)
+        current=max(1,min(100000,request.args.get("p",1,type=int)))
+        with connect() as db:rows=history(db,None if g.admin else g.user["id"],current)
+        return render_template("transactions.html",page="transactions",rows=rows[:50],stamp=stamp,current=current,more=len(rows)>50)
     @app.get("/admin/users")
     def user_directory():
         owner()
+        current=max(1,min(100000,request.args.get("p",1,type=int)))
         with connect() as db:
             rows=db.execute("""SELECT u.id,u.username,u.first_name,u.last_name,u.email,u.created,u.role,u.plan,u.subscription_start,u.subscription_end,u.wallet_toman,u.traffic_gb,
               l.telegram_id,t.ingress_bytes,t.updated,(SELECT count(*) FROM cluster_destinations d WHERE d.user_id=u.id) AS outputs,
-              (SELECT count(*) FROM payment_orders p WHERE p.user_id=u.id) AS orders FROM users u LEFT JOIN tg_links l ON l.user_id=u.id LEFT JOIN usage_totals t ON t.user_id=u.id ORDER BY u.id DESC LIMIT 200""").fetchall()
-        return render_template("users.html",page="user_directory",rows=rows,stamp=stamp)
+              (SELECT count(*) FROM payment_orders p WHERE p.user_id=u.id) AS orders FROM users u LEFT JOIN tg_links l ON l.user_id=u.id LEFT JOIN usage_totals t ON t.user_id=u.id ORDER BY u.id DESC LIMIT 51 OFFSET ?""",((current-1)*50,)).fetchall()
+        return render_template("users.html",page="user_directory",rows=rows[:50],stamp=stamp,current=current,more=len(rows)>50)
     @app.get("/admin/card/<int:oid>/receipt")
     def card_receipt(oid):
         owner()
@@ -228,7 +233,7 @@ def install_telegram(app,connect,box):
         try:
             with connect() as db:
                 db.execute("BEGIN IMMEDIATE");row=new_order(db,uid,kind,product,int(amount),request.form.get("nonce",""))
-        except (ValueError,OverflowError):abort(409)
+        except (ValueError,OverflowError):return redirect(url_for("wallet" if kind=="wallet" else "subscriptions",notice="card_unavailable"),303)
         return redirect(url_for("card_detail",oid=row["id"]),303)
     @app.get("/card/<int:oid>")
     def card_detail(oid):
