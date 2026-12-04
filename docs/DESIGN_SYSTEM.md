@@ -4,3 +4,5 @@ Use static/portal.css for shared color, typography, spacing, glass surfaces, con
 Use the D Stream SVG logo macro from templates/brand.html, the shared H1–H6 token scale and field-valid/field-invalid neon states. Positive login field feedback indicates format only, never verified credentials. Keep username availability server-authoritative and motion lightweight, looped and reduced-motion compatible.
 
 Branding v0.7.1: use the supplied D Restream artwork via templates/brand.html, static/brand-logo.webp and static/brand-icon.webp. The existing animated network uses the same symbol. Do not redraw or stretch the logo.
+
+Authentication motion v0.7.2: both auth modes include templates/auth_motion.html. Its SVG is based on the supplied motion artwork, uses the official local brand symbol and localized labels; all animation rules are scoped to .auth-motion-art in static/portal.css. Maintain the five-second loop and reduced-motion fallback. The graphic is illustrative, not live service telemetry.
