@@ -11,7 +11,7 @@ without echoing the token; it is not saved by the installer. Do not paste a toke
 into a command or chat.
 
 ```bash
-read -rsp 'GitHub token: ' DR_TOKEN; echo; export DR_TOKEN; f=$(mktemp); if printf 'header = "Authorization: Bearer %s"\n' "$DR_TOKEN" | curl -fsSL --config - -H 'Accept: application/vnd.github.raw+json' 'https://api.github.com/repos/officialdarvish/D-Restream/contents/install.sh?ref=main' -o "$f"; then bash "$f"; fi; rm -f "$f"; unset DR_TOKEN
+( set +x; set -e -o pipefail; read -rsp 'GitHub token: ' DR_TOKEN; echo; [[ "$DR_TOKEN" =~ ^[A-Za-z0-9_]+$ ]]; export DR_TOKEN; f=$(mktemp); trap 'rm -f "$f"; unset DR_TOKEN' EXIT; printf 'header = "Authorization: Bearer %s"\n' "$DR_TOKEN" | curl -fsSL --config - -H 'Accept: application/vnd.github.raw+json' 'https://api.github.com/repos/officialdarvish/D-Restream/contents/install.sh?ref=main' -o "$f"; bash "$f" )
 ```
 
 Installs Docker if needed, downloads the private source into /opt/d-restream,
@@ -70,6 +70,8 @@ muxed byte deltas when available, not platform-confirmed delivery. Missing
 or stale readings display a dash. Dashboard polls every two seconds.
 
 ## Operations
+
+For quick installations, run from /opt/d-restream; update using the Quick install command above. The git pull example applies only to manual clones.
 
 ```bash
 docker compose logs --tail=100 panel

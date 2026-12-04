@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Install or update D Restream from its private repository.
+set +x
 set -Eeuo pipefail
+# Do not pass the GitHub token to child processes.
+export -n DR_TOKEN
 umask 077
 [[ $EUID -eq 0 ]] || { echo "Run as root (sudo -i)." >&2; exit 1; }
 [[ -r /etc/os-release ]] || exit 1

@@ -43,7 +43,7 @@ async function tick() {
       if(status) status.textContent=d.status;
       if(metrics) metrics.textContent=number(d.fps)+" FPS / "+number(d.kbps)+" kbps";
     }
-    state.textContent=s.preview?"پیش‌نمایش آماده است":s.online?"در حال آماده‌سازی تصویر…":"در انتظار ورودی OBS";
+    state.textContent=s.preview?(Date.now()<retryAfter?"اتصال مجدد پیش‌نمایش…":"پیش‌نمایش آماده است"):s.online?"در حال آماده‌سازی تصویر…":"در انتظار ورودی OBS";
     if(!s.preview) { if(current) reset(); } else attach(s.preview);
   } catch {
     state.textContent="ارتباط با پنل قطع شده؛ تلاش مجدد…";

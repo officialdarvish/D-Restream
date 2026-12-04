@@ -8,10 +8,10 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 RUN groupadd -g 10001 panel && useradd -u 10001 -g panel -M panel && mkdir -p /data && chown panel:panel /data
-COPY app.py .
-COPY templates/ templates/
-COPY static/ static/
-COPY --from=player /player/node_modules/hls.js/dist/hls.min.js /app/static/hls.min.js
+COPY --chown=panel:panel app.py .
+COPY --chown=panel:panel templates/ templates/
+COPY --chown=panel:panel static/ static/
+COPY --from=player --chown=panel:panel /player/node_modules/hls.js/dist/hls.min.js /app/static/hls.min.js
 USER panel
 EXPOSE 8080
 CMD ["python", "-u", "app.py"]
