@@ -51,6 +51,9 @@ def output_url(platform, server, key):
         raise ValueError()
     if not re.fullmatch(r"[A-Za-z0-9_=-]+",key):
         raise ValueError()
+    if platform=="kick":
+        from relay_engine import kick_server
+        server=kick_server(server)
     p=urlsplit(server)
     host=p.hostname or ""
     if p.scheme not in ("rtmp","rtmps") or p.username or p.password or p.query or p.fragment:
@@ -164,7 +167,7 @@ def install_cluster(app, connect, box):
                     db.execute("DELETE FROM cluster_streams WHERE user_id=?",(row["user_id"],))
                     continue
                 if not limit or limit>(5 if data.get("max_outputs")==5 else 3):continue
-                targets=[{"id":r["id"],"url":box.decrypt(r["target"]).decode()} for r in db.execute("SELECT id,target FROM cluster_destinations WHERE user_id=? AND enabled=1 ORDER BY id LIMIT ?",(row["user_id"],limit))]
+                targets=[{"id":r["id"],"url":box.decrypt(r["target"]).decode(),"platform":r["platform"]} for r in db.execute("SELECT id,target,platform FROM cluster_destinations WHERE user_id=? AND enabled=1 ORDER BY id LIMIT ?",(row["user_id"],limit))]
                 streams.append(dict(id=row["user_id"],username=row["username"],key=box.decrypt(row["secret"]).decode(),targets=targets,metered=node["traffic_mode"]=="iran",remaining_bytes=account["traffic_bytes"] if node["traffic_mode"]=="iran" else None))
         return jsonify(streams=streams)
 
