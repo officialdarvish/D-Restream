@@ -84,3 +84,5 @@
 .panel-ui .node-rename-dialog::backdrop{background:#050a14b8}
 .panel-ui .node-rename-dialog h2{margin-bottom:14px}
 @media(max-width:750px){.panel-ui .mobile-menu-bar{display:flex;justify-content:flex-start;margin-bottom:12px}.panel-ui .mobile-menu-bar #menu{display:block;position:relative;z-index:21}.panel-ui .sidebar-modern{overflow:hidden}}
+
+@media(max-height:500px){.panel-ui .sidebar-modern{overflow-y:auto}.panel-ui .sidebar-modern nav{min-height:120px;overflow-y:visible}}

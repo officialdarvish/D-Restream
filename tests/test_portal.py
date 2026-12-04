@@ -33,7 +33,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
                     self.assertIn('portal.css?v=088',html)
-                    self.assertIn('v0.8.8',html)
+                    self.assertIn('v0.8.9',html)
                     self.assertIn('auth.js?v=085',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
@@ -215,6 +215,7 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         with connect() as db:
             csrf=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
+        self.assertIn("node_notice=invalid",self.client.post("/admin/nodes/"+str(node)+"/rename",base_url=self.base,data={"csrf":csrf,"name":"  "}).location)
         response=self.client.post("/admin/nodes/"+str(node)+"/rename",base_url=self.base,data={"csrf":csrf,"name":"New relay "+str(node)},follow_redirects=True)
         self.assertEqual(response.status_code,200)
         with connect() as db:
