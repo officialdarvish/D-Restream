@@ -19,6 +19,7 @@ from flask import Flask, abort, redirect, render_template, request, Response, ur
 from waitress import serve
 from contextlib import contextmanager
 from relay_engine import Relay as SharedRelay, ERROR_LABELS, kick_server
+from traffic_stats import admin_input, admin_output
 from portal import init_portal, install_portal
 from cluster import init_cluster, install_cluster
 from billing import init_billing, install_billing
@@ -156,6 +157,8 @@ def supervise():
                 online = live
                 now = time.monotonic()
                 measure_input(sample, now)
+                wall_now=int(time.time())
+                admin_input(db,sample,wall_now)
                 if preview is not None:
                     relay = preview.relay
                     if live is not True or relay.proc.poll() is not None or now - (relay.last or relay.started) > 30:
@@ -169,6 +172,7 @@ def supervise():
                         preview_retry = now + 10
                 enabled = {r["id"]: r for r in db.execute("SELECT * FROM destinations WHERE enabled=1")}
                 for i, job in list(jobs.items()):
+                    admin_output(db,job,wall_now)
                     stalled = job.stalled(now)
                     if i not in enabled or live is not True or job.proc.poll() is not None or stalled:
                         failed = i in enabled and live is True
@@ -178,6 +182,7 @@ def supervise():
                         else:
                             relay_errors.pop(i, None)
                         job.stop()
+                        admin_output(db,job,int(time.time()))
                         del jobs[i]
                         retry[i] = now + 5
                 if live is True:
@@ -316,7 +321,10 @@ def change(i, action):
             # Commit first; reconnect only the edited destination, never the input/preview.
             if target is not None:
                 job=jobs.pop(i,None)
-                if job:job.stop()
+                if job:
+                    job.stop()
+                    with connect() as usage_db:
+                        admin_output(usage_db,job,int(time.time()))
                 retry.pop(i,None)
                 relay_errors.pop(i,None)
         return redirect(url_for("index",page="destinations",edit_notice="saved"),303)
@@ -333,6 +341,7 @@ def change(i, action):
             job = jobs.pop(i, None)
             if job:
                 job.stop()
+                admin_output(db,job,int(time.time()))
         retry.pop(i, None)
         relay_errors.pop(i,None)
     return redirect(url_for("index", page="destinations"), code=303)
