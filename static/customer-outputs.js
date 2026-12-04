@@ -1,0 +1,29 @@
+"use strict";
+(() => {
+  const fa=document.documentElement.lang==="fa", tr=(a,b)=>fa?a:b;
+  const labels={disabled:["غیرفعال","Disabled"],waiting:["منتظر OBS","Waiting for OBS"],unknown:["در انتظار گزارش سرور","Waiting for node report"],connecting:["در حال اتصال","Connecting"],sending:["ارسال فعال","Sending"],retrying:["در حال تلاش مجدد","Retrying"]};
+  const errors={tls:["خطای TLS","TLS error"],closed:["قطع ارتباط مقصد؛ آدرس و کلید را بررسی کنید","Connection closed; verify URL and key"],dns:["خطای DNS","DNS error"],timeout:["پایان مهلت اتصال","Connection timeout"],authentication:["رد احراز هویت مقصد","Authentication rejected"],codec:["کدک ناسازگار","Codec incompatible"],connection:["خطای شبکه","Network error"],input:["خطای ورودی","Input error"],unknown:["توقف FFmpeg","FFmpeg exited"],stalled:["عدم پیشرفت ارسال","No media progress"],start:["خطای اجرای FFmpeg","FFmpeg could not start"],policy:["آدرس غیرمجاز","Destination not allowed"]};
+  const fields=[...document.querySelectorAll("[data-customer-output]")];
+  const text=entry=>tr(entry[0],entry[1]);
+  if(!fields.length)return;
+  async function refresh(){
+    try{
+      const response=await fetch("/api/my-stream/outputs",{cache:"no-store",signal:AbortSignal.timeout(6000)});
+      if(!response.ok)throw Error();
+      const data=(await response.json()).destinations;
+      for(const field of fields){
+        const d=data[field.dataset.customerOutput];if(!d)continue;
+        const parts=[text(labels[d.state]||labels.unknown)];
+        if(Object.hasOwn(errors,d.error))parts.push(text(errors[d.error]));
+        if(d.state!=="disabled"&&d.profile==="kick-720")parts.push("≤720p / 4500 kbps");
+        if(d.state!=="disabled"&&d.profile==="kick-480")parts.push("≤480p / 2500 kbps");
+        if(d.state==="sending"&&Number.isFinite(d.fps))parts.push(d.fps+" FPS");
+        if(d.state==="sending"&&Number.isFinite(d.kbps))parts.push(d.kbps+" kbps");
+        field.textContent=parts.join(" · ");
+        field.className="state-chip "+(d.state==="sending"?"is-success":"is-muted");
+      }
+    }catch{for(const field of fields){field.textContent=tr("گزارش در دسترس نیست","Status unavailable");field.className="state-chip is-muted"}}
+    finally{setTimeout(refresh,5000)}
+  }
+  refresh();
+})();
