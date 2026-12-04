@@ -174,7 +174,7 @@ def install_cluster(app, connect, box):
             row=node_auth(db)
             if row["is_master"]:abort(403)
             if db.execute("SELECT 1 FROM nodes WHERE id!=? AND (domain=? OR name=?)",(row["id"],data["domain"],data["domain"])).fetchone(): abort(409)
-            db.execute("UPDATE nodes SET domain=?,name=?,relay_ready=0,last_seen=NULL WHERE id=?",(data["domain"],data["domain"],row["id"]))
+            db.execute("UPDATE nodes SET name=CASE WHEN name=domain THEN ? ELSE name END,domain=?,relay_ready=0,last_seen=NULL WHERE id=?",(data["domain"],data["domain"],row["id"]))
         return jsonify(ok=True)
 
     @app.post("/api/cluster/remove")

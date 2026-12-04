@@ -1,5 +1,7 @@
 """Account portal and authenticated node telemetry. Broadcasting remains admin-only."""
 import calendar
+import sqlite3
+import unicodedata
 import jdatetime
 import hashlib
 import hmac
@@ -112,7 +114,7 @@ def install_portal(app, connect, box, password, csrf_secret):
     public = {"login", "register", "static", "node_heartbeat", "check_username","cluster_enroll","cluster_poll","cluster_domain","cluster_remove"}
     user_routes = {"audience","audience_add","audience_remove","audience_credentials","audience_status","telegram_link","telegram_code","telegram_unlink","transactions","card_order","card_detail","card_cancel","subscriptions","traffic_shop","home", "profile", "servers", "node_status", "choose_node", "logout", "static","my_stream","user_destinations","allocate_stream","release_stream","stream_destination","stream_destination_change"}
     common_nav=[("home","▦","داشبورد","Dashboard"),("servers","◉","سرورها","Servers")]
-    user_nav=common_nav+[("user_destinations","↗","مقصدها","Destinations"),("my_stream","◉","اطلاعات ری‌استریم","Restream information"),("audience","◉","چت و بینندگان","Chat & viewers"),("subscriptions","◇","خرید اشتراک","Subscriptions"),("traffic_shop","↕","شارژ حجم","Traffic packages"),("telegram_link","↗","اتصال تلگرام","Telegram connection"),("transactions","≡","تاریخچه تراکنش‌ها","Transaction history"),("profile","○","حساب کاربری","Account")]
+    user_nav=common_nav+[("user_destinations","↗","مقصدها","Destinations"),("my_stream","◉","اطلاعات ری استریم","Restream information"),("audience","◉","چت و بینندگان","Chat & viewers"),("subscriptions","◇","خرید اشتراک","Subscriptions"),("traffic_shop","↕","شارژ حجم","Traffic packages"),("telegram_link","↗","اتصال تلگرام","Telegram connection"),("transactions","≡","تاریخچه تراکنش‌ها","Transaction history"),("profile","○","حساب کاربری","Account")]
     admin_nav=common_nav+[("destinations","↗","مقصدها","Destinations"),("telegram_link","↗","اتصال تلگرام","Telegram connection"),("transactions","≡","تاریخچه تراکنش‌ها","Transaction history"),("billing_admin","▤","مدیریت مالی","Financial management"),("profile","○","حساب کاربری","Account")]
     owner_extra=[("user_directory","○","کاربران","Users"),("telegram_settings","⚙","تنظیمات ربات","Bot settings")]
 
@@ -123,7 +125,7 @@ def install_portal(app, connect, box, password, csrf_secret):
     @app.context_processor
     def portal_context():
         return dict(tr=tr, lang=getattr(g,"lang","fa"), admin=getattr(g,"admin",False),
-                    nav=(admin_nav+[("stream","◉","اطلاعات ری‌استریم مدیر","Admin restream"),("audience","◉","چت و بینندگان","Chat & viewers"),("subscription_admin","◇","مدیریت اشتراک‌ها","Manage subscriptions")]+(owner_extra if g.user["role"]=="owner" else []) if getattr(g,"admin",False) else user_nav), csrf=getattr(g,"csrf",""), display_birth=display_birth, local_digits=local_digits)
+                    nav=(admin_nav+[("stream","◉","اطلاعات ری استریم مدیر","Admin restream"),("audience","◉","چت و بینندگان","Chat & viewers"),("subscription_admin","◇","مدیریت اشتراک‌ها","Manage subscriptions")]+(owner_extra if g.user["role"]=="owner" else []) if getattr(g,"admin",False) else user_nav), csrf=getattr(g,"csrf",""), display_birth=display_birth, local_digits=local_digits)
 
     @app.before_request
     def guard():
@@ -376,6 +378,21 @@ def install_portal(app, connect, box, password, csrf_secret):
 
     @app.post("/admin/nodes/<int:node_id>/<action>")
     def manage_node(node_id,action):
+        if not g.admin:abort(403)
+        if action=="rename":
+            name=unicodedata.normalize("NFC",request.form.get("name","").strip())
+            if not 1<=len(name)<=80 or any(unicodedata.category(c) in ("Cc","Cs") or (unicodedata.category(c)=="Cf" and c not in "\u200c\u200d") for c in name):
+                return redirect(url_for("servers",node_notice="invalid"),303)
+            try:
+                with connect() as db:
+                    db.execute("BEGIN IMMEDIATE")
+                    if not db.execute("SELECT id FROM nodes WHERE id=?",(node_id,)).fetchone():abort(404)
+                    if db.execute("SELECT 1 FROM nodes WHERE id!=? AND (name=? COLLATE NOCASE OR domain=? COLLATE NOCASE)",(node_id,name,name)).fetchone():
+                        return redirect(url_for("servers",node_notice="duplicate"),303)
+                    db.execute("UPDATE nodes SET name=? WHERE id=?",(name,node_id))
+            except sqlite3.IntegrityError:
+                return redirect(url_for("servers",node_notice="duplicate"),303)
+            return redirect(url_for("servers",node_notice="renamed"),303)
         with connect() as db:
             if action=="delete":
                 if db.execute("SELECT 1 FROM nodes WHERE id=? AND is_master=1",(node_id,)).fetchone():abort(403)

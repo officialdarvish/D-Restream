@@ -1,6 +1,6 @@
 """Direct card-order storefront; legacy financial records retained for reconciliation."""
-import secrets,time,re
-from flask import abort,g,render_template,request,redirect,url_for
+import secrets,time,re,sqlite3
+from flask import abort,g,render_template,request,redirect,url_for,current_app
 
 PLANS={
  "bronze":dict(fa="برونز",en="Bronze",outputs=2,price=250000),
@@ -109,6 +109,9 @@ def install_billing(app,connect):
                     db.execute("BEGIN IMMEDIATE")
                     count=extend_subscriptions(db,g.user["id"],scope,target,days,request.form.get("nonce",""),request.form.get("fallback",""))
             except PermissionError:abort(403)
+            except sqlite3.Error:
+                current_app.logger.exception("Subscription extension failed for actor=%s",g.user["id"])
+                return redirect(url_for("subscription_admin",notice="database_error",q=request.form.get("q","")[:254]),303)
             except (ValueError,OverflowError):return redirect(url_for("subscription_admin",notice="invalid"),303)
             return redirect(url_for("subscription_admin",notice="done",count=count,q=request.form.get("q","")[:254]),303)
         q=request.args.get("q","").strip()[:254]
@@ -118,7 +121,7 @@ def install_billing(app,connect):
             totals=db.execute("SELECT count(*) AS total,COALESCE(sum(CASE WHEN plan IN ('bronze','silver','gold','platinum') AND subscription_start<=? AND subscription_end>? THEN 1 ELSE 0 END),0) AS active FROM users WHERE role='user'",(now,now)).fetchone()
             recent=db.execute("SELECT b.*,u.username AS actor_name FROM extension_batches b JOIN users u ON u.id=b.actor ORDER BY b.created DESC LIMIT 20").fetchall()
         from telegram_payments import stamp
-        return render_template("subscription_admin.html",page="subscription_admin",rows=rows,q=q,totals=totals,plans=PLANS,recent=recent,stamp=stamp,now=now,nonce=secrets.token_urlsafe)
+        return render_template("subscription_admin.html",page="subscription_admin",rows=rows,q=q,totals=totals,plans=PLANS,recent=recent,stamp=stamp,now=now,nonce=secrets.token_urlsafe,affected_count=max(0,request.args.get("count",0,type=int)))
     @app.get("/admin/billing")
     def billing_admin():
         if not g.admin:abort(403)

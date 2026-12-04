@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.8.9 — compact navigation and subscription result fix
+- Remove duplicated visible page headers and dashboard account badge; place account identity above tomato-red logout in sidebar, retain mobile menu.
+- Standardize Persian Restream spelling to ری استریم.
+- Fix Jinja undefined int on successful subscription extension result; verify full redirect and handle database errors without exposing internals.
+- Admin/owner can rename server display names without modifying domain, credentials or leases; preserve custom names on domain change.
+
 ## v0.8.8 — Final Noto typography
 - Vendor verified local Noto Sans Arabic and Noto Sans variable WOFF2 subsets and SIL OFL licenses.
 - Centralize bilingual typography tokens across authenticated pages, auth forms, menus, controls, headings and dashboard statistics; preserve Latin numerals and RTL/LTR.

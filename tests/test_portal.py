@@ -67,7 +67,7 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(response.status_code,200)
         html=response.get_data(as_text=True)
         self.assertIn('class="panel-ui"',html)
-        self.assertIn("/static/panel.css?v=088",html)
+        self.assertIn("/static/panel.css?v=089",html)
         self.assertIn("membership-orbit",html)
         for label in ("dashuser","Bronze","<strong>6</strong>","days remaining"):
             self.assertIn(label,html)
@@ -173,13 +173,16 @@ class PortalTest(unittest.TestCase):
             db.execute("UPDATE users SET plan='bronze',subscription_start=?,subscription_end=? WHERE id=?",(int(time.time())-10,int(time.time())+86400,two))
             old=db.execute("SELECT subscription_end FROM users WHERE id=?",(two,)).fetchone()[0]
         data={"csrf":token,"scope":"single","target":str(two),"days":"5","nonce":secrets.token_urlsafe(24)}
-        for _ in range(2):self.assertEqual(self.client.post("/admin/subscriptions",base_url=self.base,data=data).status_code,303)
+        for _ in range(2):
+            response=self.client.post("/admin/subscriptions",base_url=self.base,data=data,follow_redirects=True)
+            self.assertEqual(response.status_code,200)
+            self.assertIn("notice good",response.get_data(as_text=True))
         with connect() as db:
             self.assertEqual(db.execute("SELECT subscription_end FROM users WHERE id=?",(two,)).fetchone()[0],old+5*86400)
             self.assertEqual(db.execute("SELECT count(*) FROM extension_audit WHERE batch=?",(data["nonce"],)).fetchone()[0],1)
         self.assertEqual(self.client.post("/admin/subscriptions",base_url=self.base,data={"csrf":token,"scope":"all","days":"5","nonce":secrets.token_urlsafe(24)}).status_code,400)
     def test_aurora_panel_styles(self):
-        r=self.client.get("/static/panel.css?v=088",base_url=self.base)
+        r=self.client.get("/static/panel.css?v=089",base_url=self.base)
         self.assertEqual(r.status_code,200)
         self.assertIn(".panel-ui",r.get_data(as_text=True))
         self.assertIn("public",r.headers["Cache-Control"])
@@ -191,8 +194,42 @@ class PortalTest(unittest.TestCase):
                     self.assertEqual(r.status_code,200)
                     html=r.get_data(as_text=True)
                     self.assertIn('class="panel-ui"',html)
-                    self.assertIn("/static/panel.css?v=088",html)
+                    self.assertIn("/static/panel.css?v=089",html)
                     self.assertIn('id="panel-sidebar"',html)
+                    self.assertIn('class="sidebar-profile"',html)
+                    self.assertNotIn('class="panel-header"',html)
+                    self.assertNotIn('class="dash-identity"',html)
+    def test_server_rename_and_new_subscription_result(self):
+        import secrets,time
+        with connect() as db:
+            db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",("renamecustomer","A","B","2000-01-01","renamecustomer@example.com",PH.hash("test-user-password"),1))
+            uid=db.execute("SELECT id FROM users WHERE username='renamecustomer'").fetchone()[0]
+            db.execute("UPDATE users SET plan=NULL,subscription_start=NULL,subscription_end=NULL WHERE id=?",(uid,))
+            node=db.execute("INSERT INTO nodes(name,region,capacity,token_hash,domain) VALUES (?,?,?,?,?)",("rename-test-"+secrets.token_hex(4),"",100,digest(secrets.token_hex(32)),"rename-"+secrets.token_hex(4)+".example.com")).lastrowid
+            original=db.execute("SELECT domain,token_hash FROM nodes WHERE id=?",(node,)).fetchone()
+        self.assertEqual(self.sign_in("renamecustomer","test-user-password").status_code,303)
+        with connect() as db:
+            csrf=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
+        self.assertEqual(self.client.post("/admin/nodes/"+str(node)+"/rename",base_url=self.base,data={"csrf":csrf,"name":"Forbidden"}).status_code,403)
+        self.client=app.test_client()
+        self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
+        with connect() as db:
+            csrf=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
+        response=self.client.post("/admin/nodes/"+str(node)+"/rename",base_url=self.base,data={"csrf":csrf,"name":"New relay "+str(node)},follow_redirects=True)
+        self.assertEqual(response.status_code,200)
+        with connect() as db:
+            updated=db.execute("SELECT name,domain,token_hash FROM nodes WHERE id=?",(node,)).fetchone()
+            self.assertEqual(updated["name"],"New relay "+str(node))
+            self.assertEqual((updated["domain"],updated["token_hash"]),tuple(original))
+        data={"csrf":csrf,"scope":"single","target":str(uid),"days":"7","fallback":"gold","nonce":secrets.token_urlsafe(24),"q":"renamecustomer"}
+        for lang in ("fa","en"):
+            response=self.client.post("/admin/subscriptions?lang="+lang,base_url=self.base,data=data,follow_redirects=True)
+            self.assertEqual(response.status_code,200)
+            self.assertIn("notice good",response.get_data(as_text=True))
+        with connect() as db:
+            row=db.execute("SELECT plan,subscription_start,subscription_end FROM users WHERE id=?",(uid,)).fetchone()
+            self.assertEqual(row["plan"],"gold")
+            self.assertEqual(row["subscription_end"]-row["subscription_start"],7*86400)
     def test_guest_and_owner(self):
         self.assertEqual(self.client.get("/",base_url=self.base).status_code,302)
         self.assertEqual(self.client.get("/api/status",base_url=self.base).status_code,401)

@@ -8,6 +8,13 @@ const clock=new Intl.DateTimeFormat(fa?"fa-IR-u-ca-persian-nu-latn":"en-GB-u-ca-
 const num=(n,suffix="")=>Number.isFinite(n)?number.format(n)+suffix:"—";
 const kb=n=>Number.isFinite(n)?num(n*1000," kbps"):"—";
 const cards=new Map();let timer,busy=false;
+const renameDialog=document.getElementById("node-rename-dialog"),renameForm=document.getElementById("node-rename-form"),renameName=document.getElementById("node-rename-name");
+function openRename(n){
+ if(!renameDialog||!renameForm||!renameName)return;
+ renameForm.action="/admin/nodes/"+n.id+"/rename";renameName.value=n.name;
+ renameDialog.showModal();renameName.focus();renameName.select();
+}
+document.getElementById("node-rename-cancel")?.addEventListener("click",()=>renameDialog.close());
 function status(n){return n.maintenance?tr("تعمیرات","Maintenance"):!n.online?tr("آفلاین","Offline"):!n.relay_ready?tr("آماده نیست","Not ready"):n.traffic_blocked?(n.meter_version<1?tr("نیازمند آپدیت","Update required"):tr("نیاز به حجم","Traffic required")):n.full?tr("ظرفیت تکمیل","Capacity full"):n.upgrade_required?tr("نیازمند آپدیت","Update required"):tr("آماده","Ready");}
 function serverIcon(){const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.7");svg.setAttribute("stroke-linecap","round");svg.setAttribute("aria-hidden","true");for(const y of [3,13]){const r=document.createElementNS(ns,"rect");for(const [k,v] of Object.entries({x:3,y,width:18,height:8,rx:2}))r.setAttribute(k,String(v));svg.append(r);}const p=document.createElementNS(ns,"path");p.setAttribute("d","M7 7h.01M7 17h.01M12 7h5M12 17h5");svg.append(p);return svg;}
 function renderCard(n,data){
@@ -19,7 +26,7 @@ function renderCard(n,data){
  const meter=el("div",undefined,"node-meter"),caption=el("div",undefined,"node-meter-caption");caption.append(el("span",tr("فشار سرور","Server load")),el("b",num(n.load===null?null:Math.min(100,n.load),"%")));const progress=el("progress");progress.max=100;if(n.load!==null)progress.value=Math.max(0,Math.min(100,n.load));progress.setAttribute("aria-label",tr("فشار سرور","Server load"));meter.append(caption,progress);const ticks=el("div",undefined,"node-meter-ticks");ticks.append(el("small","0%"),el("small","80%"),el("small","100%"));meter.append(ticks);card.append(meter);
  const details=el("div",undefined,"node-micro");for(const [k,v] of [[tr("خروجی","Out"),kb(n.tx)],[tr("آزاد","Free"),kb(n.free_mbps)],[tr("کاربر","Users"),num(n.active_users)]]){const x=el("span",k);x.append(el("b",v));details.append(x);}card.append(details);
  const actions=el("div",undefined,"node-actions");
- if(admin){actions.append(form("/admin/nodes/"+n.id+"/"+(n.maintenance?"enable":"maintenance"),n.maintenance?tr("فعال‌سازی","Enable"):tr("تعمیرات","Maintenance")));if(owner)actions.append(form("/admin/nodes/"+n.id+"/"+(n.traffic_mode==="iran"?"foreign":"iran"),n.traffic_mode==="iran"?tr("تبدیل به خارج","Set foreign"):tr("تبدیل به ایران","Set Iran")));if(!n.is_master)actions.append(form("/admin/nodes/"+n.id+"/delete",tr("حذف","Remove")));}
+ if(admin){if(renameDialog){const rename=el("button",tr("تغییر نام","Rename"),"secondary node-rename-button");rename.type="button";rename.addEventListener("click",()=>openRename(n));actions.append(rename);}actions.append(form("/admin/nodes/"+n.id+"/"+(n.maintenance?"enable":"maintenance"),n.maintenance?tr("فعال‌سازی","Enable"):tr("تعمیرات","Maintenance")));if(owner)actions.append(form("/admin/nodes/"+n.id+"/"+(n.traffic_mode==="iran"?"foreign":"iran"),n.traffic_mode==="iran"?tr("تبدیل به خارج","Set foreign"):tr("تبدیل به ایران","Set Iran")));if(!n.is_master)actions.append(form("/admin/nodes/"+n.id+"/delete",tr("حذف","Remove")));}
  else if(n.traffic_mode==="iran"&&n.traffic_blocked&&n.meter_version>=1){const a=el("a",tr("خرید حجم","Buy traffic"),"node-select");a.href="/traffic";actions.append(a);}
  else actions.append(form("/my-stream/allocate",tr("انتخاب سرور","Select server"),"node",String(n.id),!n.selectable||!data.can_allocate));
  card.append(actions);return card;
