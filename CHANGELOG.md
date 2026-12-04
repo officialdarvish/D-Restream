@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.8.3 — Spectrum auth and OSD navigation
+- Color-accented login and registration, custom accessible consent checkbox and shorter privacy copy.
+- Ordered FA/EN menus by role, separate customer destinations and restream information pages, centered brand caption and logout.
+- Rolling 30-day financial reports with combined website/bot transaction history, gross sales and separate wallet deposits; no double counting.
+
 ## v0.8.2 — compact UI, caching and regional traffic
 - Public caching for static assets only, consolidated node reservation query, 10-second visibility-aware node polling and compact server cards.
 - Foreign relays unlimited under an active plan; Iran relays require a positive byte balance and metering-capable worker. Owner can classify an idle node; new installers ask region, default foreign.

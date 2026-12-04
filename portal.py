@@ -111,8 +111,11 @@ def init_portal(db, initial_password):
 def install_portal(app, connect, box, password, csrf_secret):
     serializer = URLSafeTimedSerializer(csrf_secret, salt="drestream-guest")
     public = {"login", "register", "static", "node_heartbeat", "check_username","cluster_enroll","cluster_poll","cluster_domain","cluster_remove"}
-    user_routes = {"telegram_link","telegram_code","telegram_unlink","transactions","card_order","card_detail","card_cancel","subscriptions","traffic_shop","wallet","topup_request","buy_plan","buy_traffic","home", "profile", "servers", "node_status", "choose_node", "logout", "static","my_stream","allocate_stream","release_stream","stream_destination","stream_destination_change"}
-    nav = [("home", "▦", "داشبورد", "Dashboard"), ("servers", "◉", "سرورها", "Servers"), ("profile", "○", "حساب کاربری", "Profile")]
+    user_routes = {"telegram_link","telegram_code","telegram_unlink","transactions","card_order","card_detail","card_cancel","subscriptions","traffic_shop","wallet","topup_request","buy_plan","buy_traffic","home", "profile", "servers", "node_status", "choose_node", "logout", "static","my_stream","user_destinations","allocate_stream","release_stream","stream_destination","stream_destination_change"}
+    common_nav=[("home","▦","داشبورد","Dashboard"),("servers","◉","سرورها","Servers")]
+    user_nav=common_nav+[("user_destinations","↗","مقصدها","Destinations"),("my_stream","◉","اطلاعات ری‌استریم","Restream information"),("telegram_link","↗","اتصال تلگرام","Telegram connection"),("transactions","≡","تاریخچه تراکنش‌ها","Transaction history"),("profile","○","حساب کاربری","Account")]
+    admin_nav=common_nav+[("destinations","↗","مقصدها","Destinations"),("telegram_link","↗","اتصال تلگرام","Telegram connection"),("transactions","≡","تاریخچه تراکنش‌ها","Transaction history"),("billing_admin","▤","مدیریت مالی","Financial management"),("profile","○","حساب کاربری","Account")]
+    owner_extra=[("user_directory","○","کاربران","Users"),("telegram_settings","⚙","تنظیمات ربات","Bot settings")]
 
     def tr(fa, en):
         return en if getattr(g, "lang", "fa") == "en" else fa
@@ -120,7 +123,7 @@ def install_portal(app, connect, box, password, csrf_secret):
     @app.context_processor
     def portal_context():
         return dict(tr=tr, lang=getattr(g,"lang","fa"), admin=getattr(g,"admin",False),
-                    nav=(nav[:2]+[("billing_admin","▤","مدیریت مالی","Billing"),("transactions","≡","تاریخچه تراکنش‌ها","Transactions"),("telegram_link","↗","اتصال تلگرام","Telegram")]+([("telegram_settings","⚙","تنظیمات ربات","Bot settings"),("user_directory","○","کاربران","Users")] if g.user["role"]=="owner" else [])+[nav[2]] if getattr(g,"admin",False) else nav[:2]+[("my_stream","◉","استریم من","My stream"),("subscriptions","◇","خرید اشتراک","Subscriptions"),("traffic_shop","↕","خرید بسته ترافیک","Traffic packages"),("transactions","≡","تاریخچه تراکنش‌ها","Transactions"),("telegram_link","↗","اتصال تلگرام","Telegram"),nav[2]]), csrf=getattr(g,"csrf",""), display_birth=display_birth, local_digits=local_digits)
+                    nav=(admin_nav+[("stream","◉","اطلاعات ری‌استریم مدیر","Admin restream")]+(owner_extra if g.user["role"]=="owner" else []) if getattr(g,"admin",False) else user_nav), csrf=getattr(g,"csrf",""), display_birth=display_birth, local_digits=local_digits)
 
     @app.before_request
     def guard():
@@ -169,7 +172,7 @@ def install_portal(app, connect, box, password, csrf_secret):
 
     def auth_page(mode,error="",status=200):
         token = serializer.dumps(secrets.token_urlsafe(24))
-        years,months=birth_options(g.lang)
+        years,months=birth_options(g.lang) if mode=="register" else ([],[])
         retained={k:request.form.get(k,"")[:254] for k in ("first_name","last_name","username","email","birth_year","birth_month","birth_day")} if request.method=="POST" else {}
         response = make_response(render_template("auth.html",mode=mode,error=error,guest_csrf=token,birth_years=years,birth_months=months,retained=retained,auth_failed=(mode=="login" and status==401)),status)
         response.set_cookie("dr_guest",token,max_age=1800,secure=True,httponly=True,samesite="Strict")

@@ -12,3 +12,5 @@ Authentication motion v0.7.3: desktop uses the wide diagram; screens at 600px an
 Account overview v0.7.4 uses shared glass cards and real account data; no placeholder subscription dates or wallet amounts. All money is integer toman. Empty date selectors have no valid/invalid neon state. The original logo uses brand-icon-hd.webp for the network center and favicon.
 
 Premium authentication v0.7.5: scope auth components under .auth-premium; reuse shared tokens, accessible labels and inline SVG icons. Preserve the form input names and IDs, locale-specific birth calendar, native selects, and green/red/neutral validation. Password strength is advisory and calculated locally, never transmitted separately. On narrow screens the auth form precedes the illustrative network graphic. All motion honors reduced-motion preference.
+
+Spectrum v0.8.3: use blue, violet and teal accents on existing dark surfaces. Native form semantics, consent validation and FA/EN calendars remain intact. Navigation order is role-specific and shared across locales. Finance displays gross sales separately from deposits and recorded receipts. Do not equate gross sales with profit.

@@ -29,10 +29,10 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art"',html)
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
-                    self.assertIn('portal.css?v=082',html)
-                    self.assertIn('v0.8.2',html)
+                    self.assertIn('portal.css?v=083',html)
+                    self.assertIn('v0.8.3',html)
                     self.assertIn('auth.js?v=075',html)
-                    self.assertIn('class="auth-page auth-premium"',html)
+                    self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
                     self.assertIn('aria-current="page"',html)
                     self.assertIn('name="csrf"',html)
@@ -42,6 +42,9 @@ class PortalTest(unittest.TestCase):
                         for name in ("first_name","last_name","birth_year","birth_month","birth_day","email","confirm","consent"):
                             self.assertIn('name="'+name+'"',html)
                         self.assertIn('id="password-strength"',html)
+                        self.assertIn('class="consent-copy"',html)
+                        self.assertNotIn("پخش پس از تخصیص نود فعال در دسترس است.",html)
+                        self.assertNotIn("Broadcasting requires an available relay node.",html)
                     else:
                         self.assertNotIn('id="password-strength"',html)
                         self.assertNotIn('name="birth_year"',html)
@@ -99,7 +102,7 @@ class PortalTest(unittest.TestCase):
         with connect() as db:
             self.assertEqual(db.execute("SELECT wallet_toman FROM users WHERE id=?",(uid,)).fetchone()[0],150000)
     def test_static_cache_only(self):
-        r=self.client.get("/static/portal.css?v=082",base_url=self.base)
+        r=self.client.get("/static/portal.css?v=083",base_url=self.base)
         self.assertEqual(r.status_code,200)
         self.assertIn("public",r.headers["Cache-Control"])
         self.assertIn("max-age=604800",r.headers["Cache-Control"])

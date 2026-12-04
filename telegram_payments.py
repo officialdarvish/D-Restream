@@ -120,15 +120,33 @@ def stamp(ts,lang):
         from portal import local_digits
         return local_digits(jdatetime.datetime.fromgregorian(datetime=dt.replace(tzinfo=None)).strftime("%Y/%m/%d %H:%M:%S")+" تهران",lang)
     return dt.strftime("%Y-%m-%d %H:%M:%S UTC")
-def history(db,uid=None,page=1):
-    where=" WHERE user_id=?" if uid is not None else ""
-    args=(uid,) if uid is not None else ()
-    # Wallet journal includes approved orders, so exclude duplicates already represented by payment order / legacy topup.
-    return db.execute("SELECT id,user_id,kind,product,amount,status,created,reviewed,'card' AS channel FROM payment_orders"+where+
-      " UNION ALL SELECT id,user_id,'wallet','',amount,status,created,reviewed,'legacy' FROM topups"+where+
-      " UNION ALL SELECT id,user_id,kind,'',abs(amount),'approved',created,created,'wallet' FROM wallet_entries WHERE kind IN ('subscription','traffic')"+(" AND user_id=?" if uid is not None else "")+
-      " UNION ALL SELECT id,user_id,CASE WHEN product LIKE 'gb:%' THEN 'traffic' ELSE 'subscription' END,product,amount,reason,created,created,\'wallet\' FROM payment_failures"+where+
-      " ORDER BY created DESC, id DESC LIMIT 51 OFFSET ?",args+args+args+args+((page-1)*50,)).fetchall()
+def history(db,uid=None,page=1,start=None,end=None):
+    # Unified order, top-up and wallet journal. Exclude mirrored journal entries.
+    sql="""SELECT * FROM (
+        SELECT id,user_id,kind,product,amount,status,created,reviewed,'card' AS channel,CASE WHEN nonce LIKE 'tg_%' THEN 'telegram' ELSE 'web' END AS origin,COALESCE(reviewed,created) AS event_at FROM payment_orders
+        UNION ALL SELECT id,user_id,'wallet','',amount,status,created,reviewed,'legacy','web',COALESCE(reviewed,created) FROM topups
+        UNION ALL SELECT id,user_id,kind,'',abs(amount),'approved',created,created,'wallet','web',created FROM wallet_entries WHERE kind IN ('subscription','traffic')
+        UNION ALL SELECT id,user_id,CASE WHEN product LIKE 'gb:%' THEN 'traffic' ELSE 'subscription' END,product,amount,reason,created,created,'wallet','web',created FROM payment_failures
+    ) WHERE 1=1"""
+    args=[]
+    if uid is not None:sql+=" AND user_id=?";args.append(uid)
+    if start is not None:sql+=" AND event_at>=?";args.append(start)
+    if end is not None:sql+=" AND event_at<?";args.append(end)
+    return db.execute(sql+" ORDER BY event_at DESC, id DESC LIMIT 51 OFFSET ?",(*args,(page-1)*50)).fetchall()
+
+def financial_period(db,start,end):
+    # Gross sales are recognized once on activation/purchase, not when money is loaded into a wallet.
+    row=db.execute("""SELECT
+       COALESCE(SUM(CASE WHEN kind IN ('subscription','card_plan') AND amount<0 THEN -amount ELSE 0 END),0) AS subscriptions,
+       COALESCE(SUM(CASE WHEN kind IN ('traffic','card_traffic') AND amount<0 THEN -amount ELSE 0 END),0) AS traffic,
+       COALESCE(SUM(CASE WHEN kind IN ('topup','card_wallet') AND amount>0 THEN amount ELSE 0 END),0) AS topups,
+       COALESCE(SUM(CASE WHEN kind IN ('card_plan','card_traffic') AND amount<0 THEN -amount ELSE 0 END),0) AS direct_sales
+       FROM wallet_entries WHERE created>=? AND created<?""",(start,end)).fetchone()
+    result=dict(row);result["sales"]=result["subscriptions"]+result["traffic"]
+    result["cash_received"]=result["topups"]+result["direct_sales"]
+    result["pending"]=db.execute("SELECT (SELECT count(*) FROM payment_orders WHERE status='pending')+(SELECT count(*) FROM topups WHERE status='pending')").fetchone()[0]
+    return result
+
 def install_telegram(app,connect,box):
     from telegram_bot import api
     def owner():

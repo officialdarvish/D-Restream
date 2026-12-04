@@ -79,9 +79,16 @@ def install_billing(app,connect):
     @app.get("/admin/billing")
     def billing_admin():
         if not g.admin:abort(403)
+        from telegram_payments import history,stamp,financial_period
+        period=max(0,min(120,request.args.get("period",0,type=int)))
+        current=max(1,min(100000,request.args.get("p",1,type=int)))
+        now=int(time.time())
+        end=now-period*PERIOD
+        start=end-PERIOD
         with connect() as db:
-            rows=db.execute("SELECT t.*,u.username FROM topups t JOIN users u ON u.id=t.user_id ORDER BY t.id DESC LIMIT 100").fetchall()
-        return render_template("billing_admin.html",page="billing_admin",rows=rows)
+            report=financial_period(db,start,end)
+            rows=history(db,None,current,start,end)
+        return render_template("billing_admin.html",page="billing_admin",rows=rows[:50],stamp=stamp,current=current,more=len(rows)>50,period=period,start=start,end=end,report=report)
     @app.post("/admin/billing/<int:i>/<action>")
     def review_topup(i,action):
         if not g.user or g.user["role"]!="owner":abort(403)

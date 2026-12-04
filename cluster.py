@@ -188,13 +188,20 @@ def install_cluster(app, connect, box):
 
     @app.get("/my-stream")
     def my_stream():
+        return stream_page("my_stream")
+
+    @app.get("/my-destinations")
+    def user_destinations():
+        return stream_page("user_destinations")
+
+    def stream_page(page):
         if not g.user or g.admin: abort(403)
         with connect() as db:
             row=db.execute("SELECT s.*,n.domain,n.ingest_port,COALESCE(n.last_seen,0) AS last_seen FROM cluster_streams s JOIN nodes n ON n.id=s.node_id WHERE user_id=? AND expires>?",(g.user["id"],int(time.time()))).fetchone()
             _,limit=entitlement(db,g.user["id"])
             if not limit:row=None
             outputs=db.execute("SELECT id,platform,enabled FROM cluster_destinations WHERE user_id=? ORDER BY id",(g.user["id"],)).fetchall()
-        return render_template("cluster.html",page="my_stream",assignment=row,key=box.decrypt(row["secret"]).decode() if row else "",outputs=outputs,limit=limit,now=int(time.time()))
+        return render_template("cluster.html",page=page,assignment=row,key=box.decrypt(row["secret"]).decode() if row and page=="my_stream" else "",outputs=outputs,limit=limit,now=int(time.time()))
 
     @app.post("/my-stream/allocate")
     def allocate_stream():
@@ -243,7 +250,7 @@ def install_cluster(app, connect, box):
             if not limit:abort(403)
             if db.execute("SELECT count(*) FROM cluster_destinations WHERE user_id=?",(g.user["id"],)).fetchone()[0]>=limit: abort(409)
             db.execute("INSERT INTO cluster_destinations(user_id,platform,target) VALUES (?,?,?)",(g.user["id"],platform,box.encrypt(target.encode())))
-        return redirect(url_for("my_stream"),303)
+        return redirect(url_for("user_destinations"),303)
 
     @app.post("/my-stream/destinations/<int:i>/<action>")
     def stream_destination_change(i,action):
@@ -258,4 +265,4 @@ def install_cluster(app, connect, box):
             elif action in ("enable","disable"): result=db.execute("UPDATE cluster_destinations SET enabled=? WHERE id=? AND user_id=?",(int(action=="enable"),i,g.user["id"]))
             else: abort(404)
             if not result.rowcount: abort(404)
-        return redirect(url_for("my_stream"),303)
+        return redirect(url_for("user_destinations"),303)
