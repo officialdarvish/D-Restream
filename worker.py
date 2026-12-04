@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 from node_agent import sample, NoRedirect
 from cluster import output_url
+from relay_engine import Relay
 
 API="http://127.0.0.1:19997/v3"
 OPENER=urllib.request.build_opener(NoRedirect())
@@ -70,11 +71,7 @@ def kick(row):
             except Exception: pass
 
 def stop(job):
-    proc=job[0]
-    if proc.poll() is None:
-        proc.terminate()
-        try: proc.wait(timeout=1)
-        except subprocess.TimeoutExpired: proc.kill();proc.wait()
+    job[0].stop()
 
 def safe_output(url):
     server, key=url.rsplit("/",1)
@@ -97,16 +94,22 @@ def reconcile(desired, ready):
         for t in s["targets"][:5]:
             wanted[(path,t["id"])]=t["url"]
     for k,j in list(jobs.items()):
-        if wanted.get(k)!=j[1] or j[0].poll() is not None:
+        relay=j[0]
+        if wanted.get(k)!=j[1] or relay.proc.poll() is not None or relay.stalled(now):
+            if wanted.get(k)==j[1]:
+                category="stalled" if relay.proc.poll() is None else (relay.error or "unknown")
+                print("Relay destination",k[1],category,flush=True)
             stop(j);jobs.pop(k);retry[k]=now+5
     for k,url in wanted.items():
         if k in jobs or retry.get(k,0)>now: continue
         retry[k]=now+10
-        if not safe_output(url): continue
-        cmd=["ffmpeg","-nostdin","-hide_banner","-loglevel","error","-rtsp_transport","tcp","-i","rtsp://reader:"+reader_secret+"@127.0.0.1:18554/"+k[0],"-map","0:v:0","-map","0:a:0?","-c","copy","-f","flv"]
-        if url.startswith("rtmps:"): cmd+=["-tls_verify","1"]
-        try: jobs[k]=(subprocess.Popen(cmd+[url],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL),url)
-        except OSError: pass
+        if not safe_output(url):
+            print("Relay destination",k[1],"policy",flush=True)
+            continue
+        source="rtsp://reader:"+reader_secret+"@127.0.0.1:18554/"+k[0]
+        try: jobs[k]=(Relay(source,target=url),url)
+        except (OSError,ValueError):
+            print("Relay destination",k[1],"start",flush=True)
     for k in list(retry):
         if k not in wanted: retry.pop(k,None)
 
