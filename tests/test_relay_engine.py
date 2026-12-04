@@ -1,6 +1,6 @@
 import unittest
 from pathlib import Path
-from relay_engine import relay_command, error_category, Relay
+from relay_engine import relay_command, error_category, Relay, kick_target
 
 class RelayEngineTest(unittest.TestCase):
     def test_tls_options(self):
@@ -52,6 +52,29 @@ class RelayEngineTest(unittest.TestCase):
         relay.read_errors()
         self.assertEqual(relay.error, "tls")
 
+    def test_kick_compatibility(self):
+        target="rtmps://abc.global-contribute.live-video.net/key"
+        c=relay_command("rtsp://media/live/input",target,platform="kick")
+        self.assertEqual(c[-1],"rtmps://abc.global-contribute.live-video.net:443/app/key")
+        for flag,value in (("-c:v","libx264"),("-b:v","4500k"),("-maxrate","4500k"),
+                           ("-minrate","4500k"),("-g","60"),("-ar","48000"),
+                           ("-ac","2"),("-c:a","aac"),("-tls_verify","1")):
+            self.assertEqual(c[c.index(flag)+1],value)
+        self.assertIn("fps=30",c[c.index("-vf")+1])
+        self.assertNotIn("copy",c)
+        other=relay_command("rtsp://media/live/input","rtmps://abc.global-contribute.live-video.net/app/key",platform="twitch")
+        self.assertEqual(other[other.index("-c")+1],"copy")
+    def test_kick_normalizes_and_restricts(self):
+        expected="rtmps://abc.global-contribute.live-video.net:443/app/key"
+        for u in ("rtmps://abc.global-contribute.live-video.net/key",
+                  "rtmps://abc.global-contribute.live-video.net/app/key",
+                  expected):
+            self.assertEqual(kick_target(u),expected)
+        for u in ("rtmp://abc.global-contribute.live-video.net/app/key",
+                  "rtmps://abc.global-contribute.live-video.net:22/app/key",
+                  "rtmps://abc.global-contribute.live-video.net.evil.test/app/key",
+                  "rtmps://abc.global-contribute.live-video.net/app/app/key"):
+            with self.assertRaises(ValueError): kick_target(u)
     def test_watchdog(self):
         relay=Relay.__new__(Relay)
         relay.started=10
