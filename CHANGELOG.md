@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.7.5 — Premium Auth UI
+- Redesign both authentication modes with branded glass cards, icon fields, segmented navigation, accessible inline states, grouped birth date, secure CTA and local password strength feedback.
+- Preserve FA/EN, existing form contracts, five-second motion, official artwork and server-side validation. Mobile prioritizes the form and keeps the motion below it.
+- No database or authentication backend changes.
+
 ## v0.7.4 — account dashboard and auth polish
 - High-resolution original 192px brand mark and unnumbered input/relay/output captions.
 - Reset date validation on placeholder changes and revalidate the complete date.

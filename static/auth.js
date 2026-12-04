@@ -3,7 +3,7 @@ const fa=document.documentElement.lang==="fa", tr=(a,b)=>fa?a:b;
 const form=document.querySelector(".auth-form"), register=form.dataset.mode==="register";
 const username=document.getElementById("username"), status=document.getElementById("username-status"), mark=document.getElementById("username-mark");
 const pass=document.getElementById("password"), confirm=document.getElementById("confirm");
-function state(input,valid){input.classList.toggle("field-valid",valid===true);input.classList.toggle("field-invalid",valid===false);if(valid===false)input.setAttribute("aria-invalid","true");else input.removeAttribute("aria-invalid");}
+function state(input,valid){if(input===username&&status){status.dataset.state=valid===true?"valid":valid===false?"invalid":"neutral";}input.classList.toggle("field-valid",valid===true);input.classList.toggle("field-invalid",valid===false);if(valid===false)input.setAttribute("aria-invalid","true");else input.removeAttribute("aria-invalid");}
 function check(input){if(!input.value){state(input,null);return;}let ok=input.checkValidity()&&input.value.trim().length>0;if(input.type==="email")ok=ok&&/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.value);if(input===confirm)ok=ok&&input.value===pass.value;state(input,ok);}
 document.querySelectorAll("[data-reveal]").forEach(b=>b.addEventListener("click",()=>{const input=document.getElementById(b.dataset.reveal),show=input.type==="password";input.type=show?"text":"password";b.setAttribute("aria-pressed",String(show));b.setAttribute("aria-label",show?tr("مخفی کردن رمز عبور","Hide password"):tr("نمایش رمز عبور","Show password"));}));
 let timer, controller, seq=0;
@@ -11,11 +11,26 @@ const validUsername=v=>/^[A-Za-z][A-Za-z0-9_]{2,23}$/.test(v)&&! /^(admin|darvis
 function usernameCheck(){clearTimeout(timer);controller?.abort();const id=++seq,value=username.value.trim();mark.textContent="";
  if(!value){state(username,null);status.textContent=tr("۳ تا ۲۴ نویسه؛ شروع با حرف انگلیسی.","3–24 characters; start with an English letter.");return;}
  if(!validUsername(value)||value!==username.value){state(username,false);mark.textContent="×";status.textContent=tr("نام کاربری نامعتبر یا رزروشده است.","Invalid or reserved username.");return;}
- state(username,null);status.textContent=tr("در حال بررسی…","Checking…");
+ state(username,null);status.dataset.state="pending";status.textContent=tr("در حال بررسی…","Checking…");
  timer=setTimeout(async()=>{const ctrl=new AbortController();controller=ctrl;const timeout=setTimeout(()=>ctrl.abort(),4500);try{const body=new URLSearchParams({username:value,csrf:form.elements.csrf.value});const response=await fetch("/api/auth/check-username",{method:"POST",body,cache:"no-store",signal:ctrl.signal});if(!response.ok)throw Error();const data=await response.json();if(id!==seq)return;const ok=data.valid===true&&data.available===true;state(username,ok);mark.textContent=ok?"✓":"×";status.textContent=ok?tr("نام کاربری آزاد است.","Username available."):tr("نام کاربری در دسترس نیست.","Username unavailable.");}catch{if(id===seq){state(username,null);status.textContent=tr("بررسی موقتاً ممکن نیست؛ هنگام ثبت‌نام دوباره بررسی می‌شود.","Check unavailable; registration will verify again.");}}finally{clearTimeout(timeout);}},400);
 }
 if(register){username.addEventListener("input",usernameCheck);if(username.value)usernameCheck();}
 for(const input of form.querySelectorAll("input:not([type=hidden]):not([type=checkbox]),select")){if((register&&input===username)||input.closest("#birth-fields"))continue;const validate=()=>{check(input);if(input===pass&&confirm&&confirm.value)check(confirm);};input.addEventListener("input",validate);input.addEventListener("change",validate);input.addEventListener("blur",validate);}
+// Advisory local-only strength feedback; the server's 12-character rule is unchanged.
+const strength=document.getElementById("password-strength"),strengthLabel=document.getElementById("password-strength-label"),confirmStatus=document.getElementById("confirm-status");
+function updatePasswordUI(){
+ if(!strength)return;
+ const value=pass.value;
+ let score=0;
+ if(value){const variety=[/[a-z]/.test(value),/[A-Z]/.test(value),/[0-9]/.test(value),/[^A-Za-z0-9]/.test(value)].filter(Boolean).length;
+  score=value.length<12?1:value.length>=20&&new Set(value).size>=8?4:value.length>=15&&new Set(value).size>=7?3:variety>=3&&new Set(value).size>=7?3:2;
+  if(new Set(value).size<5||/^(.{1,4})\1+$/.test(value))score=1;
+ }
+ strength.dataset.score=String(score);
+ strengthLabel.textContent=[tr("وارد نشده","Not entered"),tr("ضعیف","Weak"),tr("متوسط","Fair"),tr("خوب","Good"),tr("قوی‌تر","Stronger")][score];
+ if(confirmStatus&&confirm){const same=confirm.value&&confirm.value===value;confirmStatus.dataset.state=confirm.value?(same&&confirm.checkValidity()?"valid":"invalid"):"neutral";confirmStatus.textContent=!confirm.value?"":same?(confirm.checkValidity()?tr("رمزها یکسان هستند.","Passwords match."):tr("حداقل ۱۲ نویسه لازم است.","At least 12 characters required.")):tr("رمزها یکسان نیستند.","Passwords do not match.");}
+}
+if(register){[pass,confirm].forEach(i=>{i.addEventListener("input",updatePasswordUI);i.addEventListener("change",updatePasswordUI);});window.addEventListener("pageshow",updatePasswordUI);updatePasswordUI();}
 const dates=document.getElementById("birth-fields");
 if(dates){
  const y=document.getElementById("birth-year"),m=document.getElementById("birth-month"),d=document.getElementById("birth-day");

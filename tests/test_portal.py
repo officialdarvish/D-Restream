@@ -29,8 +29,22 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art"',html)
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
-                    self.assertIn('portal.css?v=074',html)
-                    self.assertIn('v0.7.4',html)
+                    self.assertIn('portal.css?v=075',html)
+                    self.assertIn('v0.7.5',html)
+                    self.assertIn('auth.js?v=075',html)
+                    self.assertIn('class="auth-page auth-premium"',html)
+                    self.assertIn('class="wide auth-submit"',html)
+                    self.assertIn('aria-current="page"',html)
+                    self.assertIn('name="csrf"',html)
+                    self.assertIn('name="username"',html)
+                    self.assertIn('name="password"',html)
+                    if route=="/register":
+                        for name in ("first_name","last_name","birth_year","birth_month","birth_day","email","confirm","consent"):
+                            self.assertIn('name="'+name+'"',html)
+                        self.assertIn('id="password-strength"',html)
+                    else:
+                        self.assertNotIn('id="password-strength"',html)
+                        self.assertNotIn('name="birth_year"',html)
                     self.assertEqual(html.count('class="packet out"'),6)
                     for label in ("OBS Studio","D Restream","YouTube","Kick","Twitch"):
                         self.assertIn(label,html)

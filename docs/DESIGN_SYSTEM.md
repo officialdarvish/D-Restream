@@ -10,3 +10,5 @@ Authentication motion v0.7.2: both auth modes include templates/auth_motion.html
 Authentication motion v0.7.3: desktop uses the wide diagram; screens at 600px and below use the compact vertical SVG with independent unique accessibility IDs. Keep text readable rather than shrinking the desktop art. Both variants share the same five-second motion CSS, local logo, color tokens and reduced-motion fallback.
 
 Account overview v0.7.4 uses shared glass cards and real account data; no placeholder subscription dates or wallet amounts. All money is integer toman. Empty date selectors have no valid/invalid neon state. The original logo uses brand-icon-hd.webp for the network center and favicon.
+
+Premium authentication v0.7.5: scope auth components under .auth-premium; reuse shared tokens, accessible labels and inline SVG icons. Preserve the form input names and IDs, locale-specific birth calendar, native selects, and green/red/neutral validation. Password strength is advisory and calculated locally, never transmitted separately. On narrow screens the auth form precedes the illustrative network graphic. All motion honors reduced-motion preference.
