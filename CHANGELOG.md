@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.7.3 — larger, readable authentication motion
+- Widen the desktop hero and enlarge SVG cards, labels, brand mark and stage captions.
+- Use a compact vertical network layout on narrow screens so labels do not shrink with a wide diagram.
+- Keep the original five-second animation, synchronized outputs, local icons, FA/EN labels and reduced-motion support.
+- No database, authentication or cluster changes.
+
 ## v0.7.2 — supplied authentication motion
 - Integrate the supplied 740×490 SVG network animation in the common login and registration template.
 - Preserve the five-second timeline and synchronized output packets; use the official brand icon in the relay core.
