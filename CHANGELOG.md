@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.7.2 — supplied authentication motion
+- Integrate the supplied 740×490 SVG network animation in the common login and registration template.
+- Preserve the five-second timeline and synchronized output packets; use the official brand icon in the relay core.
+- Localize captions in FA/EN and keep animation CSS in the shared stylesheet, with responsive sizing and reduced-motion support.
+- No database, authentication logic, or cluster protocol changes.
+
 ## v0.7.1 — official D Restream logo
 - Use the supplied transparent wordmark and cropped symbol on login, registration, dashboard sidebar, animated network and favicon.
 - Optimized local WebP assets; permit same-origin images in CSP. No database or node protocol changes.
