@@ -236,11 +236,12 @@ def api_status():
         destinations = {}
         for r in db.execute("SELECT id,enabled,platform FROM destinations"):
             job = jobs.get(r["id"])
-            stats = job.stats() if job else {"fps": None, "kbps": None}
+            health = job.output_health() if job and online is True and r["enabled"] else None
+            stats = {"fps": health["fps"], "kbps": health["kbps"]} if health else {"fps": None, "kbps": None}
             status = "خاموش" if not r["enabled"] else ("انتظار ورودی" if online is not True else "در انتظار اتصال")
-            if job and job.proc.poll() is None:
-                status = "ارسال فعال" if job.last and time.monotonic() - job.last < 20 else "در حال اتصال"
-            error = relay_errors.get(r["id"]) if r["enabled"] and online is True and not (job and job.last and time.monotonic() - job.last < 20) else None
+            if health:
+                status = {"sending":"ارسال فعال","connecting":"در حال اتصال","retrying":"در حال تلاش مجدد"}[health["state"]]
+            error = relay_errors.get(r["id"]) if r["enabled"] and online is True and not (health and health["state"]=="sending") else None
             if error:
                 status = "در حال تلاش مجدد"
             profile=("kick-480" if kick_tiers.get(r["id"],0) else "kick-720") if r["platform"]=="kick" else "copy"
