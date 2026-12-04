@@ -404,3 +404,18 @@ References:
 https://help.kick.com/en/articles/7066931-how-to-stream-on-kick-com
 https://help.telelivee.ir/article/rtmps-secure-streaming
 https://support.aparat.com/kb/articles/pdf/nginx
+
+
+## v0.8.18 — Kick stream copy
+Kick now uses the same FFmpeg stream-copy path as the other destinations
+for administrators and cluster customers. Dedicated transcoding, video/audio
+filters, bitrate and frame-rate caps in the output encoder, and automatic
+quality fallback are removed. Original encoded video and audio are remuxed
+to FLV for RTMPS without re-encoding; container timestamps and protocol
+overhead may differ. OBS must produce a Kick-compatible stream.
+The existing customer ingest bandwidth policy is unchanged.
+Official Kick URL normalization, encrypted credentials, TLS certificate
+verification, watchdog, retries, traffic accounting, all five customer
+platforms and output health remain in place. Older workers may still
+transcode until updated; legacy health reports are explicitly labeled.
+Update master and remote workers, then verify actual broadcast reception.
