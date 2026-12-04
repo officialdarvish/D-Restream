@@ -369,3 +369,38 @@ Kick ingest fixtures, explicitly assert that invalid endpoints do not stop the
 existing relay or change its target, and verify normalization and final usage
 accounting when a valid replacement stops only the selected relay. Production
 relay, billing and traffic-statistics behavior is unchanged.
+
+
+## v0.8.17 — five customer platforms and adaptive Kick sender
+Customer destination creation and editing now offer exactly Aparat, Kick,
+YouTube, TeleLive and Twitch. Aparat accepts the official event ingest
+rtmp://rtmp.cdn.asset.aparat.com:443/event. TeleLive accepts
+rtmp://live.telelivee.ir/live and RTMPS on port 1936 at the same host/path.
+Use the address and key issued by the platform; arbitrary targets, other
+ports and private IP resolutions remain prohibited for customer workers.
+Existing plan limits and billing behavior are unchanged.
+
+Kick auto-normalizes the dashboard URL, encodes H.264 Main and AAC (when
+audio is present), preserves input aspect ratio and caps frame rate at 30
+without raising a lower source cadence. A two-second forced keyframe
+interval applies even to 25 fps input. The default profile is at most
+720p/4500 kbps CBR, with a recovery profile at most 480p/2500 kbps and a
+faster encoder on sustained slow encoding, stalled output or connection
+closure. Reconnection affects only that destination; the profile resets
+when the stream ends or the destination is changed. This does not bypass
+TLS verification, valid credentials or platform account requirements.
+Other destinations retain stream copy.
+
+Customer output status is refreshed every five seconds from authenticated
+worker telemetry, scoped to the current account and assigned node. The
+admin dashboard also shows the Kick profile. A sending status means FFmpeg
+reports recent output progress; it is not confirmation from Kick's public
+channel API. Link your channel under Chat & viewers for platform status
+where configured. Set title and category in Kick's creator dashboard.
+Update the master and all remote workers; older workers do not report
+destination status. Verify the five platforms using authorized broadcasts.
+
+References:
+https://help.kick.com/en/articles/7066931-how-to-stream-on-kick-com
+https://help.telelivee.ir/article/rtmps-secure-streaming
+https://support.aparat.com/kb/articles/pdf/nginx
