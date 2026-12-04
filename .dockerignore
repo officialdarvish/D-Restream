@@ -4,3 +4,5 @@ runtime
 __pycache__
 *.db
 .venv
+
+compose.override.yaml

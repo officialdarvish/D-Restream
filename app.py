@@ -13,7 +13,7 @@ import tempfile
 import uuid
 from pathlib import Path
 import urllib.request
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, quote
 
 from cryptography.fernet import Fernet
 from flask import Flask, abort, redirect, render_template, request, Response, url_for, jsonify, send_from_directory
@@ -24,6 +24,10 @@ app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
 PASSWORD = os.environ["PANEL_PASSWORD"]
 CSRF = os.environ["CSRF_SECRET"]
 READER = os.environ["READER_PASSWORD"]
+PUBLISH_PASSWORD = os.environ["PUBLISH_PASSWORD"]
+PUBLIC_INGEST_URL = os.getenv("PUBLIC_INGEST_URL", "")
+LOCAL_INGEST_URL = os.getenv("LOCAL_INGEST_URL", "rtmp://127.0.0.1:11935/live")
+PLATFORMS = {"youtube": "YouTube", "kick": "Kick", "twitch": "Twitch", "aparat": "Aparat", "telelive": "TeleLive", "facebook": "Facebook Live", "custom": "Custom RTMP / RTMPS"}
 BOX = Fernet(os.environ["ENCRYPTION_KEY"].encode())
 DB = os.getenv("DATABASE_PATH", "/data/panel.db")
 LOCK = threading.RLock()
@@ -46,6 +50,9 @@ def connect():
 def init_db():
     with connect() as db:
         db.execute("CREATE TABLE IF NOT EXISTS destinations (id INTEGER PRIMARY KEY, name TEXT NOT NULL, target BLOB NOT NULL, enabled INTEGER NOT NULL DEFAULT 0)")
+        columns = {r["name"] for r in db.execute("PRAGMA table_info(destinations)")}
+        if "platform" not in columns:
+            db.execute("ALTER TABLE destinations ADD COLUMN platform TEXT NOT NULL DEFAULT 'custom'")
         db.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
 
 def target_url(server, key):
@@ -269,7 +276,7 @@ def preview_file(generation, name):
 def index():
     with LOCK, connect() as db:
         rows = []
-        for r in db.execute("SELECT id,name,enabled FROM destinations ORDER BY id"):
+        for r in db.execute("SELECT id,name,enabled,platform FROM destinations ORDER BY id"):
             job = jobs.get(r["id"])
             status = "خاموش" if not r["enabled"] else ("انتظار ورودی" if online is not True else "در انتظار اتصال")
             if job and job.proc.poll() is None:
@@ -278,11 +285,17 @@ def index():
         row = db.execute("SELECT value FROM settings WHERE key='comments'").fetchone()
         return render_template("index.html", rows=rows, online=online, csrf=CSRF,
                                comments=row["value"] if row else "", suggestion=suggestion,
-                               limit=MAX_DESTINATIONS, error=request.args.get("error", ""))
+                               limit=MAX_DESTINATIONS, error=request.args.get("error", ""),
+                               platforms=PLATFORMS, public_ingest=bool(PUBLIC_INGEST_URL),
+                               ingest_url=PUBLIC_INGEST_URL or LOCAL_INGEST_URL,
+                               ingest_key="input?user=publisher&pass=" + quote(PUBLISH_PASSWORD, safe=""))
 
 @app.post("/destinations")
 def add():
-    name = request.form.get("name", "").strip()
+    platform = request.form.get("platform", "custom")
+    if platform not in PLATFORMS:
+        abort(400)
+    name = request.form.get("name", "").strip() or PLATFORMS[platform]
     if not name or len(name) > 80:
         return redirect(url_for("index", error="نام مقصد نامعتبر است."), code=303)
     try:
@@ -292,7 +305,7 @@ def add():
     with LOCK, connect() as db:
         if db.execute("SELECT COUNT(*) FROM destinations").fetchone()[0] >= MAX_DESTINATIONS:
             return redirect(url_for("index", error="ظرفیت مقصدها تکمیل است."), code=303)
-        db.execute("INSERT INTO destinations(name,target) VALUES (?,?)", (name, BOX.encrypt(url.encode())))
+        db.execute("INSERT INTO destinations(name,target,platform) VALUES (?,?,?)", (name, BOX.encrypt(url.encode()), platform))
     return redirect(url_for("index"), code=303)
 
 @app.post("/destinations/<int:i>/<action>")

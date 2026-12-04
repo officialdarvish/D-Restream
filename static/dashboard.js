@@ -54,3 +54,29 @@ async function tick() {
   } finally { setTimeout(tick, 2000); }
 }
 tick();
+
+const presets = {
+ youtube: ["rtmps://a.rtmps.youtube.com:443/live2", "کلید YouTube Studio → Go Live را وارد کنید. آدرس قابل تغییر است."],
+ twitch: ["rtmp://live-fra.twitch.tv/app", "کلید Creator Dashboard → Settings → Stream؛ سرور فرانکفورت پیشنهادی و قابل تغییر است."],
+ kick: ["", "Stream URL و Stream Key را از Channel → Stream URL and Key در Kick کپی کنید."],
+ aparat: ["", "آدرس سرور و کلید پخش را از داشبورد پخش زنده آپارات وارد کنید."],
+ telelive: ["", "در صورت ارائه RTMP/RTMPS در داشبورد تله‌لایو، آدرس و کلید رسمی را وارد کنید."],
+ facebook: ["", "Server URL و Stream Key را از Facebook Live Producer کپی کنید."],
+ custom: ["", "آدرس و کلید را از داشبورد رسمی مقصد وارد کنید."]
+};
+document.getElementById("platform").addEventListener("change", e => {
+ const p=presets[e.target.value] || presets.custom;
+ document.getElementById("destination-server").value=p[0];
+ document.getElementById("platform-help").textContent=p[1];
+});
+document.querySelectorAll("[data-copy]").forEach(button => button.addEventListener("click", async () => {
+ const field=document.getElementById(button.dataset.copy);
+ const status=document.getElementById("copy-state");
+ try { await navigator.clipboard.writeText(field.value); status.textContent="کپی شد."; }
+ catch { status.textContent="کپی خودکار ممکن نیست؛ مقدار را دستی کپی کنید."; }
+}));
+document.getElementById("toggle-key").addEventListener("click", e => {
+ const key=document.getElementById("ingest-key");
+ key.type=key.type==="password"?"text":"password";
+ e.target.textContent=key.type==="password"?"نمایش کلید":"مخفی کردن کلید";
+});

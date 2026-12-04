@@ -1,4 +1,4 @@
-# D Restream — v0.2.0
+# D Restream — v0.3.0
 
 Private, self-hosted RTMP multistreaming for authorized broadcasting destinations.
 پنل اختصاصی ری‌استریم؛ یک ورودی OBS و چند خروجی RTMP/RTMPS مستقل.
@@ -57,6 +57,34 @@ ssh -N -L 8080:127.0.0.1:8080 -L 1935:127.0.0.1:1935 YOUR_USER@YOUR_VPS
 Ports are bound to loopback by default. Keep the SSH tunnel or deploy an audited TLS reverse
 proxy for the web panel and secure ingest separately before exposing publicly.
 Plain RTMP is not encrypted. Never expose MediaMTX's internal API.
+
+## Direct OBS input and platform presets
+
+For an existing VPS installation with a valid Let's Encrypt certificate for
+stream.botgiftshop.ir, local panel port 18080 and local RTMP port 11935:
+
+```bash
+cd /opt/d-restream
+bash scripts/enable-rtmps.sh stream.botgiftshop.ir 11936
+```
+
+This creates a persistent local Compose override, binds authenticated encrypted
+RTMPS on host TCP 11936 and installs a certificate renewal hook that restarts
+MediaMTX (interrupting active broadcasts). It does not modify Nginx or D Bot.
+Run during a maintenance window. Keep DNS direct and allow TCP 11936 at the
+provider firewall. Docker-published ports may bypass UFW; use provider-level
+allowlisting if feasible. No firewall rules are changed automatically.
+
+Open the HTTPS panel and copy Server URL and Stream Key into OBS → Settings →
+Stream → Custom. Do not share the key. Use H.264/AAC, CBR and 2-second keyframes,
+subject to destination limits. YouTube and Twitch provide editable ingest defaults.
+Kick and other services use their dashboard server and key. TeleLive RTMP
+support is not publicly verified: use only an official endpoint if available.
+No OAuth or platform delivery confirmation is implemented.
+
+On a manual clone keep local compose.yaml changes and pull using
+git pull --ff-only. The local override is ignored by Git. Back up .env, runtime
+and data volume. Do not use the old quick installer to overwrite this installation.
 
 ## Live preview and metrics
 

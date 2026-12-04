@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.0
+- OBS credentials in authenticated panel with copy/reveal controls.
+- Direct TLS RTMPS setup script for existing certificate, isolated port and renewal hook.
+- Platform presets and persistent platform labels; preserves existing destinations.
+- Actual platform delivery and public ingest validation pending.
+
 ## v0.2.0
 - Authenticated local HLS preview and self-hosted HLS.js playback.
 - Live input FPS, incoming bitrate and per-destination progress/bitrate sampling.
