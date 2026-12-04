@@ -262,7 +262,7 @@ def headers(response):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
-    if request.endpoint=="audience":
+    if request.endpoint in ("audience","obs_chat"):
         response.headers["Content-Security-Policy"] += "; frame-src https://www.youtube.com https://www.twitch.tv"
     return response
 

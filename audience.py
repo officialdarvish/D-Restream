@@ -155,8 +155,9 @@ def install_audience(app,connect,box):
             overlays={r["channel_id"]:r["token"] for r in db.execute("SELECT o.channel_id,o.token FROM audience_overlays o JOIN audience_channels c ON c.id=o.channel_id WHERE c.user_id=?",(uid,))}
         for row in rows:
             row["watch"],row["chat"]=public_links(row["platform"],row["channel"],domain)
-            row["dock"]=dock_link(row["platform"],row["channel"],domain)
-            row["overlay"]=url_for("obs_viewers",token=box.decrypt(overlays[row["id"]]).decode(),_external=True,_scheme="https") if row["id"] in overlays else None
+            token=box.decrypt(overlays[row["id"]]).decode() if row["id"] in overlays else None
+            row["overlay"]=url_for("obs_viewers",token=token,_external=True,_scheme="https") if token else None
+            row["dock"]=(url_for("obs_chat",token=token,_external=True,_scheme="https") if token else None) if row["platform"] in ("youtube","twitch") else dock_link(row["platform"],row["channel"],domain)
         return render_template("audience.html",page="audience",rows=rows,configured=configured)
     @app.post("/audience/add")
     def audience_add():
@@ -212,6 +213,14 @@ def install_audience(app,connect,box):
     def obs_viewers(token):
         row=overlay_row(token)
         return render_template("obs_viewers.html",platform=row["platform"],channel=row["channel"],status_url=url_for("obs_viewers_status",token=token))
+    @app.get("/obs/chat/<token>")
+    def obs_chat(token):
+        row=overlay_row(token)
+        domain=request.host.split(":")[0].lower()
+        if not re.fullmatch(r"[a-z0-9.-]{1,253}",domain):abort(400)
+        _,chat=public_links(row["platform"],row["channel"],domain)
+        if not chat:abort(404)
+        return render_template("obs_chat.html",chat=chat,platform=row["platform"])
     @app.get("/api/obs/viewers/<token>")
     def obs_viewers_status(token):
         row=overlay_row(token)

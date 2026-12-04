@@ -37,3 +37,16 @@ class AudienceTests(unittest.TestCase):
         self.assertEqual(op.call_count,1)
         self.assertEqual(op.call_args.args[0].full_url,"https://id.kick.com/oauth/token")
         TOKENS.clear()
+
+    @patch("audience.read_api")
+    @patch("audience.app_token",side_effect=["expired","renewed"])
+    @patch("audience.forget_token")
+    def test_oauth_renews_on_401(self,forget,token,read):
+        import urllib.error
+        from audience import oauth_read
+        read.side_effect=[urllib.error.HTTPError("https://api.kick.com",401,"Unauthorized",{},None),{"data":[]}]
+        creds={"kick_client":"client","kick_secret":"secret"}
+        self.assertEqual(oauth_read("kick",creds,"https://api.kick.com/public/v1/channels",{"slug":"demo"}),{"data":[]})
+        self.assertEqual(token.call_count,2)
+        forget.assert_called_once_with("kick",creds)
+        self.assertEqual(read.call_args.args[2]["Authorization"],"Bearer renewed")

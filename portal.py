@@ -135,7 +135,7 @@ def install_portal(app, connect, box, password, csrf_secret):
         g.user = None
         g.admin = False
         g.csrf = ""
-        if request.endpoint in ("obs_viewers","obs_viewers_status","static","node_heartbeat","cluster_poll","cluster_enroll","cluster_domain","cluster_remove"):
+        if request.endpoint in ("obs_viewers","obs_viewers_status","obs_chat","static","node_heartbeat","cluster_poll","cluster_enroll","cluster_domain","cluster_remove"):
             return
         sid = request.cookies.get("dr_session","")
         if re.fullmatch(r"[A-Za-z0-9_-]{40,100}",sid):

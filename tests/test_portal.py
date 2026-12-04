@@ -329,6 +329,7 @@ class PortalTest(unittest.TestCase):
             token=BOX.decrypt(db.execute("SELECT token FROM audience_overlays WHERE channel_id=?",(cid,)).fetchone()[0]).decode()
         guest=app.test_client()
         self.assertEqual(guest.get("/obs/viewers/"+token,base_url=self.base).status_code,200)
+        self.assertEqual(guest.get("/obs/chat/"+token,base_url=self.base).status_code,404)
         with patch("audience.measure",return_value={"state":"live","viewers":23}):
             r=guest.get("/api/obs/viewers/"+token,base_url=self.base)
             self.assertEqual(r.json["viewers"],23)
