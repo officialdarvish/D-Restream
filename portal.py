@@ -367,13 +367,13 @@ def install_portal(app, connect, box, password, csrf_secret):
             if type(v) not in (int,float) or not math.isfinite(v) or not 0<=v<=upper: abort(400)
             return float(v)
         with connect() as db:
-            row=db.execute("SELECT token_hash FROM nodes WHERE id=?",(node_id,)).fetchone()
+            row=db.execute("SELECT token_hash FROM nodes WHERE id=? AND domain IS NULL",(node_id,)).fetchone()
             if not row or not hmac.compare_digest(row["token_hash"],digest(match[2])): abort(401)
             db.execute("UPDATE nodes SET last_seen=?,rx=?,tx=?,cpu=?,ram=? WHERE id=?",
                        (int(time.time()),metric("rx",1000000),metric("tx",1000000),metric("cpu",100),metric("ram",100),node_id))
         return jsonify(ok=True)
 
-def configure_owner(connect):
+def configure_owner(connect,rename=False):
     import getpass
     import sys
     import sqlite3
@@ -395,7 +395,12 @@ def configure_owner(connect):
     if not sys.stdin.isatty():
         print("Owner uses the previous PANEL_PASSWORD until interactive setup is run.")
         return
-    print("Configure Darvish owner password (use a new, unique password).")
+    username=None
+    if rename:
+        username=input("Owner username [Darvish]: ").strip() or OWNER_USERNAME
+        if username.lower()!=OWNER_USERNAME.lower() and not username_valid(username):
+            raise SystemExit("Invalid owner username")
+    print("Configure owner password (use a new, unique password).")
     while True:
         value=getpass.getpass("Owner password (10-256 characters): ")
         if not 10<=len(value)<=256:
@@ -407,6 +412,6 @@ def configure_owner(connect):
         break
     hashed=PH.hash(value)
     with connect() as db:
-        db.execute("UPDATE users SET password_hash=?,needs_password=0 WHERE id=? AND role='owner'",(hashed,row["id"]))
+        db.execute("UPDATE users SET username=COALESCE(?,username),password_hash=?,needs_password=0 WHERE id=? AND role='owner'",(username,hashed,row["id"]))
         db.execute("DELETE FROM web_sessions WHERE user_id=?",(row["id"],))
     print("Owner password configured.")

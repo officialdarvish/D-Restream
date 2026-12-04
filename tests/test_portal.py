@@ -102,6 +102,31 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(db.execute("SELECT COUNT(*) FROM web_sessions").fetchone()[0],0)
         db.commit()
         db.close()
+    def test_cluster_enrollment_and_allocation(self):
+        from cluster import issue_code
+        code=issue_code(connect)
+        payload={"code":code,"domain":"node-test.example.com","capacity":100}
+        r=self.client.post("/api/cluster/enroll",base_url=self.base,json=payload)
+        self.assertEqual(r.status_code,200)
+        token=r.get_json()["token"]
+        headers={"Authorization":"Bearer "+token}
+        try:
+            self.assertEqual(self.client.post("/api/cluster/enroll",base_url=self.base,json=payload).status_code,403)
+            r=self.client.post("/api/cluster/poll",base_url=self.base,headers=headers,json={"rx":0,"tx":0,"cpu":5,"ram":10,"ready":True,"active":[]})
+            self.assertEqual(r.status_code,200)
+            with connect() as db:
+                db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",("allocuser","A","B","2000-01-01","alloc@example.com",PH.hash("test-user-password"),1))
+            self.assertEqual(self.sign_in("allocuser","test-user-password").status_code,303)
+            with connect() as db:
+                csrf=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
+            self.assertEqual(self.client.post("/my-stream/allocate",base_url=self.base,data={"csrf":csrf,"node":"auto"}).status_code,303)
+            self.assertEqual(self.client.get("/my-stream",base_url=self.base).status_code,200)
+            r=self.client.post("/api/cluster/poll",base_url=self.base,headers=headers,json={"rx":0,"tx":0,"cpu":5,"ram":10,"ready":True,"active":[]})
+            self.assertEqual(len(r.get_json()["streams"]),1)
+            self.assertEqual(r.get_json()["streams"][0]["username"],"allocuser")
+        finally:
+            self.client.post("/api/cluster/remove",base_url=self.base,headers=headers,json={})
+        self.assertEqual(self.client.post("/api/cluster/poll",base_url=self.base,headers=headers,json={}).status_code,401)
     def test_no_node_token(self):
         self.assertEqual(self.client.post("/api/nodes/heartbeat",base_url=self.base,json={}).status_code,401)
 if __name__=="__main__": unittest.main()

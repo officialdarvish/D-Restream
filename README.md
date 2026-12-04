@@ -225,3 +225,47 @@ are retained. Independent user broadcasting remains disabled.
 
 ## Cluster beta v0.7.0
 Master retains existing administrator ingest. New relay nodes are separate. Public user allocations are sticky for 30 minutes idle; only authorized ready nodes are candidates. Each allocation conservatively reserves 26.4 Mbps and supports up to three allowlisted destinations. Actual provider bandwidth and bitrates are not guaranteed. Stop OBS before release. Legacy telemetry-only nodes are not eligible. No automatic migration of a live broadcast.
+
+
+### Private Quick Install (new VPS)
+
+On Ubuntu 22.04/24.04, run as root. The installer asks Master or Node, domain
+and any necessary secret once. A DNS A record and accessible TCP 80 are required
+before certificate issuance. For master allow HTTPS 443; node RTMPS uses TCP
+11936. Do not proxy the node through an HTTP-only CDN. The master control
+connection is HTTPS. The private repo never needs to become public.
+
+```bash
+read -rsp 'GitHub read-only token: ' DR_TOKEN; echo; tmp=$(mktemp); if printf 'header = "Authorization: Bearer %s"\n' "$DR_TOKEN" | curl -fsS --config - -H 'Accept: application/vnd.github.raw+json' 'https://api.github.com/repos/officialdarvish/D-Restream/contents/install.sh?ref=main' -o "$tmp"; then DR_TOKEN="$DR_TOKEN" bash "$tmp"; fi; rm -f "$tmp"; unset DR_TOKEN
+```
+
+Existing /opt/d-restream installs must update, not rerun setup. The current VPS
+is adopted as master. Before inviting users, run the tests and verify the master
+and a real node. On master, generate a one-use code:
+
+```bash
+d restream update
+d restream enroll
+```
+
+Install the new VPS as Node. Enter its domain, master URL (the current site's
+URL is the default) and the code, valid 15 minutes. Node identity is a unique
+random token; only its hash is stored by master. TLS protects transport; no
+private repo token is sent to master. The installer estimates capacity at up to
+100 Mbps, not a provider-guaranteed capacity. Polling is every 5 seconds plus
+request time; a stale node stops new publishing authorization and relays after
+20 seconds. Existing OBS connections are not automatically migrated.
+
+Node commands: d restream menu, d restream update. Menu has update, domain
+change, status, resource load, active users, and revoke/remove. Domain change
+interrupts streams. Removal revokes master credentials first, stops and removes
+the node project and worker; shared Docker/Nginx/packages and old certificate
+lineages are retained intentionally. Git credentials are stored outside the
+repository in a root-only plaintext helper; rotate when expired. No public
+unauthenticated install URL exists for this private repository.
+
+Cluster streaming is a beta, currently supports up to 3 allowlisted YouTube,
+Kick and Twitch targets per user. Administrator's legacy destination manager
+is unchanged. Aparat, TeleLive, custom targets, per-user preview/FPS, hard
+bandwidth enforcement and automatic failover require additional validation.
+Do not expose to untrusted public users without integration/security testing.

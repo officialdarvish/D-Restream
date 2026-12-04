@@ -16,4 +16,7 @@ if [[ -t 0 && -t 1 ]]; then
 else
   echo "If this is your first v0.6 update, configure Darvish interactively using the README command."
 fi
+install -d -m 0700 /etc/d-restream
+if [[ ! -e /etc/d-restream/role ]]; then printf "master\n" > /etc/d-restream/role; fi
+bash scripts/install-cli.sh
 echo "Update applied. Verify web panel and OBS before broadcasting."

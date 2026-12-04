@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+set +x
+set -Eeuo pipefail
+[[ $EUID -eq 0 ]] || { echo "Run as root"; exit 1; }
+[[ "${1:-}" == restream ]] || { echo "Usage: d restream {menu|update|enroll}"; exit 1; }
+cd /opt/d-restream
+role=$(cat /etc/d-restream/role 2>/dev/null || echo master)
+action="${2:-menu}"
+update() {
+    GIT_TERMINAL_PROMPT=0 git pull --ff-only origin main
+    if [[ "$role" == node ]]; then
+        domain=$(python3 -c 'import json;print(json.load(open("/etc/d-restream-node/node.json"))["domain"])')
+        python3 -m py_compile worker.py cluster.py node_agent.py
+        bash scripts/node-media.sh "$domain"
+        bash scripts/worker-service.sh
+        install -m 0700 scripts/node-renew.sh /etc/letsencrypt/renewal-hooks/deploy/d-restream-node
+        bash scripts/install-cli.sh
+    else
+        bash scripts/update.sh
+    fi
+}
+enroll() {
+    [[ "$role" == master ]] || { echo "Generate enrollment codes on the master."; return 1; }
+    docker compose -p d-restream exec -T panel python -c 'from app import connect; from cluster import issue_code; print(issue_code(connect))'
+    echo "Single-use code, expires in 15 minutes. Enter only into your trusted node installer."
+}
+status() {
+    if [[ "$role" == node ]]; then
+        systemctl --no-pager is-active d-restream-worker.service || true
+        docker compose -p d-restream-node -f runtime/node/compose.yaml ps
+        curl -fsS http://127.0.0.1:19090/status | python3 -m json.tool
+    else docker compose -p d-restream ps; fi
+}
+change_domain() {
+    [[ "$role" == node ]] || { echo "Master domain changes require a separate migration."; return 1; }
+    old=$(python3 -c 'import json;print(json.load(open("/etc/d-restream-node/node.json"))["domain"])')
+    read -rp 'New domain (DNS ready): ' domain
+    [[ "$domain" != "$old" ]] || return 0
+    bash scripts/domain-ssl.sh "$domain" node
+    systemctl stop d-restream-worker.service
+    if ! PYTHONPATH=/opt/d-restream python3 scripts/node-config.py domain "$domain"; then
+        systemctl start d-restream-worker.service; return 1
+    fi
+    bash scripts/node-media.sh "$domain"
+    systemctl start d-restream-worker.service
+    printf '%s\n' "$domain" > /etc/d-restream/domain
+    oldconf="/etc/nginx/sites-available/d-restream-node-$old.conf"
+    if [[ -f "$oldconf" ]] && grep -Fxq '# Managed by D Restream' "$oldconf"; then
+        rm -f "/etc/nginx/sites-enabled/$(basename "$oldconf")" "$oldconf"
+        nginx -t && systemctl reload nginx
+    fi
+    echo "Updated: rtmps://$domain:11936/live. OBS users must use the new URL."
+}
+remove_node() {
+    [[ "$role" == node ]] || return 1
+    read -rp 'Type REMOVE to revoke and remove this node (stops all its streams): ' answer
+    [[ "$answer" == REMOVE ]] || return 0
+    domain=$(python3 -c 'import json;print(json.load(open("/etc/d-restream-node/node.json"))["domain"])')
+    # Revoke first. If master is unavailable, stop and retain config for retry.
+    if ! PYTHONPATH=/opt/d-restream python3 scripts/node-config.py remove; then
+        systemctl stop d-restream-worker.service || true
+        docker compose -p d-restream-node -f runtime/node/compose.yaml down || true
+        echo "Master revocation failed. Node stopped; retry removal when master is reachable."
+        return 1
+    fi
+    systemctl disable --now d-restream-worker.service
+    docker compose -p d-restream-node -f runtime/node/compose.yaml down
+    rm -f /etc/systemd/system/d-restream-worker.service /etc/letsencrypt/renewal-hooks/deploy/d-restream-node
+    systemctl daemon-reload
+    conf="/etc/nginx/sites-available/d-restream-node-$domain.conf"
+    if [[ -f "$conf" ]] && grep -Fxq '# Managed by D Restream' "$conf"; then
+        rm -f "/etc/nginx/sites-enabled/$(basename "$conf")" "$conf"
+        nginx -t && systemctl reload nginx
+    fi
+    git credential reject <<'EOF'
+protocol=https
+host=github.com
+path=officialdarvish/D-Restream.git
+username=officialdarvish
+
+EOF
+    cd /
+    rm -rf /opt/d-restream /etc/d-restream-node /etc/d-restream /usr/local/lib/d-restream-worker
+    echo "Node revoked and local project removed. Shared packages and certificate lineage retained."
+    exit 0
+}
+case "$action" in
+update) update;;
+enroll) enroll;;
+menu)
+    while true; do
+        printf '\nD RESTREAM CENTER · %s\n1) Update\n' "$role"
+        if [[ "$role" == node ]]; then
+            printf '2) Change domain\n3) Node status\n4) Network / CPU / RAM load\n5) Connected users\n6) Remove node\n0) Exit\n'
+            read -rp 'Select: ' choice
+            case "$choice" in
+                1) update;; 2) change_domain;; 3) status;;
+                4) curl -fsS http://127.0.0.1:19090/status | python3 -c 'import json,sys;d=json.load(sys.stdin);print({k:v for k,v in d.items() if k!="users"})';;
+                5) curl -fsS http://127.0.0.1:19090/status | python3 -c 'import json,sys;print(json.dumps(json.load(sys.stdin).get("users",[]),indent=2))';;
+                6) remove_node;; 0) exit 0;; *) echo "Invalid selection";;
+            esac
+        else
+            printf '2) Generate node enrollment code\n3) Master status\n0) Exit\n'
+            read -rp 'Select: ' choice
+            case "$choice" in 1) update;; 2) enroll;; 3) status;; 0) exit 0;; *) echo "Invalid selection";; esac
+        fi
+    done;;
+*) echo "Usage: d restream {menu|update|enroll}"; exit 1;;
+esac

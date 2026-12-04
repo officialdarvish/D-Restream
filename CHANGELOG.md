@@ -1,8 +1,9 @@
 # Changelog
 
-## v0.7.0 beta — cluster controller
+## v0.7.0 beta — master/node cluster
 - Single-use node enrollment, per-node bearer credentials, authenticated polling, per-user stream leases and atomic capacity-based selection.
 - Private ingest keys, independent destination ownership, restricted public relay targets and node status.
+- Separate RTMPS media worker, TLS certificate setup, private interactive installer, node menu and automatic enrollment.
 - Deployment and real OBS-to-node tests required before production.
 
 ## v0.6.0 — D Stream brand and username accounts
