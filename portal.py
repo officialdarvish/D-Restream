@@ -111,7 +111,7 @@ def init_portal(db, initial_password):
 def install_portal(app, connect, box, password, csrf_secret):
     serializer = URLSafeTimedSerializer(csrf_secret, salt="drestream-guest")
     public = {"login", "register", "static", "node_heartbeat", "check_username","cluster_enroll","cluster_poll","cluster_domain","cluster_remove"}
-    user_routes = {"home", "profile", "servers", "node_status", "choose_node", "logout", "static","my_stream","allocate_stream","release_stream","stream_destination","stream_destination_change"}
+    user_routes = {"subscriptions","traffic_shop","wallet","topup_request","buy_plan","home", "profile", "servers", "node_status", "choose_node", "logout", "static","my_stream","allocate_stream","release_stream","stream_destination","stream_destination_change"}
     nav = [("home", "▦", "داشبورد", "Dashboard"), ("servers", "◉", "سرورها", "Servers"), ("profile", "○", "حساب کاربری", "Profile")]
 
     def tr(fa, en):
@@ -120,7 +120,7 @@ def install_portal(app, connect, box, password, csrf_secret):
     @app.context_processor
     def portal_context():
         return dict(tr=tr, lang=getattr(g,"lang","fa"), admin=getattr(g,"admin",False),
-                    nav=nav + ([] if getattr(g,"admin",False) else [("my_stream","◉","استریم من","My stream")]), csrf=getattr(g,"csrf",""), display_birth=display_birth, local_digits=local_digits)
+                    nav=(nav[:2]+[("billing_admin","▤","مدیریت مالی","Billing"),nav[2]] if getattr(g,"admin",False) else nav[:2]+[("my_stream","◉","استریم من","My stream"),("subscriptions","◇","خرید اشتراک","Subscriptions"),("traffic_shop","↕","خرید بسته ترافیک","Traffic packages"),nav[2]]), csrf=getattr(g,"csrf",""), display_birth=display_birth, local_digits=local_digits)
 
     @app.before_request
     def guard():
@@ -276,76 +276,70 @@ def install_portal(app, connect, box, password, csrf_secret):
         return response
 
     def node_rows():
-        with connect() as db:
-            rows=db.execute("SELECT id,name,region,capacity,last_seen,rx,tx,cpu,ram,maintenance,domain,relay_ready,active_users FROM nodes ORDER BY id").fetchall()
-        from cluster import candidates
-        now=time.time()
-        with connect() as db:
-            eligible={r["id"] for r in candidates(db,int(now))}
-        result=[]
-        for r in rows:
-            d=dict(r)
-            d["online"]=bool(r["last_seen"] and now-r["last_seen"]<20)
-            d["load"]=round(max(r["rx"],r["tx"])/r["capacity"]*100,1) if d["online"] and r["rx"] is not None and r["tx"] is not None else None
-            if not d["online"]:
-                for k in ("rx","tx","cpu","ram","active_users"): d[k]=None
-            d["free_mbps"]=round(max(0,r["capacity"]-max(r["rx"],r["tx"])),1) if d["load"] is not None else None
-            d["selectable"]=r["id"] in eligible
-            result.append(d)
-        with connect() as db:
-            ranked=candidates(db,int(now))
-        recommended=ranked[0]["id"] if ranked else None
-        return result,recommended
-
-    @app.get("/")
-    def home():
-        from cluster import MAX_OUTPUTS
+        from cluster import candidates, node_pressure
+        from billing import entitlement
         now=int(time.time())
         with connect() as db:
-            row=db.execute("SELECT wallet_toman,subscription_start,subscription_end FROM users WHERE id=?",(g.user["id"],)).fetchone()
+            rows=db.execute("SELECT id,name,region,capacity,last_seen,rx,tx,cpu,ram,maintenance,domain,relay_ready,active_users,ingest_port,is_master,worker_outputs FROM nodes ORDER BY is_master DESC,id").fetchall()
+            limit=2 if g.admin else entitlement(db,g.user["id"],now)[1]
+            ranked=candidates(db,now,limit or 2)
+            eligible={r["id"] for r in ranked}
+            result=[]
+            for r in rows:
+                d=dict(r)
+                d["online"]=bool(r["last_seen"] and now-r["last_seen"]<20)
+                pressure=node_pressure(db,r,now)
+                d["load"]=round(pressure,1) if pressure is not None else None
+                if not d["online"]:
+                    for k in ("rx","tx","cpu","ram","active_users"):d[k]=None
+                    d["load"]=None
+                d["free_mbps"]=round(max(0,r["capacity"]*(.8-pressure/100)),2) if d["online"] and pressure is not None else None
+                d["selectable"]=r["id"] in eligible
+                d["full"]=bool(d["online"] and r["relay_ready"] and not r["maintenance"] and (pressure is not None and pressure>=80 or r["id"] not in eligible and r["worker_outputs"]>= (limit or 2)))
+                result.append(d)
+            return result,ranked[0]["id"] if ranked else None,limit
+    def account_summary(db):
+        from billing import entitlement, PLANS
+        now=int(time.time())
+        row,limit=entitlement(db,g.user["id"],now)
+        used=db.execute("SELECT count(*) FROM cluster_destinations WHERE user_id=?",(g.user["id"],)).fetchone()[0]
+        left=max(0,row["subscription_end"]-now) if limit else 0
+        return dict(username=g.user["username"],wallet=local_digits(f'{row["wallet_toman"]:,}',g.lang),
+                    plan=PLANS.get(row["plan"]) if limit else None,days=math.ceil(left/86400),limit=limit,used=used,available=max(0,limit-used))
+    @app.get("/")
+    def home():
+        with connect() as db:
             if g.admin:
-                limit=app.config["ADMIN_MAX_DESTINATIONS"]
-                used=db.execute("SELECT count(*) FROM destinations").fetchone()[0]
-            else:
-                limit=MAX_OUTPUTS
-                used=db.execute("SELECT count(*) FROM cluster_destinations WHERE user_id=?",(g.user["id"],)).fetchone()[0]
-        start,end=row["subscription_start"],row["subscription_end"]
-        state="admin" if g.admin else "beta" if end is None else "scheduled" if start is not None and start>now else "expired" if end<=now else "active"
-        left=max(0,end-now) if end is not None else None
-        total=max(0,end-start) if start is not None and end is not None else None
-        def local_date(value):
-            if value is None: return None
-            return display_birth(datetime.fromtimestamp(value,timezone.utc).date().isoformat(),g.lang)
-        account=dict(username=g.user["username"],wallet=local_digits(f'{row["wallet_toman"]:,}',g.lang),
-                     state=state,start=local_date(start),end=local_date(end),
-                     remaining_days=local_digits(left//86400,g.lang) if left is not None else None,
-                     remaining_hours=local_digits(left%86400//3600,g.lang) if left is not None else None,
-                     duration_days=local_digits(math.ceil(total/86400),g.lang) if total is not None else None,
-                     limit=local_digits(limit,g.lang),used=local_digits(used,g.lang),
-                     available=local_digits(max(0,limit-used),g.lang))
-        return render_template("portal.html",page="home",account=account)
-
+                now=int(time.time())
+                stats=dict(users=db.execute("SELECT count(*) FROM users WHERE role='user'").fetchone()[0],
+                    active=db.execute("SELECT count(*) FROM users WHERE role='user' AND plan IN ('bronze','silver','gold','platinum') AND subscription_start<=? AND subscription_end>?",(now,now)).fetchone()[0],
+                    pending=db.execute("SELECT count(*) FROM topups WHERE status='pending'").fetchone()[0],
+                    streams=db.execute("SELECT count(*) FROM cluster_streams WHERE active=1 AND expires>?",(now,)).fetchone()[0])
+                if g.user["role"]=="owner":
+                    stats["sales"]=db.execute("SELECT COALESCE(-sum(amount),0) FROM wallet_entries WHERE kind='subscription'").fetchone()[0]
+                return render_template("portal.html",page="home",stats=stats)
+            return render_template("portal.html",page="home",account=account_summary(db))
     @app.get("/servers")
     def servers():
         return render_template("portal.html",page="servers")
-
     @app.get("/profile")
     def profile():
-        return render_template("portal.html",page="profile")
-
+        with connect() as db:
+            return render_template("portal.html",page="profile",account=None if g.admin else account_summary(db))
     @app.get("/api/nodes")
     def node_status():
-        rows,recommended=node_rows()
-        measured=[n for n in rows if n["online"] and n["load"] is not None]
-        summary={"tx":round(sum(n["tx"] for n in measured),1) if measured else None,
-                 "free":round(sum(n["free_mbps"] for n in measured),1) if measured else None}
-        return jsonify(nodes=rows,recommended=recommended,preferred=g.user["preferred_node"] if g.user else None,summary=summary)
+        rows,recommended,limit=node_rows()
+        measured=[n for n in rows if n["selectable"]]
+        summary={"tx":round(sum(n["tx"] for n in measured)*1000/len(measured)) if measured else None,
+                 "free":round(sum(n["free_mbps"] for n in measured)*1000/len(measured)) if measured else None}
+        return jsonify(nodes=rows,recommended=recommended,can_allocate=bool(limit and not g.admin),preferred=g.user["preferred_node"] if g.user else None,summary=summary)
 
     @app.post("/servers/preference")
     def choose_node():
         if not g.user or g.admin:
             abort(403)
-        rows,recommended=node_rows()
+        rows,recommended,limit=node_rows()
+        if not limit:abort(403)
         value=request.form.get("node","")
         try:
             chosen=recommended if value=="auto" else int(value)
@@ -376,6 +370,7 @@ def install_portal(app, connect, box, password, csrf_secret):
     def manage_node(node_id,action):
         with connect() as db:
             if action=="delete":
+                if db.execute("SELECT 1 FROM nodes WHERE id=? AND is_master=1",(node_id,)).fetchone():abort(403)
                 db.execute("UPDATE users SET preferred_node=NULL WHERE preferred_node=?",(node_id,))
                 db.execute("DELETE FROM nodes WHERE id=?",(node_id,))
             elif action in ("maintenance","enable"):

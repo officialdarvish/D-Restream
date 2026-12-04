@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from flask import abort, g, jsonify, redirect, render_template, request, url_for
 
 RESERVE=8.0
-MAX_OUTPUTS=3
+MAX_OUTPUTS=5
 # Conservative per-user reservation: ingress plus up to three outputs.
 BUDGET=RESERVE*MAX_OUTPUTS*1.1
 LEASE=1800
@@ -22,7 +22,7 @@ def domain_ok(s):
 
 def init_cluster(db):
     columns={r["name"] for r in db.execute("PRAGMA table_info(nodes)")}
-    for name,decl in (("domain","TEXT"),("relay_ready","INTEGER NOT NULL DEFAULT 0"),("active_users","INTEGER NOT NULL DEFAULT 0")):
+    for name,decl in (("domain","TEXT"),("relay_ready","INTEGER NOT NULL DEFAULT 0"),("active_users","INTEGER NOT NULL DEFAULT 0"),("ingest_port","INTEGER NOT NULL DEFAULT 11936"),("is_master","INTEGER NOT NULL DEFAULT 0"),("worker_outputs","INTEGER NOT NULL DEFAULT 3")):
         if name not in columns:
             db.execute("ALTER TABLE nodes ADD COLUMN "+name+" "+decl)
     db.execute("CREATE UNIQUE INDEX IF NOT EXISTS node_domain_unique ON nodes(domain) WHERE domain IS NOT NULL")
@@ -62,14 +62,37 @@ def output_url(platform, server, key):
         raise ValueError()
     return server.rstrip("/")+"/"+key
 
-def candidates(db, now):
-    rows=db.execute("""SELECT n.*, (SELECT count(*) FROM cluster_streams s WHERE s.node_id=n.id AND s.expires>?) AS reserved
-                     FROM nodes n WHERE n.domain IS NOT NULL AND n.relay_ready=1 AND n.maintenance=0 AND n.last_seen>?""",(now,now-20)).fetchall()
-    return sorted([r for r in rows if r["rx"] is not None and r["tx"] is not None and r["cpu"] is not None and r["ram"] is not None
-                   and r["cpu"]<85 and r["ram"]<85 and r["reserved"]<10 and max(r["rx"],r["tx"])+(r["reserved"]+1)*BUDGET<=r["capacity"]*.8],
-                  key=lambda r:((max(r["rx"],r["tx"])+r["reserved"]*BUDGET)/r["capacity"],r["id"]))
+def node_pressure(db,row,now):
+    if any(row[k] is None for k in ("rx","tx","cpu","ram")):return None
+    reserved=db.execute("""SELECT COALESCE(SUM(CASE u.plan WHEN 'bronze' THEN 2 WHEN 'silver' THEN 3 WHEN 'gold' THEN 4 WHEN 'platinum' THEN 5 ELSE 0 END),0)
+        FROM cluster_streams s JOIN users u ON u.id=s.user_id WHERE s.node_id=? AND s.expires>? AND u.subscription_start<=? AND u.subscription_end>?""",(row["id"],now,now,now)).fetchone()[0]
+    # Conservative: reserve all leased outputs on top of current host traffic.
+    return max(row["cpu"],row["ram"],100*(max(row["rx"],row["tx"])+reserved*RESERVE*1.1)/row["capacity"])
+
+def candidates(db,now,outputs=2):
+    rows=db.execute("SELECT * FROM nodes WHERE domain IS NOT NULL AND relay_ready=1 AND maintenance=0 AND last_seen>?",(now-20,)).fetchall()
+    eligible=[]
+    for row in rows:
+        pressure=node_pressure(db,row,now)
+        if pressure is not None and pressure<80 and row["worker_outputs"]>=outputs and max(pressure,100*(max(row["rx"],row["tx"])+outputs*RESERVE*1.1)/row["capacity"])<80 and pressure+100*outputs*RESERVE*1.1/row["capacity"]<=80:
+            eligible.append((pressure,row))
+    return [r for _,r in sorted(eligible,key=lambda v:(v[0],v[1]["id"]))]
+
+def provision_master(connect,domain,capacity):
+    if not domain_ok(domain):raise ValueError("Invalid domain")
+    token=secrets.token_urlsafe(32)
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        row=db.execute("SELECT id FROM nodes WHERE is_master=1").fetchone()
+        if row:
+            nid=row["id"]
+            db.execute("UPDATE nodes SET token_hash=?,domain=?,capacity=?,ingest_port=11937,relay_ready=0 WHERE id=?",(digest(token),domain,capacity,nid))
+        else:
+            nid=db.execute("INSERT INTO nodes(name,region,capacity,token_hash,domain,is_master,ingest_port) VALUES (?,?,?,?,?,1,11937)",("Master","",capacity,digest(token),domain)).lastrowid
+    return str(nid)+"."+token
 
 def install_cluster(app, connect, box):
+    from billing import entitlement
     def node_auth(db):
         match=re.fullmatch(r"Bearer ([0-9]{1,12})\.([A-Za-z0-9_-]{40,100})",request.headers.get("Authorization",""))
         if not match: abort(401)
@@ -116,16 +139,18 @@ def install_cluster(app, connect, box):
             db.execute("BEGIN IMMEDIATE")
             node=node_auth(db)
             nid=node["id"]
-            db.execute("DELETE FROM cluster_streams WHERE expires<=?",(now,))
+            db.execute("DELETE FROM cluster_streams WHERE expires<=? OR user_id IN (SELECT id FROM users WHERE plan IS NULL OR plan NOT IN ('bronze','silver','gold','platinum') OR subscription_start IS NULL OR subscription_start>? OR subscription_end IS NULL OR subscription_end<=?)",(now,now,now))
             db.execute("UPDATE cluster_streams SET active=0 WHERE node_id=?",(nid,))
             for uid in set(active):
                 db.execute("UPDATE cluster_streams SET active=1,expires=? WHERE node_id=? AND user_id=?",(now+LEASE,nid,uid))
             count=db.execute("SELECT count(*) FROM cluster_streams WHERE node_id=? AND active=1",(nid,)).fetchone()[0]
-            db.execute("UPDATE nodes SET last_seen=?,rx=?,tx=?,cpu=?,ram=?,relay_ready=?,active_users=? WHERE id=?",
-                (now,number("rx",1000000),number("tx",1000000),number("cpu",100),number("ram",100),int(data.get("ready") is True),count,nid))
+            db.execute("UPDATE nodes SET last_seen=?,rx=?,tx=?,cpu=?,ram=?,relay_ready=?,active_users=?,worker_outputs=? WHERE id=?",
+                (now,number("rx",1000000),number("tx",1000000),number("cpu",100),number("ram",100),int(data.get("ready") is True),count,5 if data.get("max_outputs")==5 else 3,nid))
             streams=[]
             for row in db.execute("SELECT s.*,u.username FROM cluster_streams s JOIN users u ON u.id=s.user_id WHERE s.node_id=? AND s.expires>?",(nid,now)):
-                targets=[{"id":r["id"],"url":box.decrypt(r["target"]).decode()} for r in db.execute("SELECT id,target FROM cluster_destinations WHERE user_id=? AND enabled=1",(row["user_id"],))]
+                _,limit=entitlement(db,row["user_id"],now)
+                if not limit or limit>(5 if data.get("max_outputs")==5 else 3):continue
+                targets=[{"id":r["id"],"url":box.decrypt(r["target"]).decode()} for r in db.execute("SELECT id,target FROM cluster_destinations WHERE user_id=? AND enabled=1 ORDER BY id LIMIT ?",(row["user_id"],limit))]
                 streams.append(dict(id=row["user_id"],username=row["username"],key=box.decrypt(row["secret"]).decode(),targets=targets))
         return jsonify(streams=streams)
 
@@ -143,6 +168,7 @@ def install_cluster(app, connect, box):
     def cluster_remove():
         with connect() as db:
             row=node_auth(db)
+            if row["is_master"]:abort(403)
             db.execute("UPDATE users SET preferred_node=NULL WHERE preferred_node=?",(row["id"],))
             db.execute("DELETE FROM nodes WHERE id=?",(row["id"],))
         return jsonify(ok=True)
@@ -151,9 +177,11 @@ def install_cluster(app, connect, box):
     def my_stream():
         if not g.user or g.admin: abort(403)
         with connect() as db:
-            row=db.execute("SELECT s.*,n.domain,COALESCE(n.last_seen,0) AS last_seen FROM cluster_streams s JOIN nodes n ON n.id=s.node_id WHERE user_id=? AND expires>?",(g.user["id"],int(time.time()))).fetchone()
-            outputs=db.execute("SELECT id,platform,enabled FROM cluster_destinations WHERE user_id=?",(g.user["id"],)).fetchall()
-        return render_template("cluster.html",page="my_stream",assignment=row,key=box.decrypt(row["secret"]).decode() if row else "",outputs=outputs,now=int(time.time()))
+            row=db.execute("SELECT s.*,n.domain,n.ingest_port,COALESCE(n.last_seen,0) AS last_seen FROM cluster_streams s JOIN nodes n ON n.id=s.node_id WHERE user_id=? AND expires>?",(g.user["id"],int(time.time()))).fetchone()
+            _,limit=entitlement(db,g.user["id"])
+            if not limit:row=None
+            outputs=db.execute("SELECT id,platform,enabled FROM cluster_destinations WHERE user_id=? ORDER BY id",(g.user["id"],)).fetchall()
+        return render_template("cluster.html",page="my_stream",assignment=row,key=box.decrypt(row["secret"]).decode() if row else "",outputs=outputs,limit=limit,now=int(time.time()))
 
     @app.post("/my-stream/allocate")
     def allocate_stream():
@@ -164,6 +192,8 @@ def install_cluster(app, connect, box):
         with connect() as db:
             db.execute("BEGIN IMMEDIATE")
             db.execute("DELETE FROM cluster_streams WHERE expires<=?",(now,))
+            _,limit=entitlement(db,uid,now)
+            if not limit:return redirect(url_for("subscriptions"),303)
             old=db.execute("SELECT * FROM cluster_streams WHERE user_id=?",(uid,)).fetchone()
             if old:
                 # A lease is sticky; never silently move a broadcast.
@@ -171,7 +201,7 @@ def install_cluster(app, connect, box):
                     db.execute("UPDATE cluster_streams SET expires=? WHERE user_id=?",(now+LEASE,uid))
                     return redirect(url_for("my_stream"),303)
                 abort(409)
-            rows=candidates(db,now)
+            rows=candidates(db,now,limit)
             if desired!="auto": rows=[r for r in rows if str(r["id"])==desired]
             if not rows: abort(409)
             nid=rows[0]["id"]
@@ -194,7 +224,9 @@ def install_cluster(app, connect, box):
         except (ValueError,TypeError): abort(400)
         with connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            if db.execute("SELECT count(*) FROM cluster_destinations WHERE user_id=?",(g.user["id"],)).fetchone()[0]>=MAX_OUTPUTS: abort(409)
+            _,limit=entitlement(db,g.user["id"])
+            if not limit:abort(403)
+            if db.execute("SELECT count(*) FROM cluster_destinations WHERE user_id=?",(g.user["id"],)).fetchone()[0]>=limit: abort(409)
             db.execute("INSERT INTO cluster_destinations(user_id,platform,target) VALUES (?,?,?)",(g.user["id"],platform,box.encrypt(target.encode())))
         return redirect(url_for("my_stream"),303)
 
@@ -202,6 +234,11 @@ def install_cluster(app, connect, box):
     def stream_destination_change(i,action):
         if not g.user or g.admin: abort(403)
         with connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if action=="enable":
+                _,limit=entitlement(db,g.user["id"])
+                if not limit:abort(403)
+                if db.execute("SELECT count(*) FROM cluster_destinations WHERE user_id=? AND enabled=1 AND id!=?",(g.user["id"],i)).fetchone()[0]>=limit:abort(409)
             if action=="delete": result=db.execute("DELETE FROM cluster_destinations WHERE id=? AND user_id=?",(i,g.user["id"]))
             elif action in ("enable","disable"): result=db.execute("UPDATE cluster_destinations SET enabled=? WHERE id=? AND user_id=?",(int(action=="enable"),i,g.user["id"]))
             else: abort(404)

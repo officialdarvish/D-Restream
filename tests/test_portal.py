@@ -29,8 +29,8 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art"',html)
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
-                    self.assertIn('portal.css?v=075',html)
-                    self.assertIn('v0.7.5',html)
+                    self.assertIn('portal.css?v=080',html)
+                    self.assertIn('v0.8.0',html)
                     self.assertIn('auth.js?v=075',html)
                     self.assertIn('class="auth-page auth-premium"',html)
                     self.assertIn('class="wide auth-submit"',html)
@@ -55,17 +55,17 @@ class PortalTest(unittest.TestCase):
         with connect() as db:
             db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",("dashuser","A","B","2000-01-01","dash@example.com",PH.hash("test-user-password"),1))
             now=int(time.time())
-            db.execute("UPDATE users SET wallet_toman=125000,subscription_start=?,subscription_end=? WHERE username='dashuser'",(now-86400,now+86400*5+3600))
+            db.execute("UPDATE users SET wallet_toman=125000,plan='bronze',subscription_start=?,subscription_end=? WHERE username='dashuser'",(now-86400,now+86400*5+3600))
         self.assertEqual(self.sign_in("dashuser","test-user-password").status_code,303)
         response=self.client.get("/?lang=en",base_url=self.base)
         self.assertEqual(response.status_code,200)
         html=response.get_data(as_text=True)
-        for label in ("dashuser","125,000","Toman","Available outputs","Total duration","5 days"):
+        for label in ("dashuser","Bronze","6 days"):
             self.assertIn(label,html)
         self.assertNotIn("Message bank",html)
         with connect() as db:
             db.execute("UPDATE users SET subscription_start=NULL,subscription_end=NULL,wallet_toman=0 WHERE username='dashuser'")
-        self.assertIn("Beta access",self.client.get("/?lang=en",base_url=self.base).get_data(as_text=True))
+        self.assertIn("No subscription",self.client.get("/?lang=en",base_url=self.base).get_data(as_text=True))
     def test_guest_and_owner(self):
         self.assertEqual(self.client.get("/",base_url=self.base).status_code,302)
         self.assertEqual(self.client.get("/api/status",base_url=self.base).status_code,401)
@@ -92,7 +92,7 @@ class PortalTest(unittest.TestCase):
         self.sign_in("Darvish","test-admin-secret")
         data=self.client.get("/api/nodes",base_url=self.base).get_json()
         self.assertIsNone(data["recommended"])
-        self.assertEqual(data["nodes"][0]["load"],2.0)
+        self.assertEqual(data["nodes"][0]["load"],10.0)
         self.assertNotIn("token_hash",data["nodes"][0])
     def test_calendars(self):
         today=date(2026,12,4)
@@ -164,6 +164,9 @@ class PortalTest(unittest.TestCase):
             self.assertEqual(r.status_code,200)
             with connect() as db:
                 db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",("allocuser","A","B","2000-01-01","alloc@example.com",PH.hash("test-user-password"),1))
+            with connect() as db:
+                import time
+                db.execute("UPDATE users SET plan='bronze',subscription_start=?,subscription_end=? WHERE username='allocuser'",(int(time.time())-1,int(time.time())+86400))
             self.assertEqual(self.sign_in("allocuser","test-user-password").status_code,303)
             with connect() as db:
                 csrf=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]

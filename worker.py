@@ -94,7 +94,7 @@ def reconcile(desired, ready):
     wanted={}
     for path,s in desired.items():
         if path not in ready: continue
-        for t in s["targets"][:3]:
+        for t in s["targets"][:5]:
             wanted[(path,t["id"])]=t["url"]
     for k,j in list(jobs.items()):
         if wanted.get(k)!=j[1] or j[0].poll() is not None:
@@ -135,7 +135,7 @@ def main():
             with LOCK: current=dict(allowed)
             active=[v["id"] for k,v in current.items() if k in ready]
             try:
-                result=call(endpoint+"/api/cluster/poll",dict(metrics,active=active,ready=media_ready),conf["token"])
+                result=call(endpoint+"/api/cluster/poll",dict(metrics,active=active,ready=media_ready,max_outputs=5),conf["token"])
                 desired={"live/"+s["key"]:s for s in result["streams"] if re.fullmatch(r"[A-Za-z0-9_-]{43}",s["key"])}
                 with LOCK: allowed=desired;last_contact=time.monotonic()
             except Exception:
