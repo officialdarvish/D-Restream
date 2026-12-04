@@ -1,4 +1,4 @@
-"""Shared stream-copy sender for admin panel and all cluster workers."""
+"""Shared sender: stream copy by default; dedicated Kick compatibility encode."""
 import re
 import subprocess
 import threading
@@ -34,15 +34,51 @@ def error_category(line):
     )
     return next((code for code, pattern in rules if re.search(pattern, message)), "unknown")
 
-def relay_command(source, target=None, *, hls_dir=None):
+def kick_server(server):
+    """Normalize only official Kick ingest hosts, never arbitrary destinations."""
+    p = urlsplit(server.strip())
+    host = p.hostname or ""
+    if (p.scheme != "rtmps" or not re.fullmatch(r"[a-z0-9-]+\.global-contribute\.live-video\.net", host)
+            or p.username is not None or p.password is not None or p.query or p.fragment
+            or p.port not in (None, 443) or p.path.rstrip("/") not in ("", "/app")):
+        raise ValueError("Invalid Kick ingest endpoint")
+    return "rtmps://" + host + ":443/app"
+
+def kick_target(target):
+    # Also repair legacy destinations stored with only the host and stream key.
+    server, key = target.rsplit("/", 1)
+    if not re.fullmatch(r"[A-Za-z0-9_=-]+", key):
+        raise ValueError("Invalid Kick stream key")
+    return kick_server(server) + "/" + key
+
+def kick_encode_options():
+    # Keep aspect ratio, avoid upscaling, enforce even dimensions and a fixed
+    # 30 fps cadence. Bound encoder threads to reduce contention on small VPSes.
+    return [
+        "-filter_threads", "1",
+        "-vf", "scale=w='min(1280,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,fps=30",
+        "-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency",
+        "-threads:v", "2", "-profile:v", "main", "-pix_fmt", "yuv420p",
+        "-b:v", "4500k", "-minrate", "4500k", "-maxrate", "4500k", "-bufsize", "9000k",
+        "-x264-params", "nal-hrd=cbr:force-cfr=1:scenecut=0",
+        "-g", "60", "-keyint_min", "60", "-sc_threshold", "0", "-bf", "0",
+        "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
+    ]
+
+def relay_command(source, target=None, *, hls_dir=None, platform=None):
     if urlsplit(source).scheme != "rtsp":
         raise ValueError("Unsupported input protocol")
     if (target is None) == (hls_dir is None):
         raise ValueError("Exactly one output required")
     args = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
             "-rtsp_transport", "tcp", "-timeout", "10000000", "-i", source,
-            "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy",
-            "-stats_period", "1", "-progress", "pipe:1", "-nostats"]
+            "-map", "0:v:0", "-map", "0:a:0?"]
+    if platform == "kick" and hls_dir is None:
+        target = kick_target(target)
+        args += kick_encode_options()
+    else:
+        args += ["-c", "copy"]
+    args += ["-stats_period", "1", "-progress", "pipe:1", "-nostats"]
     if hls_dir is not None:
         return args + ["-f", "hls", "-hls_time", "2", "-hls_list_size", "5",
                        "-hls_flags", "delete_segments+temp_file+omit_endlist",
@@ -57,7 +93,7 @@ def relay_command(source, target=None, *, hls_dir=None):
     return args + [target]
 
 class Relay:
-    def __init__(self, source, target=None, hls_dir=None):
+    def __init__(self, source, target=None, hls_dir=None, platform=None):
         self.error = None
         self.last = 0.0
         self.frames = 0
@@ -68,7 +104,7 @@ class Relay:
         self.sample_bytes = None
         self.stats_lock = threading.Lock()
         self.started = time.monotonic()
-        args = relay_command(source, target, hls_dir=hls_dir)
+        args = relay_command(source, target, hls_dir=hls_dir, platform=platform)
         self.proc = subprocess.Popen(args, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, text=True, errors="replace", bufsize=1)
         threading.Thread(target=self.read_progress, daemon=True).start()
