@@ -1,5 +1,5 @@
 """Authorized relay worker. No inbound management socket beyond loopback."""
-import json, os, re, secrets, time, threading, subprocess, urllib.request, urllib.error, ipaddress, socket
+import json, os, re, secrets, time, threading, subprocess, urllib.request, urllib.error, ipaddress, socket, hashlib, hmac, base64
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
@@ -15,10 +15,13 @@ status={"ready":False,"users":[]}
 jobs={}
 retry={}
 samples={}
+api_secret=""
+reader_secret=""
 
 def call(url, data=None, token=None, timeout=4):
     headers={"Content-Type":"application/json"}
     if token: headers["Authorization"]="Bearer "+token
+    elif url.startswith(API+"/"): headers["Authorization"]="Basic "+base64.b64encode(("api:"+api_secret).encode()).decode()
     req=urllib.request.Request(url,data=json.dumps(data).encode() if data is not None else None,headers=headers)
     with OPENER.open(req,timeout=timeout) as response:
         return json.loads(response.read(2*1024*1024))
@@ -40,7 +43,10 @@ class Handler(BaseHTTPRequestHandler):
             d=json.loads(self.rfile.read(n))
             with LOCK:
                 valid=time.monotonic()-last_contact<20 and d.get("path") in allowed
-            if valid and (d.get("action")=="publish" and d.get("protocol")=="rtmp" or d.get("action")=="read" and d.get("protocol")=="rtsp" and d.get("ip") in ("127.0.0.1","::1")):
+            local=d.get("ip") in ("127.0.0.1","::1")
+            if local and d.get("action")=="api" and d.get("user")=="api" and hmac.compare_digest(str(d.get("password","")),api_secret):
+                return self.reply(200)
+            if valid and (d.get("action")=="publish" and d.get("protocol") in ("rtmp","rtmps") or d.get("action")=="read" and d.get("protocol")=="rtsp" and local and d.get("user")=="reader" and hmac.compare_digest(str(d.get("password","")),reader_secret)):
                 return self.reply(200)
         except Exception: pass
         self.reply(403)
@@ -57,8 +63,11 @@ def kick(row):
     source=row.get("source") or {}
     sid=source.get("id","")
     if source.get("type") in ("rtmpConn","rtmpsConn") and re.fullmatch(r"[a-fA-F0-9-]{36}",sid):
-        try: call(API+"/rtmpconns/kick/"+sid,{},timeout=2)
-        except Exception: pass
+        for route in ("rtmpsconns","rtmpconns"):
+            try:
+                call(API+"/"+route+"/kick/"+sid,{},timeout=2)
+                break
+            except Exception: pass
 
 def stop(job):
     proc=job[0]
@@ -94,7 +103,7 @@ def reconcile(desired, ready):
         if k in jobs or retry.get(k,0)>now: continue
         retry[k]=now+10
         if not safe_output(url): continue
-        cmd=["ffmpeg","-nostdin","-hide_banner","-loglevel","error","-rtsp_transport","tcp","-i","rtsp://127.0.0.1:18554/"+k[0],"-map","0:v:0","-map","0:a:0?","-c","copy","-f","flv"]
+        cmd=["ffmpeg","-nostdin","-hide_banner","-loglevel","error","-rtsp_transport","tcp","-i","rtsp://reader:"+reader_secret+"@127.0.0.1:18554/"+k[0],"-map","0:v:0","-map","0:a:0?","-c","copy","-f","flv"]
         if url.startswith("rtmps:"): cmd+=["-tls_verify","1"]
         try: jobs[k]=(subprocess.Popen(cmd+[url],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL),url)
         except OSError: pass
@@ -102,8 +111,10 @@ def reconcile(desired, ready):
         if k not in wanted: retry.pop(k,None)
 
 def main():
-    global allowed,last_contact,status
+    global allowed,last_contact,status,api_secret,reader_secret
     conf=json.loads((Path(os.environ["CREDENTIALS_DIRECTORY"])/"node.json").read_text())
+    api_secret=hmac.new(conf["token"].encode(),b"local-api",hashlib.sha256).hexdigest()
+    reader_secret=hmac.new(conf["token"].encode(),b"local-reader",hashlib.sha256).hexdigest()
     endpoint=conf["endpoint"].rstrip("/")
     p=urlsplit(endpoint)
     if p.scheme!="https" or not p.hostname or p.username or p.password or p.query or p.fragment or p.path: raise ValueError("Invalid master URL")
@@ -136,7 +147,7 @@ def main():
             for row in rows:
                 path=row["name"]
                 if not row.get("ready"): continue
-                count=row.get("bytesReceived")
+                count=row.get("inboundBytes",row.get("bytesReceived"))
                 old=samples.get(path)
                 samples[path]=(time.monotonic(),count)
                 excessive=type(count) is int and old and type(old[1]) is int and count>=old[1] and (count-old[1])*8/max(time.monotonic()-old[0],.1)>8_800_000

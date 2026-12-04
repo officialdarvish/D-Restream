@@ -45,7 +45,7 @@ def issue_code(connect):
 
 def output_url(platform, server, key):
     # No arbitrary outbound targets for public accounts; restrict ports/hosts.
-    if not isinstance(server,str) or not isinstance(key,str) or len(server)+len(key)>800:
+    if not isinstance(server,str) or not isinstance(key,str) or len(server)+len(key)>800 or any(c.isspace() or ord(c)<32 or ord(c)==127 for c in server):
         raise ValueError()
     if not re.fullmatch(r"[A-Za-z0-9_=-]+",key):
         raise ValueError()
@@ -76,6 +76,11 @@ def install_cluster(app, connect, box):
         row=db.execute("SELECT * FROM nodes WHERE id=? AND domain IS NOT NULL",(int(match[1]),)).fetchone()
         if not row or not hmac.compare_digest(row["token_hash"],digest(match[2])): abort(401)
         return row
+
+    @app.post("/admin/cluster/enrollment")
+    def create_enrollment():
+        if not g.admin: abort(403)
+        return render_template("portal.html",page="enroll",node_token=issue_code(connect))
 
     @app.post("/api/cluster/enroll")
     def cluster_enroll():

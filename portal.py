@@ -282,7 +282,7 @@ def install_portal(app, connect, box, password, csrf_secret):
             d["online"]=bool(r["last_seen"] and now-r["last_seen"]<20)
             d["load"]=round(max(r["rx"],r["tx"])/r["capacity"]*100,1) if d["online"] and r["rx"] is not None and r["tx"] is not None else None
             if not d["online"]:
-                for k in ("rx","tx","cpu","ram"): d[k]=None
+                for k in ("rx","tx","cpu","ram","active_users"): d[k]=None
             d["free_mbps"]=round(max(0,r["capacity"]-max(r["rx"],r["tx"])),1) if d["load"] is not None else None
             d["selectable"]=r["id"] in eligible
             result.append(d)

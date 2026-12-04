@@ -269,3 +269,5 @@ Kick and Twitch targets per user. Administrator's legacy destination manager
 is unchanged. Aparat, TeleLive, custom targets, per-user preview/FPS, hard
 bandwidth enforcement and automatic failover require additional validation.
 Do not expose to untrusted public users without integration/security testing.
+
+The Servers page can issue the same single-use enrollment code as the master CLI. Node media control and RTSP reader access require derived local credentials in addition to loopback-only binding. Actual Internet bandwidth and full relay integration remain to be tested.

@@ -11,8 +11,7 @@ cat > "$root/runtime/node/mediamtx.yml" <<'EOF'
 logLevel: error
 authMethod: http
 authHTTPAddress: http://127.0.0.1:19090/auth
-authHTTPExclude:
-  - action: api
+authHTTPExclude: []
 api: true
 apiAddress: 127.0.0.1:19997
 rtsp: true
@@ -47,4 +46,5 @@ services:
     logging:
       options: {max-size: "10m", max-file: "2"}
 EOF
+docker compose -p d-restream-node -f "$root/runtime/node/compose.yaml" config --quiet
 docker compose -p d-restream-node -f "$root/runtime/node/compose.yaml" up -d --force-recreate

@@ -81,6 +81,10 @@ username=officialdarvish
 EOF
     cd /
     rm -rf /opt/d-restream /etc/d-restream-node /etc/d-restream /usr/local/lib/d-restream-worker
+    for cmd in /usr/local/bin/d /usr/local/bin/d-restream; do
+        if [[ -L "$cmd" && "$(readlink "$cmd")" == /usr/local/lib/d-restream-cli/cli.sh ]]; then rm -f "$cmd"; fi
+    done
+    rm -rf /usr/local/lib/d-restream-cli
     echo "Node revoked and local project removed. Shared packages and certificate lineage retained."
     exit 0
 }
@@ -95,7 +99,7 @@ menu)
             read -rp 'Select: ' choice
             case "$choice" in
                 1) update;; 2) change_domain;; 3) status;;
-                4) curl -fsS http://127.0.0.1:19090/status | python3 -c 'import json,sys;d=json.load(sys.stdin);print({k:v for k,v in d.items() if k!="users"})';;
+                4) curl -fsS http://127.0.0.1:19090/status | python3 -c 'import json,sys;d=json.load(sys.stdin);print(json.dumps(dict({k:v for k,v in d.items() if k!="users"}, utilization_percent=round(max(d["rx"],d["tx"])/d["capacity"]*100,1) if d.get("capacity") and "rx" in d and "tx" in d else None),indent=2))';;
                 5) curl -fsS http://127.0.0.1:19090/status | python3 -c 'import json,sys;print(json.dumps(json.load(sys.stdin).get("users",[]),indent=2))';;
                 6) remove_node;; 0) exit 0;; *) echo "Invalid selection";;
             esac
