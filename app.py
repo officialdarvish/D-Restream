@@ -42,7 +42,6 @@ LOCK = threading.RLock()
 jobs = {}
 retry = {}
 relay_errors = {}
-kick_tiers = {}
 online = None
 MAX_DESTINATIONS = 20
 app.config["ADMIN_MAX_DESTINATIONS"] = MAX_DESTINATIONS
@@ -110,9 +109,9 @@ def input_sample():
         return None
 
 class Relay(SharedRelay):
-    def __init__(self, target=None, hls_dir=None, platform=None, kick_tier=0):
+    def __init__(self, target=None, hls_dir=None, platform=None):
         source = "rtsp://reader:" + quote(READER, safe="") + "@media:8554/live/input"
-        super().__init__(source, target=target, hls_dir=hls_dir, platform=platform, kick_tier=kick_tier)
+        super().__init__(source, target=target, hls_dir=hls_dir, platform=platform)
 
 
 class Preview:
@@ -172,18 +171,12 @@ def supervise():
                     except Exception:
                         preview_retry = now + 10
                 enabled = {r["id"]: r for r in db.execute("SELECT * FROM destinations WHERE enabled=1")}
-                if live is not True: kick_tiers.clear()
-                for i in list(kick_tiers):
-                    if i not in enabled: kick_tiers.pop(i,None)
                 for i, job in list(jobs.items()):
                     admin_output(db,job,wall_now)
-                    slower = job.fallback_needed(now)
-                    stalled = job.stalled(now) or slower
+                    stalled = job.stalled(now)
                     if i not in enabled or live is not True or job.proc.poll() is not None or stalled:
                         failed = i in enabled and live is True
                         if failed:
-                            if enabled[i]["platform"]=="kick" and (slower or stalled or job.error=="closed"):
-                                kick_tiers[i]=1
                             relay_errors[i] = "stalled" if stalled and job.proc.poll() is None else (job.error or "unknown")
                             app.logger.warning("Relay destination %s: %s", i, relay_errors[i])
                         else:
@@ -196,7 +189,7 @@ def supervise():
                     for i, row in enabled.items():
                         if i not in jobs and now >= retry.get(i, 0):
                             try:
-                                jobs[i] = Relay(BOX.decrypt(row["target"]).decode(), platform=row["platform"], kick_tier=kick_tiers.get(i,0))
+                                jobs[i] = Relay(BOX.decrypt(row["target"]).decode(), platform=row["platform"])
                             except Exception:
                                 relay_errors[i] = "start"
                                 app.logger.warning("Relay destination %s: start", i)
@@ -244,7 +237,7 @@ def api_status():
             error = relay_errors.get(r["id"]) if r["enabled"] and online is True and not (health and health["state"]=="sending") else None
             if error:
                 status = "در حال تلاش مجدد"
-            profile=("kick-480" if kick_tiers.get(r["id"],0) else "kick-720") if r["platform"]=="kick" else "copy"
+            profile="copy"
             destinations[str(r["id"])] = dict(stats, status=status, error=error, error_label=ERROR_LABELS.get(error),profile=profile)
         fps = preview.relay.stats()["fps"] if preview and online else None
         return jsonify(online=online, fps=fps, kbps=input_kbps,
@@ -336,7 +329,6 @@ def change(i, action):
                         admin_output(usage_db,job,int(time.time()))
                 retry.pop(i,None)
                 relay_errors.pop(i,None)
-                kick_tiers.pop(i,None)
         return redirect(url_for("index",page="destinations",edit_notice="saved"),303)
     with LOCK, connect() as db:
         if action in ("enable", "disable"):
@@ -354,7 +346,6 @@ def change(i, action):
                 admin_output(db,job,int(time.time()))
         retry.pop(i, None)
         relay_errors.pop(i,None)
-        kick_tiers.pop(i,None)
     return redirect(url_for("index", page="destinations"), code=303)
 
 if __name__ == "__main__":
