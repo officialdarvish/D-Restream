@@ -361,3 +361,11 @@ unreachable nodes may cause undercount; retries are deduplicated and the
 worker retry buffer is bounded and in-memory. Deltas are dated when received.
 The existing Iran ingress quota/billing behavior is unchanged.
 Update the master first and each remote relay worker to enable egress reporting.
+
+
+## v0.8.16 — destination edit regression test
+Update the administrator destination edit regression test to use official-format
+Kick ingest fixtures, explicitly assert that invalid endpoints do not stop the
+existing relay or change its target, and verify normalization and final usage
+accounting when a valid replacement stops only the selected relay. Production
+relay, billing and traffic-statistics behavior is unchanged.
