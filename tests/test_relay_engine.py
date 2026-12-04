@@ -52,19 +52,17 @@ class RelayEngineTest(unittest.TestCase):
         relay.read_errors()
         self.assertEqual(relay.error, "tls")
 
-    def test_kick_compatibility(self):
+    def test_kick_passthrough(self):
         target="rtmps://abc.global-contribute.live-video.net/key"
-        c=relay_command("rtsp://media/live/input",target,platform="kick")
+        source="rtsp://media/live/input"
+        c=relay_command(source,target,platform="kick")
         self.assertEqual(c[-1],"rtmps://abc.global-contribute.live-video.net:443/app/key")
-        for flag,value in (("-c:v","libx264"),("-b:v","4500k"),("-maxrate","4500k"),
-                           ("-minrate","4500k"),("-g","60"),("-ar","48000"),
-                           ("-ac","2"),("-c:a","aac"),("-tls_verify","1")):
-            self.assertEqual(c[c.index(flag)+1],value)
-        self.assertIn("min(source_fps,30)",c[c.index("-vf")+1])
-        self.assertEqual(c[c.index("-force_key_frames")+1],"expr:gte(t,n_forced*2)")
-        self.assertNotIn("copy",c)
-        other=relay_command("rtsp://media/live/input","rtmps://abc.global-contribute.live-video.net/app/key",platform="twitch")
-        self.assertEqual(other[other.index("-c")+1],"copy")
+        self.assertEqual(c[c.index("-c")+1],"copy")
+        self.assertEqual(c[c.index("-tls_verify")+1],"1")
+        for flag in ("-vf","-af","-c:v","-c:a","-b:v","-b:a","-r","-s",
+                     "-maxrate","-minrate","-bufsize","-g","-ar","-ac","-pix_fmt","-force_key_frames"):
+            self.assertNotIn(flag,c)
+        self.assertEqual(c,relay_command(source,c[-1],platform="twitch"))
     def test_kick_normalizes_and_restricts(self):
         expected="rtmps://abc.global-contribute.live-video.net:443/app/key"
         for u in ("rtmps://abc.global-contribute.live-video.net/key",
@@ -76,12 +74,12 @@ class RelayEngineTest(unittest.TestCase):
                   "rtmps://abc.global-contribute.live-video.net.evil.test/app/key",
                   "rtmps://abc.global-contribute.live-video.net/app/app/key"):
             with self.assertRaises(ValueError): kick_target(u)
-    def test_kick_fallback(self):
-        c=relay_command("rtsp://media/live/input","rtmps://abc.global-contribute.live-video.net/app/key",platform="kick",kick_tier=1)
-        self.assertIn("min(854,iw)",c[c.index("-vf")+1])
-        self.assertEqual(c[c.index("-b:v")+1],"2500k")
-        self.assertEqual(c[c.index("-preset")+1],"superfast")
-        self.assertEqual(c[c.index("-tls_verify")+1],"1")
+    def test_kick_retry_keeps_stream_copy(self):
+        source="rtsp://media/live/input"
+        target="rtmps://abc.global-contribute.live-video.net/app/key"
+        self.assertEqual(relay_command(source,target,platform="kick"),
+                         relay_command(source,target,platform="kick"))
+        self.assertFalse(hasattr(Relay,"fallback_needed"))
     def test_watchdog(self):
         relay=Relay.__new__(Relay)
         relay.started=10
