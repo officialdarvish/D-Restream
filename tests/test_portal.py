@@ -19,6 +19,16 @@ class PortalTest(unittest.TestCase):
         self.client.get("/login",base_url=self.base)
         token=self.client.get_cookie("dr_guest").value
         return self.client.post("/login",base_url=self.base,data={"username":username,"password":password,"csrf":token})
+    def test_auth_motion_both_languages(self):
+        for route in ("/login", "/register"):
+            for lang, spacing in (("fa", "0"), ("en", "0.7")):
+                with self.subTest(route=route, lang=lang):
+                    response=self.client.get(route+"?lang="+lang,base_url=self.base)
+                    self.assertEqual(response.status_code,200)
+                    html=response.get_data(as_text=True)
+                    self.assertIn('class="auth-motion-art"',html)
+                    self.assertIn('letter-spacing="'+spacing+'"',html)
+                    self.assertIsNotNone(self.client.get_cookie("dr_guest"))
     def test_guest_and_owner(self):
         self.assertEqual(self.client.get("/",base_url=self.base).status_code,302)
         self.assertEqual(self.client.get("/api/status",base_url=self.base).status_code,401)
