@@ -33,7 +33,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
                     self.assertIn('portal.css?v=088',html)
-                    self.assertIn('v0.8.10',html)
+                    self.assertIn('v0.8.11',html)
                     self.assertIn('auth.js?v=085',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
@@ -67,7 +67,7 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(response.status_code,200)
         html=response.get_data(as_text=True)
         self.assertIn('class="panel-ui"',html)
-        self.assertIn("/static/panel.css?v=0810",html)
+        self.assertIn("/static/panel.css?v=0811",html)
         self.assertIn("membership-orbit",html)
         for label in ("dashuser","Bronze","<strong>6</strong>","days remaining"):
             self.assertIn(label,html)
@@ -182,7 +182,7 @@ class PortalTest(unittest.TestCase):
             self.assertEqual(db.execute("SELECT count(*) FROM extension_audit WHERE batch=?",(data["nonce"],)).fetchone()[0],1)
         self.assertEqual(self.client.post("/admin/subscriptions",base_url=self.base,data={"csrf":token,"scope":"all","days":"5","nonce":secrets.token_urlsafe(24)}).status_code,400)
     def test_aurora_panel_styles(self):
-        r=self.client.get("/static/panel.css?v=0810",base_url=self.base)
+        r=self.client.get("/static/panel.css?v=0811",base_url=self.base)
         self.assertEqual(r.status_code,200)
         self.assertIn(".panel-ui",r.get_data(as_text=True))
         self.assertIn("public",r.headers["Cache-Control"])
@@ -194,7 +194,7 @@ class PortalTest(unittest.TestCase):
                     self.assertEqual(r.status_code,200)
                     html=r.get_data(as_text=True)
                     self.assertIn('class="panel-ui"',html)
-                    self.assertIn("/static/panel.css?v=0810",html)
+                    self.assertIn("/static/panel.css?v=0811",html)
                     self.assertIn('id="panel-sidebar"',html)
                     self.assertIn('class="sidebar-profile"',html)
                     self.assertNotIn('class="panel-header"',html)
@@ -312,6 +312,29 @@ class PortalTest(unittest.TestCase):
             db.execute("UPDATE users SET subscription_end=? WHERE id=?",(now-1,uid))
         self.assertEqual(self.client.post(path,base_url=self.base,data=data).status_code,403)
         with connect() as db:db.execute("DELETE FROM cluster_destinations WHERE id IN (?,?)",(i,other_id))
+    def test_obs_viewer_link(self):
+        from unittest.mock import patch
+        from app import BOX
+        import re
+        self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
+        with connect() as db:
+            uid=db.execute("SELECT id FROM users WHERE role='owner'").fetchone()[0]
+            csrf=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
+            db.execute("INSERT OR IGNORE INTO audience_channels(user_id,platform,channel) VALUES (?,'kick','obs-test')",(uid,))
+            cid=db.execute("SELECT id FROM audience_channels WHERE user_id=? AND channel='obs-test'",(uid,)).fetchone()[0]
+        path="/audience/"+str(cid)+"/overlay"
+        self.assertEqual(self.client.post(path,base_url=self.base,data={"csrf":"wrong"}).status_code,403)
+        self.assertEqual(self.client.post(path,base_url=self.base,data={"csrf":csrf,"action":"generate"}).status_code,303)
+        with connect() as db:
+            token=BOX.decrypt(db.execute("SELECT token FROM audience_overlays WHERE channel_id=?",(cid,)).fetchone()[0]).decode()
+        guest=app.test_client()
+        self.assertEqual(guest.get("/obs/viewers/"+token,base_url=self.base).status_code,200)
+        with patch("audience.measure",return_value={"state":"live","viewers":23}):
+            r=guest.get("/api/obs/viewers/"+token,base_url=self.base)
+            self.assertEqual(r.json["viewers"],23)
+        self.assertEqual(self.client.post(path,base_url=self.base,data={"csrf":csrf,"action":"revoke"}).status_code,303)
+        self.assertEqual(guest.get("/api/obs/viewers/"+token,base_url=self.base).status_code,404)
+        with connect() as db:db.execute("DELETE FROM audience_channels WHERE id=?",(cid,))
     def test_guest_and_owner(self):
         self.assertEqual(self.client.get("/",base_url=self.base).status_code,302)
         self.assertEqual(self.client.get("/api/status",base_url=self.base).status_code,401)

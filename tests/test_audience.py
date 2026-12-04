@@ -18,3 +18,22 @@ class AudienceTests(unittest.TestCase):
         mock.return_value={"data":[{"stream":{"is_live":True,"viewer_count":0}}]}
         self.assertIsNone(measure("kick","someuser",{"kick_token":"token"})["viewers"])
         self.assertEqual(measure("youtube","abcdefghijk",{})["state"],"unconfigured")
+
+    def test_aparat_and_kick_docks(self):
+        from audience import dock_link
+        self.assertEqual(parse_channel("https://www.aparat.com/streamer/live"),("aparat","streamer"))
+        self.assertEqual(dock_link("kick","streamer","example.com"),"https://kick.com/popout/streamer/chat")
+        self.assertEqual(dock_link("aparat","streamer","example.com"),"https://www.aparat.com/streamer/live/cockpit")
+        self.assertIsNone(measure("aparat","streamer",{})["viewers"])
+    @patch("audience.OPENER.open")
+    def test_app_token_cache(self,op):
+        from audience import app_token,TOKENS
+        import json
+        TOKENS.clear()
+        op.return_value.__enter__.return_value.read.return_value=json.dumps({"access_token":"fake-token","expires_in":3600}).encode()
+        creds={"kick_client":"test-client","kick_secret":"test-secret"}
+        self.assertEqual(app_token("kick",creds),"fake-token")
+        self.assertEqual(app_token("kick",creds),"fake-token")
+        self.assertEqual(op.call_count,1)
+        self.assertEqual(op.call_args.args[0].full_url,"https://id.kick.com/oauth/token")
+        TOKENS.clear()

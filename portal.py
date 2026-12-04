@@ -112,7 +112,7 @@ def init_portal(db, initial_password):
 def install_portal(app, connect, box, password, csrf_secret):
     serializer = URLSafeTimedSerializer(csrf_secret, salt="drestream-guest")
     public = {"login", "register", "static", "node_heartbeat", "check_username","cluster_enroll","cluster_poll","cluster_domain","cluster_remove"}
-    user_routes = {"audience","audience_add","audience_remove","audience_credentials","audience_status","telegram_link","telegram_code","telegram_unlink","transactions","card_order","card_detail","card_cancel","subscriptions","traffic_shop","home", "profile", "servers", "node_status", "choose_node", "logout", "static","my_stream","user_destinations","allocate_stream","release_stream","stream_destination","stream_destination_change"}
+    user_routes = {"audience_overlay","audience","audience_add","audience_remove","audience_credentials","audience_status","telegram_link","telegram_code","telegram_unlink","transactions","card_order","card_detail","card_cancel","subscriptions","traffic_shop","home", "profile", "servers", "node_status", "choose_node", "logout", "static","my_stream","user_destinations","allocate_stream","release_stream","stream_destination","stream_destination_change"}
     common_nav=[("home","▦","داشبورد","Dashboard"),("servers","◉","سرورها","Servers")]
     user_nav=common_nav+[("user_destinations","↗","مقصدها","Destinations"),("my_stream","◉","اطلاعات ری استریم","Restream information"),("audience","◉","چت و بینندگان","Chat & viewers"),("subscriptions","◇","خرید اشتراک","Subscriptions"),("traffic_shop","↕","شارژ حجم","Traffic packages"),("telegram_link","↗","اتصال تلگرام","Telegram connection"),("transactions","≡","تاریخچه تراکنش‌ها","Transaction history"),("profile","○","حساب کاربری","Account")]
     admin_nav=common_nav+[("destinations","↗","مقصدها","Destinations"),("telegram_link","↗","اتصال تلگرام","Telegram connection"),("transactions","≡","تاریخچه تراکنش‌ها","Transaction history"),("billing_admin","▤","مدیریت مالی","Financial management"),("profile","○","حساب کاربری","Account")]
@@ -135,7 +135,7 @@ def install_portal(app, connect, box, password, csrf_secret):
         g.user = None
         g.admin = False
         g.csrf = ""
-        if request.endpoint in ("static","node_heartbeat","cluster_poll","cluster_enroll","cluster_domain","cluster_remove"):
+        if request.endpoint in ("obs_viewers","obs_viewers_status","static","node_heartbeat","cluster_poll","cluster_enroll","cluster_domain","cluster_remove"):
             return
         sid = request.cookies.get("dr_session","")
         if re.fullmatch(r"[A-Za-z0-9_-]{40,100}",sid):

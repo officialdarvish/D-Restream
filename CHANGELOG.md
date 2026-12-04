@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.8.11 — Audience API & OBS links
+- Separate provider credentials; automatic Kick and Twitch app access tokens, cached and regenerated on expiry or unauthorized response. YouTube Data API key retained.
+- Per-channel revocable read-only OBS viewer overlays; official chat links for Kick, Twitch and YouTube, Aparat cockpit link without unverified viewer API.
+- Preserve manual token compatibility, encrypted credentials and bounded shared viewer cache.
+
 ## v0.8.10 — Edit streaming destinations
 - Inline bilingual destination editor for administrators and subscribed customers, preserving IDs and enabled status.
 - Rename without reconnecting. For connection/platform changes, require both server URL and key; never expose stored keys. Existing validation and customer platform allowlist remain enforced.

@@ -1,7 +1,7 @@
 "use strict";
 const fa=document.documentElement.lang==="fa",tr=(a,b)=>fa?a:b;
 const cards=[...document.querySelectorAll("[data-audience]")],num=new Intl.NumberFormat("en-US");
-const labels={live:tr("زنده","Live"),offline:tr("آفلاین","Offline"),waiting:tr("منتظر شروع","Waiting"),unconfigured:tr("نیازمند API","API required"),unavailable:tr("در دسترس نیست","Unavailable"),busy:tr("در حال دریافت","Loading")};
+const labels={live:tr("زنده","Live"),offline:tr("آفلاین","Offline"),waiting:tr("منتظر شروع","Waiting"),unconfigured:tr("نیازمند API","API required"),unavailable:tr("در دسترس نیست","Unavailable"),busy:tr("در حال دریافت","Loading"),auth_error:tr("اطلاعات API نامعتبر","Invalid API credentials"),rate_limit:tr("محدودیت API","Rate limited"),unsupported:tr("API آمار تأیید نشده","Viewer API unverified")};
 let timer,busy=false;
 async function refresh(){
  if(busy||document.hidden)return;
@@ -10,7 +10,7 @@ async function refresh(){
  for(const card of cards){
    if(document.hidden)break;
    let d;
-   try{const r=await fetch("/api/audience/"+card.dataset.audience,{cache:"no-store",signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error();d=await r.json();}catch{d={state:"unavailable",viewers:null};}
+   try{const r=await fetch("/api/audience/"+card.dataset.audience,{cache:"no-store",signal:AbortSignal.timeout(16000)});if(!r.ok)throw Error();d=await r.json();}catch{d={state:"unavailable",viewers:null};}
    const status=card.querySelector("[data-state]");status.textContent=labels[d.state]||labels.unavailable;status.dataset.state=d.state;
    const valid=Number.isSafeInteger(d.viewers)&&d.viewers>=0;
    card.querySelector("[data-viewers]").textContent=valid?num.format(d.viewers):"—";
@@ -27,3 +27,9 @@ for(const button of document.querySelectorAll("[data-chat]"))button.addEventList
  const iframe=document.createElement("iframe");iframe.src=button.dataset.chat;iframe.title=tr("چت زنده پلتفرم","Platform live chat");iframe.referrerPolicy="origin";iframe.loading="lazy";target.replaceChildren(iframe);target.hidden=false;button.textContent=tr("بستن چت","Close chat");button.setAttribute("aria-expanded","true");
 });
 document.addEventListener("visibilitychange",()=>{clearTimeout(timer);if(!document.hidden)refresh();});refresh();
+
+for(const button of document.querySelectorAll("[data-copy-link]"))button.addEventListener("click",async()=>{
+ const input=button.previousElementSibling?.querySelector("input");
+ if(!input)return;
+ try{await navigator.clipboard.writeText(input.value);button.textContent=tr("کپی شد","Copied");}catch{input.focus();input.select();}
+});
