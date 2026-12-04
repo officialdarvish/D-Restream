@@ -234,12 +234,25 @@ class PortalTest(unittest.TestCase):
         with connect() as db:
             csrf=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
         self.assertIn("node_notice=invalid",self.client.post("/admin/nodes/"+str(node)+"/rename",base_url=self.base,data={"csrf":csrf,"name":"  "}).location)
-        response=self.client.post("/admin/nodes/"+str(node)+"/rename",base_url=self.base,data={"csrf":csrf,"name":"New relay "+str(node)},follow_redirects=True)
+        flag_name="🇫🇮 Finland · "+str(node)
+        response=self.client.post("/admin/nodes/"+str(node)+"/rename",base_url=self.base,data={"csrf":csrf,"name":flag_name},follow_redirects=True)
         self.assertEqual(response.status_code,200)
         with connect() as db:
             updated=db.execute("SELECT name,domain,token_hash FROM nodes WHERE id=?",(node,)).fetchone()
-            self.assertEqual(updated["name"],"New relay "+str(node))
+            self.assertEqual(updated["name"],flag_name)
             self.assertEqual((updated["domain"],updated["token_hash"]),tuple(original))
+        nodes=self.client.get("/api/nodes",base_url=self.base).get_json()["nodes"]
+        self.assertEqual(next(n["name"] for n in nodes if n["id"]==node),flag_name)
+        for lang in ("fa","en"):
+            with self.client.get("/servers?lang="+lang,base_url=self.base) as page:
+                self.assertIn("/static/country-flags.css?v=1",page.get_data(as_text=True))
+                self.assertIn('id="node-rename-name" name="name" dir="auto"',page.get_data(as_text=True))
+        with self.client.get("/static/country-flags.css?v=1",base_url=self.base) as css:
+            self.assertEqual(css.status_code,200)
+            self.assertIn("U+1F1E6-1F1FF",css.get_data(as_text=True))
+        with self.client.get("/static/fonts/TwemojiCountryFlags.woff2?v=1",base_url=self.base) as font:
+            self.assertEqual(font.status_code,200)
+            self.assertEqual(font.data[:4],b"wOF2")
         data={"csrf":csrf,"scope":"single","target":str(uid),"days":"7","fallback":"gold","nonce":secrets.token_urlsafe(24),"q":"renamecustomer"}
         for lang in ("fa","en"):
             response=self.client.post("/admin/subscriptions?lang="+lang,base_url=self.base,data=data,follow_redirects=True)
