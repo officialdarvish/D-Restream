@@ -108,6 +108,7 @@ def install_billing(app,connect):
                 with connect() as db:
                     db.execute("BEGIN IMMEDIATE")
                     count=extend_subscriptions(db,g.user["id"],scope,target,days,request.form.get("nonce",""),request.form.get("fallback",""))
+            except PermissionError:abort(403)
             except (ValueError,OverflowError):return redirect(url_for("subscription_admin",notice="invalid"),303)
             return redirect(url_for("subscription_admin",notice="done",count=count,q=request.form.get("q","")[:254]),303)
         q=request.args.get("q","").strip()[:254]

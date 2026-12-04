@@ -95,7 +95,8 @@ def install_audience(app,connect,box):
     @app.get("/audience")
     def audience():
         uid=g.user["id"]
-        domain=request.host.split(":")[0]
+        domain=request.host.split(":")[0].lower()
+        if not re.fullmatch(r"[a-z0-9.-]{1,253}",domain):abort(400)
         with connect() as db:
             rows=[dict(r) for r in db.execute("SELECT id,platform,channel FROM audience_channels WHERE user_id=? ORDER BY id",(uid,))]
             configured={r[0] for r in db.execute("SELECT name FROM audience_credentials WHERE user_id=?",(uid,))}
@@ -141,7 +142,7 @@ def install_audience(app,connect,box):
         # Including the credential ciphertext in the key avoids stale results after credential rotation.
         import hashlib
         version=hashlib.sha256(b"".join(sorted(bytes(r["value"]) for r in encrypted))).hexdigest()
-        key=(uid,cid,version);now=time.monotonic()
+        key=(uid,cid,row["platform"],row["channel"],version);now=time.monotonic()
         with LOCK:
             old=CACHE.get(key)
             if old and now-old[0]<60:return jsonify(old[1])
@@ -156,10 +157,9 @@ def install_audience(app,connect,box):
             result={"state":"unavailable","viewers":None}
         finally:
             SLOTS.release()
-            with LOCK:
-                PENDING.discard(key)
         result["updated"]=int(time.time())
         with LOCK:
             CACHE[key]=(time.monotonic(),result);CACHE.move_to_end(key)
+            PENDING.discard(key)
             while len(CACHE)>512:CACHE.popitem(last=False)
         return jsonify(result)

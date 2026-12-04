@@ -66,7 +66,7 @@ class PortalTest(unittest.TestCase):
         response=self.client.get("/?lang=en",base_url=self.base)
         self.assertEqual(response.status_code,200)
         html=response.get_data(as_text=True)
-        for label in ("dashuser","Bronze","6 days"):
+        for label in ("dashuser","Bronze","<strong>6</strong>","days remaining"):
             self.assertIn(label,html)
         self.assertNotIn("Message bank",html)
         with connect() as db:
@@ -128,6 +128,36 @@ class PortalTest(unittest.TestCase):
         response=self.client.post("/admin/appearance/font",base_url=self.base,data={"csrf":token,"font_permission":"yes","font":(io.BytesIO(b"bad"),"font.ttf")})
         self.assertEqual(response.status_code,303)
         self.assertIn("font=invalid",response.location)
+    def test_audience_and_extension_permissions(self):
+        import secrets,time
+        from audience import init_audience
+        from billing import extend_subscriptions
+        with connect() as db:
+            for username in ("audienceone","audiencetwo"):
+                db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",(username,"A","B","2000-01-01",username+"@example.com",PH.hash("test-user-password"),1))
+            one=db.execute("SELECT id FROM users WHERE username='audienceone'").fetchone()[0]
+            two=db.execute("SELECT id FROM users WHERE username='audiencetwo'").fetchone()[0]
+            db.execute("INSERT OR IGNORE INTO audience_channels(user_id,platform,channel) VALUES (?,'youtube','abcdefghijk')",(two,))
+            cid=db.execute("SELECT id FROM audience_channels WHERE user_id=?",(two,)).fetchone()[0]
+        self.assertEqual(self.sign_in("audienceone","test-user-password").status_code,303)
+        self.assertEqual(self.client.get("/admin/subscriptions",base_url=self.base).status_code,403)
+        self.assertEqual(self.client.get("/api/audience/"+str(cid),base_url=self.base).status_code,404)
+        self.assertEqual(self.client.get("/audience",base_url=self.base).status_code,200)
+        with connect() as db:
+            with self.assertRaises(PermissionError):extend_subscriptions(db,one,"single",two,5,secrets.token_urlsafe(24),"bronze")
+        self.client=app.test_client()
+        self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
+        self.assertEqual(self.client.get("/admin/subscriptions?q=audiencetwo",base_url=self.base).status_code,200)
+        with connect() as db:
+            token=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
+            db.execute("UPDATE users SET plan='bronze',subscription_start=?,subscription_end=? WHERE id=?",(int(time.time())-10,int(time.time())+86400,two))
+            old=db.execute("SELECT subscription_end FROM users WHERE id=?",(two,)).fetchone()[0]
+        data={"csrf":token,"scope":"single","target":str(two),"days":"5","nonce":secrets.token_urlsafe(24)}
+        for _ in range(2):self.assertEqual(self.client.post("/admin/subscriptions",base_url=self.base,data=data).status_code,303)
+        with connect() as db:
+            self.assertEqual(db.execute("SELECT subscription_end FROM users WHERE id=?",(two,)).fetchone()[0],old+5*86400)
+            self.assertEqual(db.execute("SELECT count(*) FROM extension_audit WHERE batch=?",(data["nonce"],)).fetchone()[0],1)
+        self.assertEqual(self.client.post("/admin/subscriptions",base_url=self.base,data={"csrf":token,"scope":"all","days":"5","nonce":secrets.token_urlsafe(24)}).status_code,400)
     def test_guest_and_owner(self):
         self.assertEqual(self.client.get("/",base_url=self.base).status_code,302)
         self.assertEqual(self.client.get("/api/status",base_url=self.base).status_code,401)
