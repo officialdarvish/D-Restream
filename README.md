@@ -326,3 +326,19 @@ unchanged. Host-based cluster workers retain their installed FFmpeg version.
 This is a compatibility trial, not proof of a Kick fix: verify with a valid
 authorized stream key and H.264/AAC CBR, preferably 6000 kbps video and a
 two-second keyframe interval. Back up first and update outside active broadcasts.
+
+
+## v0.8.14 — Kick compatibility engine
+Kick destinations automatically normalize official ingest URLs to RTMPS port
+443 and /app, including previously saved root URLs at send time. For Kick only,
+the shared sender encodes H.264 Main/yuv420p, at most 720p without upscaling,
+30 fps, two-second GOP, 4500 kbps CBR (x264 VBV/HRD), AAC stereo 160 kbps/48 kHz
+when audio is present. Other destinations and HLS retain stream copy. The
+conservative profile is intended for small ARM64 hosts; encoding increases CPU
+load per Kick output. No automatic quality fallback or guaranteed real-time
+performance. Monitor CPU and frame progress; validate with a real Kick channel.
+TLS verification, host restrictions for public accounts and subscription/traffic
+limits remain unchanged. The worker must be updated on each relay host; its
+FFmpeg must include libx264. The existing separate legacy and cluster ingest
+ports remain unchanged. Source: https://help.kick.com/en/articles/7066931-how-to-stream-on-kick-com
+and https://help.kick.com/en/articles/7135578-how-to-connect-your-kick-stream-to-restream-service
