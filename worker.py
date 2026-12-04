@@ -1,0 +1,157 @@
+"""Authorized relay worker. No inbound management socket beyond loopback."""
+import json, os, re, secrets, time, threading, subprocess, urllib.request, urllib.error, ipaddress, socket
+from pathlib import Path
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
+from node_agent import sample, NoRedirect
+from cluster import output_url
+
+API="http://127.0.0.1:19997/v3"
+OPENER=urllib.request.build_opener(NoRedirect())
+LOCK=threading.Lock()
+allowed={}
+last_contact=0
+status={"ready":False,"users":[]}
+jobs={}
+retry={}
+samples={}
+
+def call(url, data=None, token=None, timeout=4):
+    headers={"Content-Type":"application/json"}
+    if token: headers["Authorization"]="Bearer "+token
+    req=urllib.request.Request(url,data=json.dumps(data).encode() if data is not None else None,headers=headers)
+    with OPENER.open(req,timeout=timeout) as response:
+        return json.loads(response.read(2*1024*1024))
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self,*args): pass
+    def reply(self,code,body=None):
+        data=json.dumps(body).encode() if body is not None else b""
+        self.send_response(code);self.send_header("Content-Type","application/json");self.send_header("Content-Length",str(len(data)));self.end_headers();self.wfile.write(data)
+    def do_GET(self):
+        if self.path!="/status": return self.reply(404)
+        with LOCK: snapshot=dict(status)
+        self.reply(200,snapshot)
+    def do_POST(self):
+        if self.path!="/auth": return self.reply(404)
+        try:
+            n=int(self.headers.get("Content-Length","0"))
+            if not 0<n<=8192: return self.reply(400)
+            d=json.loads(self.rfile.read(n))
+            with LOCK:
+                valid=time.monotonic()-last_contact<20 and d.get("path") in allowed
+            if valid and (d.get("action")=="publish" and d.get("protocol")=="rtmp" or d.get("action")=="read" and d.get("protocol")=="rtsp" and d.get("ip") in ("127.0.0.1","::1")):
+                return self.reply(200)
+        except Exception: pass
+        self.reply(403)
+
+def paths():
+    items=[]
+    for page in range(10):
+        d=call(API+"/paths/list?itemsPerPage=100&page="+str(page),timeout=2)
+        items.extend(d["items"])
+        if page+1>=d.get("pageCount",1): return items
+    return items
+
+def kick(row):
+    source=row.get("source") or {}
+    sid=source.get("id","")
+    if source.get("type") in ("rtmpConn","rtmpsConn") and re.fullmatch(r"[a-fA-F0-9-]{36}",sid):
+        try: call(API+"/rtmpconns/kick/"+sid,{},timeout=2)
+        except Exception: pass
+
+def stop(job):
+    proc=job[0]
+    if proc.poll() is None:
+        proc.terminate()
+        try: proc.wait(timeout=1)
+        except subprocess.TimeoutExpired: proc.kill();proc.wait()
+
+def safe_output(url):
+    server, key=url.rsplit("/",1)
+    if not any(valid_target(p,server,key) for p in ("youtube","kick","twitch")):
+        return False
+    host=urlsplit(url).hostname
+    try:
+        return all(ipaddress.ip_address(x[4][0]).is_global for x in socket.getaddrinfo(host,None,type=socket.SOCK_STREAM))
+    except OSError: return False
+
+def valid_target(platform,server,key):
+    try: output_url(platform,server,key);return True
+    except ValueError: return False
+
+def reconcile(desired, ready):
+    now=time.monotonic()
+    wanted={}
+    for path,s in desired.items():
+        if path not in ready: continue
+        for t in s["targets"][:3]:
+            wanted[(path,t["id"])]=t["url"]
+    for k,j in list(jobs.items()):
+        if wanted.get(k)!=j[1] or j[0].poll() is not None:
+            stop(j);jobs.pop(k);retry[k]=now+5
+    for k,url in wanted.items():
+        if k in jobs or retry.get(k,0)>now: continue
+        retry[k]=now+10
+        if not safe_output(url): continue
+        cmd=["ffmpeg","-nostdin","-hide_banner","-loglevel","error","-rtsp_transport","tcp","-i","rtsp://127.0.0.1:18554/"+k[0],"-map","0:v:0","-map","0:a:0?","-c","copy","-f","flv"]
+        if url.startswith("rtmps:"): cmd+=["-tls_verify","1"]
+        try: jobs[k]=(subprocess.Popen(cmd+[url],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL),url)
+        except OSError: pass
+    for k in list(retry):
+        if k not in wanted: retry.pop(k,None)
+
+def main():
+    global allowed,last_contact,status
+    conf=json.loads((Path(os.environ["CREDENTIALS_DIRECTORY"])/"node.json").read_text())
+    endpoint=conf["endpoint"].rstrip("/")
+    p=urlsplit(endpoint)
+    if p.scheme!="https" or not p.hostname or p.username or p.password or p.query or p.fragment or p.path: raise ValueError("Invalid master URL")
+    iface=conf["interface"]
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+",iface) or iface=="lo": raise ValueError("Invalid interface")
+    server=ThreadingHTTPServer(("127.0.0.1",19090),Handler)
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    prev=sample(iface)
+    while True:
+        time.sleep(5)
+        try:
+            cur=sample(iface); dt=cur[0]-prev[0]; total=cur[1]-prev[1]
+            metrics={"rx":max(0,(cur[3]-prev[3])*8/dt/1e6),"tx":max(0,(cur[4]-prev[4])*8/dt/1e6),"cpu":max(0,min(100,100*(1-(cur[2]-prev[2])/max(total,1)))),"ram":max(0,min(100,cur[5]))}
+            prev=cur
+            try: rows=paths();media_ready=True
+            except Exception: rows=[];media_ready=False
+            ready={r["name"] for r in rows if r.get("ready")}
+            with LOCK: current=dict(allowed)
+            active=[v["id"] for k,v in current.items() if k in ready]
+            try:
+                result=call(endpoint+"/api/cluster/poll",dict(metrics,active=active,ready=media_ready),conf["token"])
+                desired={"live/"+s["key"]:s for s in result["streams"] if re.fullmatch(r"[A-Za-z0-9_-]{43}",s["key"])}
+                with LOCK: allowed=desired;last_contact=time.monotonic()
+            except Exception:
+                with LOCK:
+                    if time.monotonic()-last_contact>=20: allowed={}
+                    desired=dict(allowed)
+            # Drop released, revoked or excessive-rate publishers. The first
+            # sample establishes a baseline; enforce a conservative 8 Mbps cap.
+            for row in rows:
+                path=row["name"]
+                if not row.get("ready"): continue
+                count=row.get("bytesReceived")
+                old=samples.get(path)
+                samples[path]=(time.monotonic(),count)
+                excessive=type(count) is int and old and type(old[1]) is int and count>=old[1] and (count-old[1])*8/max(time.monotonic()-old[0],.1)>8_800_000
+                if path not in desired or excessive:
+                    ready.discard(path);kick(row)
+            for path in list(samples):
+                if path not in ready: samples.pop(path,None)
+            reconcile(desired,ready)
+            with LOCK:
+                status=dict(metrics,ready=media_ready,master_connected=time.monotonic()-last_contact<20,capacity=conf["capacity"],users=[{"id":s["id"],"username":s["username"]} for k,s in desired.items() if k in ready],outputs=len(jobs))
+        except Exception:
+            with LOCK:
+                allowed={};last_contact=0;status={"ready":False,"users":[]}
+            for job in list(jobs.values()): stop(job)
+            jobs.clear()
+            print("Worker cycle failed; retrying",flush=True)
+
+if __name__=="__main__": main()
