@@ -299,3 +299,16 @@ Persian: Noto Sans Arabic; English: Noto Sans. Local variable WOFF2 (Arabic and 
 Save Kick or Twitch Client ID/Secret in Audience Center; app tokens are obtained server-side via official OAuth client credentials. YouTube uses Data API v3 key. Generate a separate read-only viewer overlay link for each channel and paste into OBS Browser Source (suggested 480x100); regenerate or revoke to invalidate old links. Keep these links private; they provide access only to that channel's viewer count. Chat links go in OBS Custom Browser Docks, and provider sign-in/embedding restrictions may apply. Aparat uses its official cockpit URL, not an unverified API. No viewer API for Aparat, TeleLive or Facebook in this release. API errors show unavailable instead of invented counts. Live provider integration and OBS rendering require verification with real accounts.
 
 YouTube and Twitch OBS chat docks use an isolated D Restream page with the official iframe and the deployment hostname; create the private link first. Kick uses the official popout chat. Aparat uses its official cockpit, which may require signing in. The generated viewer URL must be kept private (including OBS scene collection exports and web-server access logs); it can be revoked at any time.
+
+
+## v0.8.12 — shared relay sender (stage 1)
+The legacy administrator ingest and allocated cluster ingests now use the same
+FFmpeg sender implementation, explicit RTMPS CA verification, bounded read/write
+timeouts and stalled-output restart. Only fixed diagnostic categories are logged;
+stream keys and raw FFmpeg stderr are not logged. The admin status API exposes
+a sanitized error category and retry state. Sending is not confirmation from the
+platform. Existing OBS URLs, destination tables, platform permissions, quotas and
+preview are unchanged. The two ingest ports and separate supervisors remain for
+compatibility; the per-account ingest migration planned for v0.9.0 is not included.
+Update each relay node using its existing updater to install relay_engine.py.
+Run the Docker test gate and verify Kick with an authorized broadcast before rollout.
