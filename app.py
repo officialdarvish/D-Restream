@@ -21,6 +21,7 @@ from contextlib import contextmanager
 from portal import init_portal, install_portal
 from cluster import init_cluster, install_cluster
 from billing import init_billing, install_billing
+from audience import init_audience, install_audience
 from telegram_payments import init_telegram, install_telegram
 from flask import g
 
@@ -63,6 +64,7 @@ def init_db():
         db.execute('PRAGMA journal_mode=WAL')
         init_portal(db, PASSWORD)
         init_billing(db)
+        init_audience(db)
         init_cluster(db)
         init_telegram(db)
         db.execute("CREATE TABLE IF NOT EXISTS destinations (id INTEGER PRIMARY KEY, name TEXT NOT NULL, target BLOB NOT NULL, enabled INTEGER NOT NULL DEFAULT 0)")
@@ -248,6 +250,7 @@ install_portal(app, connect, BOX, PASSWORD, CSRF)
 install_cluster(app, connect, BOX)
 install_billing(app, connect)
 install_telegram(app, connect, BOX)
+install_audience(app, connect, BOX)
 
 @app.after_request
 def headers(response):
@@ -261,6 +264,8 @@ def headers(response):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+    if request.endpoint=="audience":
+        response.headers["Content-Security-Policy"] += "; frame-src https://www.youtube.com https://www.twitch.tv"
     return response
 
 @app.get("/api/status")

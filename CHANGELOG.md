@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.8.6 — Broadcast Studio & Audience Center
+- Responsive role-specific dashboard and redesigned administrator OBS studio.
+- Admin/owner-only customer search and free individual/group subscription extensions, explicit fallback tier, atomic audit and replay protection.
+- Per-account audience monitoring: official YouTube, Twitch and Kick APIs, encrypted credentials, bounded requests and cached counts; on-demand official YouTube/Twitch chat embeds. Kick chat opens on the official channel. No scraping, artificial views or fabricated numbers.
+
 ## v0.8.5 — direct checkout and refined Telegram UX
 - Remove wallet purchase and top-up routes, balance displays, standalone receipt menu and legacy payment approvals. All new orders are plan or traffic card transfers. Preserve historical ledger and old balances for reconciliation; never silently erase customer funds.
 - Restore subscriptions and traffic packages to customer navigation. Use Latin digits in Persian UI and enforce a unified H1–H6 type scale.
