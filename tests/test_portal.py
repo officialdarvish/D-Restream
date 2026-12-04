@@ -43,7 +43,7 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(r.status_code,200)
         self.sign_in("Darvish","test-admin-secret")
         data=self.client.get("/api/nodes",base_url=self.base).get_json()
-        self.assertEqual(data["recommended"],node_id)
+        self.assertIsNone(data["recommended"])
         self.assertEqual(data["nodes"][0]["load"],2.0)
         self.assertNotIn("token_hash",data["nodes"][0])
     def test_calendars(self):

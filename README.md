@@ -222,3 +222,6 @@ Old backups, snapshots and earlier exported files may still contain old data;
 review retention and remove them securely when no longer needed. Migration
 invalidates pre-v0.6 web sessions. Administrator streaming and node settings
 are retained. Independent user broadcasting remains disabled.
+
+## Cluster beta v0.7.0
+Master retains existing administrator ingest. New relay nodes are separate. Public user allocations are sticky for 30 minutes idle; only authorized ready nodes are candidates. Each allocation conservatively reserves 26.4 Mbps and supports up to three allowlisted destinations. Actual provider bandwidth and bitrates are not guaranteed. Stop OBS before release. Legacy telemetry-only nodes are not eligible. No automatic migration of a live broadcast.

@@ -1,0 +1,1 @@
+"use strict";const b=document.getElementById("cluster-reveal"),k=document.getElementById("cluster-key");if(b&&k)b.addEventListener("click",()=>k.type=k.type==="password"?"text":"password");

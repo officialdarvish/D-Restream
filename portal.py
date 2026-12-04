@@ -104,8 +104,8 @@ def init_portal(db, initial_password):
 
 def install_portal(app, connect, box, password, csrf_secret):
     serializer = URLSafeTimedSerializer(csrf_secret, salt="drestream-guest")
-    public = {"login", "register", "static", "node_heartbeat", "check_username"}
-    user_routes = {"home", "profile", "servers", "node_status", "choose_node", "logout", "static"}
+    public = {"login", "register", "static", "node_heartbeat", "check_username","cluster_enroll","cluster_poll","cluster_domain","cluster_remove"}
+    user_routes = {"home", "profile", "servers", "node_status", "choose_node", "logout", "static","my_stream","allocate_stream","release_stream","stream_destination","stream_destination_change"}
     nav = [("home", "▦", "داشبورد", "Dashboard"), ("servers", "◉", "سرورها", "Servers"), ("profile", "○", "حساب کاربری", "Profile")]
 
     def tr(fa, en):
@@ -114,7 +114,7 @@ def install_portal(app, connect, box, password, csrf_secret):
     @app.context_processor
     def portal_context():
         return dict(tr=tr, lang=getattr(g,"lang","fa"), admin=getattr(g,"admin",False),
-                    nav=nav, csrf=getattr(g,"csrf",""), display_birth=display_birth, local_digits=local_digits)
+                    nav=nav + ([] if getattr(g,"admin",False) else [("my_stream","◉","استریم من","My stream")]), csrf=getattr(g,"csrf",""), display_birth=display_birth, local_digits=local_digits)
 
     @app.before_request
     def guard():
@@ -271,8 +271,11 @@ def install_portal(app, connect, box, password, csrf_secret):
 
     def node_rows():
         with connect() as db:
-            rows=db.execute("SELECT id,name,region,capacity,last_seen,rx,tx,cpu,ram,maintenance FROM nodes ORDER BY id").fetchall()
+            rows=db.execute("SELECT id,name,region,capacity,last_seen,rx,tx,cpu,ram,maintenance,domain,relay_ready,active_users FROM nodes ORDER BY id").fetchall()
+        from cluster import candidates
         now=time.time()
+        with connect() as db:
+            eligible={r["id"] for r in candidates(db,int(now))}
         result=[]
         for r in rows:
             d=dict(r)
@@ -281,10 +284,11 @@ def install_portal(app, connect, box, password, csrf_secret):
             if not d["online"]:
                 for k in ("rx","tx","cpu","ram"): d[k]=None
             d["free_mbps"]=round(max(0,r["capacity"]-max(r["rx"],r["tx"])),1) if d["load"] is not None else None
-            d["selectable"]=d["online"] and not d["maintenance"] and d["load"] is not None and d["load"]<80
+            d["selectable"]=r["id"] in eligible
             result.append(d)
-        candidates=[d for d in result if d["selectable"]]
-        recommended=min(candidates,key=lambda d:d["load"])["id"] if candidates else None
+        with connect() as db:
+            ranked=candidates(db,int(now))
+        recommended=ranked[0]["id"] if ranked else None
         return result,recommended
 
     @app.get("/")
