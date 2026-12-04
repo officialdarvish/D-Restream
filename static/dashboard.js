@@ -44,7 +44,7 @@ async function tick() {
         const labels={"tls":["خطای گواهی یا TLS","TLS/certificate error"],"closed":["قطع ارتباط با مقصد؛ آدرس و کلید استریم را بررسی کنید","Connection closed; verify destination URL and stream key"],"dns":["خطای DNS","DNS resolution error"],"timeout":["پایان مهلت اتصال","Connection timeout"],"authentication":["رد احراز هویت مقصد","Destination rejected authentication"],"codec":["کدک ناسازگار","Unsupported media codec"],"connection":["خطای شبکه","Network connection error"],"input":["خطای ورودی","Input stream error"],"unknown":["توقف FFmpeg","FFmpeg exited"],"stalled":["عدم پیشرفت ارسال","No media progress"],"start":["خطای اجرای FFmpeg","FFmpeg could not start"],"policy":["مقصد نامعتبر","Destination validation failed"]};
         const label=faUI?d.status:({"خاموش":"Disabled","انتظار ورودی":"Waiting for input","در انتظار اتصال":"Waiting to connect","ارسال فعال":"Sending","در حال اتصال":"Connecting","در حال تلاش مجدد":"Retrying"}[d.status]||d.status);
         const reason=Object.hasOwn(labels,d.error)?local(...labels[d.error]):"";
-        const profile=d.profile==="kick-480"?"480p / 2500 kbps":d.profile==="kick-720"?"720p / 4500 kbps":"";
+        const profile=d.profile==="kick-480"?"≤480p / 2500 kbps":d.profile==="kick-720"?"≤720p / 4500 kbps":"";
         status.textContent=(reason?label+" · "+reason:label)+(profile?" · "+profile:"");
       }
       if(metrics) metrics.textContent=number(d.fps)+" FPS / "+number(d.kbps)+" kbps";
