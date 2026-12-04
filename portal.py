@@ -111,7 +111,7 @@ def init_portal(db, initial_password):
 def install_portal(app, connect, box, password, csrf_secret):
     serializer = URLSafeTimedSerializer(csrf_secret, salt="drestream-guest")
     public = {"login", "register", "static", "node_heartbeat", "check_username","cluster_enroll","cluster_poll","cluster_domain","cluster_remove"}
-    user_routes = {"telegram_link","telegram_code","telegram_unlink","transactions","card_order","card_detail","card_cancel","subscriptions","traffic_shop","wallet","topup_request","buy_plan","home", "profile", "servers", "node_status", "choose_node", "logout", "static","my_stream","allocate_stream","release_stream","stream_destination","stream_destination_change"}
+    user_routes = {"telegram_link","telegram_code","telegram_unlink","transactions","card_order","card_detail","card_cancel","subscriptions","traffic_shop","wallet","topup_request","buy_plan","buy_traffic","home", "profile", "servers", "node_status", "choose_node", "logout", "static","my_stream","allocate_stream","release_stream","stream_destination","stream_destination_change"}
     nav = [("home", "▦", "داشبورد", "Dashboard"), ("servers", "◉", "سرورها", "Servers"), ("profile", "○", "حساب کاربری", "Profile")]
 
     def tr(fa, en):
@@ -130,7 +130,7 @@ def install_portal(app, connect, box, password, csrf_secret):
         g.user = None
         g.admin = False
         g.csrf = ""
-        if request.endpoint in ("static","node_heartbeat"):
+        if request.endpoint in ("static","node_heartbeat","cluster_poll","cluster_enroll","cluster_domain","cluster_remove"):
             return
         sid = request.cookies.get("dr_session","")
         if re.fullmatch(r"[A-Za-z0-9_-]{40,100}",sid):
@@ -276,26 +276,30 @@ def install_portal(app, connect, box, password, csrf_secret):
         return response
 
     def node_rows():
-        from cluster import candidates, node_pressure
+        from cluster import candidates, node_pressure, reservations, traffic_allowed
         from billing import entitlement
         now=int(time.time())
         with connect() as db:
-            rows=db.execute("SELECT id,name,region,capacity,last_seen,rx,tx,cpu,ram,maintenance,domain,relay_ready,active_users,ingest_port,is_master,worker_outputs FROM nodes ORDER BY is_master DESC,id").fetchall()
-            limit=2 if g.admin else entitlement(db,g.user["id"],now)[1]
-            ranked=candidates(db,now,limit or 2)
+            rows=db.execute("SELECT id,name,region,capacity,last_seen,rx,tx,cpu,ram,maintenance,domain,relay_ready,active_users,ingest_port,is_master,worker_outputs,traffic_mode,meter_version FROM nodes ORDER BY is_master DESC,id").fetchall()
+            account,limit=entitlement(db,g.user["id"],now)
+            if g.admin:limit=2
+            balance=10**18 if g.admin else account["traffic_bytes"]
+            reserved=reservations(db,now)
+            ranked=candidates(db,now,limit or 2,balance,rows,reserved)
             eligible={r["id"] for r in ranked}
             result=[]
             for r in rows:
                 d=dict(r)
                 d["online"]=bool(r["last_seen"] and now-r["last_seen"]<20)
-                pressure=node_pressure(db,r,now)
+                pressure=node_pressure(db,r,now,reserved)
                 d["load"]=round(pressure,1) if pressure is not None else None
                 if not d["online"]:
                     for k in ("rx","tx","cpu","ram","active_users"):d[k]=None
                     d["load"]=None
                 d["free_mbps"]=round(max(0,r["capacity"]*(.8-pressure/100)),2) if d["online"] and pressure is not None else None
                 d["selectable"]=r["id"] in eligible
-                d["full"]=bool(d["online"] and r["relay_ready"] and not r["maintenance"] and pressure is not None and (pressure>=80 or (r["worker_outputs"]>= (limit or 2) and r["id"] not in eligible)))
+                d["traffic_blocked"]=not traffic_allowed(r,balance)
+                d["full"]=bool(d["online"] and r["relay_ready"] and not r["maintenance"] and pressure is not None and (pressure>=80 or (r["worker_outputs"]>= (limit or 2) and r["id"] not in eligible and not d["traffic_blocked"])))
                 d["upgrade_required"]=bool(d["online"] and r["relay_ready"] and r["worker_outputs"]<(limit or 2))
                 result.append(d)
             return result,ranked[0]["id"] if ranked else None,limit
@@ -306,7 +310,7 @@ def install_portal(app, connect, box, password, csrf_secret):
         used=db.execute("SELECT count(*) FROM cluster_destinations WHERE user_id=?",(g.user["id"],)).fetchone()[0]
         left=max(0,row["subscription_end"]-now) if limit else 0
         return dict(username=g.user["username"],wallet=local_digits(f'{row["wallet_toman"]:,}',g.lang),
-                    plan=PLANS.get(row["plan"]) if limit else None,days=math.ceil(left/86400),limit=limit,used=used,available=max(0,limit-used))
+                    traffic=round(row["traffic_bytes"]/1e9,3),plan=PLANS.get(row["plan"]) if limit else None,days=math.ceil(left/86400),limit=limit,used=used,available=max(0,limit-used))
     @app.get("/")
     def home():
         with connect() as db:
@@ -374,6 +378,11 @@ def install_portal(app, connect, box, password, csrf_secret):
                 if db.execute("SELECT 1 FROM nodes WHERE id=? AND is_master=1",(node_id,)).fetchone():abort(403)
                 db.execute("UPDATE users SET preferred_node=NULL WHERE preferred_node=?",(node_id,))
                 db.execute("DELETE FROM nodes WHERE id=?",(node_id,))
+            elif action in ("iran","foreign"):
+                if g.user["role"]!="owner":abort(403)
+                db.execute("BEGIN IMMEDIATE")
+                if db.execute("SELECT 1 FROM cluster_streams WHERE node_id=? AND expires>?",(node_id,int(time.time()))).fetchone():abort(409)
+                db.execute("UPDATE nodes SET traffic_mode=? WHERE id=?",(action,node_id))
             elif action in ("maintenance","enable"):
                 db.execute("UPDATE nodes SET maintenance=? WHERE id=?",(int(action=="maintenance"),node_id))
             else: abort(404)

@@ -140,7 +140,7 @@ def main():
                 if path in current and path in ready and re.fullmatch(r"[a-fA-F0-9-]{36}",sid) and type(count) is int and count>=0:
                     usage.append(dict(uid=current[path]["id"],session=sid,bytes=count))
             try:
-                result=call(endpoint+"/api/cluster/poll",dict(metrics,active=active,ready=media_ready,max_outputs=5,usage=usage),conf["token"])
+                result=call(endpoint+"/api/cluster/poll",dict(metrics,active=active,ready=media_ready,max_outputs=5,usage=usage,meter_version=1),conf["token"])
                 desired={"live/"+s["key"]:s for s in result["streams"] if re.fullmatch(r"[A-Za-z0-9_-]{43}",s["key"])}
                 with LOCK: allowed=desired;last_contact=time.monotonic()
             except Exception:
@@ -156,7 +156,10 @@ def main():
                 old=samples.get(path)
                 samples[path]=(time.monotonic(),count)
                 excessive=type(count) is int and old and type(old[1]) is int and count>=old[1] and (count-old[1])*8/max(time.monotonic()-old[0],.1)>8_800_000
-                if path not in desired or excessive:
+                metered=desired.get(path,{}).get("metered",False)
+                sid=(row.get("source") or {}).get("id","")
+                no_meter=metered and (type(count) is not int or count<0 or not re.fullmatch(r"[a-fA-F0-9-]{36}",sid))
+                if path not in desired or excessive or no_meter:
                     ready.discard(path);kick(row)
             for path in list(samples):
                 if path not in ready: samples.pop(path,None)

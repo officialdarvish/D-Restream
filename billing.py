@@ -11,7 +11,7 @@ TRAFFIC={10:60000,20:100000,30:150000,40:190000,50:230000,60:270000,80:360000,10
 PERIOD=30*86400
 def init_billing(db):
     cols={r["name"] for r in db.execute("PRAGMA table_info(users)")}
-    for name,decl in (("plan","TEXT"),("traffic_gb","INTEGER NOT NULL DEFAULT 0")):
+    for name,decl in (("plan","TEXT"),("traffic_gb","INTEGER NOT NULL DEFAULT 0"),("traffic_bytes","INTEGER NOT NULL DEFAULT 0 CHECK(traffic_bytes>=0)")):
         if name not in cols: db.execute("ALTER TABLE users ADD COLUMN "+name+" "+decl)
     db.execute("""CREATE TABLE IF NOT EXISTS wallet_entries(
         id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
@@ -41,7 +41,7 @@ def activate_plan(db,uid,plan,now):
 
 def entitlement(db,uid,now=None):
     now=int(time.time()) if now is None else now
-    row=db.execute("SELECT plan,subscription_start,subscription_end,wallet_toman,traffic_gb FROM users WHERE id=?",(uid,)).fetchone()
+    row=db.execute("SELECT plan,subscription_start,subscription_end,wallet_toman,traffic_gb,traffic_bytes FROM users WHERE id=?",(uid,)).fetchone()
     if not row:return None,0
     plan=PLANS.get(row["plan"])
     active=bool(plan and row["subscription_start"] is not None and row["subscription_start"]<=now and row["subscription_end"] is not None and row["subscription_end"]>now)
@@ -55,8 +55,9 @@ def install_billing(app,connect):
         with connect() as db:
             row,limit=entitlement(db,uid)
             plans,traffic=catalog(db)
+            ready=traffic_ready(db)
             requests=db.execute("SELECT id,amount,status FROM topups WHERE user_id=? ORDER BY id DESC LIMIT 20",(uid,)).fetchall()
-        return render_template("billing.html",page=kind,account=row,limit=limit,plans=plans,traffic=traffic,topups=requests,nonce=secrets.token_urlsafe(24),notice=request.args.get("notice",""))
+        return render_template("billing.html",page=kind,account=row,limit=limit,plans=plans,traffic=traffic,traffic_ready=ready,topups=requests,nonce=secrets.token_urlsafe(24),notice=request.args.get("notice",""))
     @app.get("/subscriptions")
     def subscriptions():return page("subscriptions")
     @app.get("/traffic")
@@ -123,4 +124,30 @@ def install_billing(app,connect):
             from telegram_payments import notify
             notify(db,uid,"خرید یا تمدید اشتراک "+plan+" — "+str(item["price"])+" تومان","web:"+nonce)
         return redirect(url_for("subscriptions",notice="purchased"),303)
-    # Domestic traffic accounting is not yet verified. Do not debit wallets for an unusable product.
+    @app.post("/traffic/buy/<int:gb>")
+    def buy_traffic(gb):
+        uid=customer()
+        if gb not in TRAFFIC:abort(404)
+        nonce=request.form.get("nonce","")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{32}",nonce):abort(400)
+        now=int(time.time())
+        with connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            prior=db.execute("SELECT user_id FROM purchase_requests WHERE nonce=?",(nonce,)).fetchone()
+            if prior:
+                if prior[0]!=uid:abort(409)
+                return redirect(url_for("traffic_shop",notice="purchased"),303)
+            if not traffic_ready(db):return redirect(url_for("traffic_shop",notice="traffic_unavailable"),303)
+            price=catalog(db)[1][gb]
+            if not db.execute("UPDATE users SET wallet_toman=wallet_toman-?,traffic_bytes=traffic_bytes+? WHERE id=? AND wallet_toman>=?",(price,gb*10**9,uid,price)).rowcount:
+                db.execute("INSERT OR IGNORE INTO payment_failures(user_id,product,amount,reason,created,nonce) VALUES (?,?,?,?,?,?)",(uid,"gb:"+str(gb),price,"insufficient",now,nonce))
+                return redirect(url_for("traffic_shop",notice="insufficient"),303)
+            db.execute("INSERT INTO purchase_requests VALUES (?,?,?)",(nonce,uid,now))
+            db.execute("INSERT INTO wallet_entries(user_id,kind,amount,reference,created) VALUES (?,?,?,?,?)",(uid,"traffic",-price,"traffic:"+nonce,now))
+            from telegram_payments import notify
+            notify(db,uid,"خرید حجم ایران "+str(gb)+" GB — "+str(price)+" تومان","traffic:"+nonce)
+        return redirect(url_for("traffic_shop",notice="purchased"),303)
+
+def traffic_ready(db):
+    return bool(db.execute("SELECT 1 FROM nodes WHERE traffic_mode='iran' AND meter_version>=1 AND relay_ready=1 AND maintenance=0 AND last_seen>? LIMIT 1",(int(time.time())-20,)).fetchone())
+

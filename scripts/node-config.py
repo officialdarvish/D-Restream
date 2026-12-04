@@ -25,6 +25,9 @@ def main():
         if FILE.exists(): raise SystemExit("Existing node credentials; refusing to overwrite.")
         domain=sys.argv[2]
         endpoint=input("Master HTTPS URL [https://stream.botgiftshop.ir]: ").strip().rstrip("/") or "https://stream.botgiftshop.ir"
+        country=input("Server location [1=Outside Iran (unlimited), 2=Iran (metered), default 1]: ").strip() or "1"
+        if country not in ("1","2"):raise SystemExit("Invalid location")
+        mode="iran" if country=="2" else "foreign"
         code=getpass.getpass("One-time node enrollment code: ").strip()
         routes=json.loads(subprocess.check_output(["ip","-j","route","get","1.1.1.1"]))
         iface=routes[0]["dev"]
@@ -32,7 +35,7 @@ def main():
         except (OSError,ValueError): speed=100
         capacity=min(100,speed) if speed>0 else 100
         data={"endpoint":endpoint,"domain":domain,"interface":iface,"capacity":capacity}
-        data["token"]=post(endpoint,"/api/cluster/enroll",{"code":code,"domain":domain,"capacity":capacity})["token"]
+        data["token"]=post(endpoint,"/api/cluster/enroll",{"code":code,"domain":domain,"capacity":capacity,"traffic_mode":mode})["token"]
         save(data)
         print("Node enrolled; estimated link capacity:",capacity,"Mbps")
     elif action=="domain":

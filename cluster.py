@@ -22,7 +22,7 @@ def domain_ok(s):
 
 def init_cluster(db):
     columns={r["name"] for r in db.execute("PRAGMA table_info(nodes)")}
-    for name,decl in (("domain","TEXT"),("relay_ready","INTEGER NOT NULL DEFAULT 0"),("active_users","INTEGER NOT NULL DEFAULT 0"),("ingest_port","INTEGER NOT NULL DEFAULT 11936"),("is_master","INTEGER NOT NULL DEFAULT 0"),("worker_outputs","INTEGER NOT NULL DEFAULT 3")):
+    for name,decl in (("domain","TEXT"),("relay_ready","INTEGER NOT NULL DEFAULT 0"),("active_users","INTEGER NOT NULL DEFAULT 0"),("ingest_port","INTEGER NOT NULL DEFAULT 11936"),("is_master","INTEGER NOT NULL DEFAULT 0"),("worker_outputs","INTEGER NOT NULL DEFAULT 3"),("traffic_mode","TEXT NOT NULL DEFAULT 'foreign'"),("meter_version","INTEGER NOT NULL DEFAULT 0")):
         if name not in columns:
             db.execute("ALTER TABLE nodes ADD COLUMN "+name+" "+decl)
     db.execute("CREATE UNIQUE INDEX IF NOT EXISTS node_domain_unique ON nodes(domain) WHERE domain IS NOT NULL")
@@ -62,20 +62,24 @@ def output_url(platform, server, key):
         raise ValueError()
     return server.rstrip("/")+"/"+key
 
-def node_pressure(db,row,now):
+def reservations(db,now):
+    return {r[0]:r[1] for r in db.execute("""SELECT s.node_id,SUM(CASE u.plan WHEN 'bronze' THEN 2 WHEN 'silver' THEN 3 WHEN 'gold' THEN 4 WHEN 'platinum' THEN 5 ELSE 0 END)
+        FROM cluster_streams s JOIN users u ON u.id=s.user_id WHERE s.expires>? AND u.subscription_start<=? AND u.subscription_end>? GROUP BY s.node_id""",(now,now,now))}
+def node_pressure(db,row,now,reserved=None):
     if any(row[k] is None for k in ("rx","tx","cpu","ram")):return None
-    reserved=db.execute("""SELECT COALESCE(SUM(CASE u.plan WHEN 'bronze' THEN 2 WHEN 'silver' THEN 3 WHEN 'gold' THEN 4 WHEN 'platinum' THEN 5 ELSE 0 END),0)
-        FROM cluster_streams s JOIN users u ON u.id=s.user_id WHERE s.node_id=? AND s.expires>? AND u.subscription_start<=? AND u.subscription_end>?""",(row["id"],now,now,now)).fetchone()[0]
-    # Conservative: reserve all leased outputs on top of current host traffic.
-    return max(row["cpu"],row["ram"],100*(max(row["rx"],row["tx"])+reserved*RESERVE*1.1)/row["capacity"])
-
-def candidates(db,now,outputs=2):
-    rows=db.execute("SELECT * FROM nodes WHERE domain IS NOT NULL AND relay_ready=1 AND maintenance=0 AND last_seen>?",(now-20,)).fetchall()
+    reserved=reservations(db,now) if reserved is None else reserved
+    return max(row["cpu"],row["ram"],100*(max(row["rx"],row["tx"])+reserved.get(row["id"],0)*RESERVE*1.1)/row["capacity"])
+def traffic_allowed(row,balance):
+    return row["traffic_mode"]!="iran" or (row["meter_version"]>=1 and balance>0)
+def candidates(db,now,outputs=2,balance=0,rows=None,reserved=None):
+    if rows is None:rows=db.execute("SELECT * FROM nodes WHERE domain IS NOT NULL AND relay_ready=1 AND maintenance=0 AND last_seen>?",(now-20,)).fetchall()
+    reserved=reservations(db,now) if reserved is None else reserved
     eligible=[]
     for row in rows:
-        pressure=node_pressure(db,row,now)
-        if pressure is not None and pressure<80 and row["worker_outputs"]>=outputs and pressure+100*outputs*RESERVE*1.1/row["capacity"]<=80:
-            eligible.append((pressure,row))
+        if not row["domain"] or not row["relay_ready"] or row["maintenance"] or not row["last_seen"] or row["last_seen"]<=now-20:continue
+        if not traffic_allowed(row,balance):continue
+        pressure=node_pressure(db,row,now,reserved)
+        if pressure is not None and pressure<80 and row["worker_outputs"]>=outputs and pressure+100*outputs*RESERVE*1.1/row["capacity"]<=80:eligible.append((pressure,row))
     return [r for _,r in sorted(eligible,key=lambda v:(v[0],v[1]["id"]))]
 
 def provision_master(connect,domain,capacity):
@@ -112,6 +116,8 @@ def install_cluster(app, connect, box):
         domain=data.get("domain")
         code=data.get("code")
         cap=data.get("capacity")
+        mode=data.get("traffic_mode","foreign")
+        if mode not in ("foreign","iran"):abort(400)
         if not domain_ok(domain) or not isinstance(code,str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}",code) or type(cap) not in (float,int) or not math.isfinite(cap) or not 1<=cap<=100000:
             abort(400)
         now=int(time.time())
@@ -120,7 +126,7 @@ def install_cluster(app, connect, box):
             db.execute("BEGIN IMMEDIATE")
             if not db.execute("DELETE FROM enrollment_codes WHERE digest=? AND expires>?",(digest(code),now)).rowcount: abort(403)
             if db.execute("SELECT 1 FROM nodes WHERE domain=? OR name=?",(domain,domain)).fetchone(): abort(409)
-            cur=db.execute("INSERT INTO nodes(name,region,capacity,token_hash,domain) VALUES (?,?,?,?,?)",(domain,"",cap,digest(token),domain))
+            cur=db.execute("INSERT INTO nodes(name,region,capacity,token_hash,domain,traffic_mode) VALUES (?,?,?,?,?,?)",(domain,"",cap,digest(token),domain,mode))
             nid=cur.lastrowid
         return jsonify(token=str(nid)+"."+token)
 
@@ -140,21 +146,22 @@ def install_cluster(app, connect, box):
             node=node_auth(db)
             nid=node["id"]
             from telegram_payments import record_usage
-            try:record_usage(db,nid,data.get("usage",[]),now)
+            try:record_usage(db,nid,data.get("usage",[]),now,metered=node["traffic_mode"]=="iran" and data.get("meter_version")==1)
             except ValueError:abort(400)
             db.execute("DELETE FROM cluster_streams WHERE expires<=? OR user_id IN (SELECT id FROM users WHERE plan IS NULL OR plan NOT IN ('bronze','silver','gold','platinum') OR subscription_start IS NULL OR subscription_start>? OR subscription_end IS NULL OR subscription_end<=?)",(now,now,now))
             db.execute("UPDATE cluster_streams SET active=0 WHERE node_id=?",(nid,))
             for uid in set(active):
                 db.execute("UPDATE cluster_streams SET active=1,expires=? WHERE node_id=? AND user_id=?",(now+LEASE,nid,uid))
             count=db.execute("SELECT count(*) FROM cluster_streams WHERE node_id=? AND active=1",(nid,)).fetchone()[0]
-            db.execute("UPDATE nodes SET last_seen=?,rx=?,tx=?,cpu=?,ram=?,relay_ready=?,active_users=?,worker_outputs=? WHERE id=?",
-                (now,number("rx",1000000),number("tx",1000000),number("cpu",100),number("ram",100),int(data.get("ready") is True),count,5 if data.get("max_outputs")==5 else 3,nid))
+            db.execute("UPDATE nodes SET last_seen=?,rx=?,tx=?,cpu=?,ram=?,relay_ready=?,active_users=?,worker_outputs=?,meter_version=? WHERE id=?",
+                (now,number("rx",1000000),number("tx",1000000),number("cpu",100),number("ram",100),int(data.get("ready") is True),count,5 if data.get("max_outputs")==5 else 3,1 if data.get("meter_version")==1 else 0,nid))
             streams=[]
             for row in db.execute("SELECT s.*,u.username FROM cluster_streams s JOIN users u ON u.id=s.user_id WHERE s.node_id=? AND s.expires>?",(nid,now)):
-                _,limit=entitlement(db,row["user_id"],now)
+                account,limit=entitlement(db,row["user_id"],now)
+                if node["traffic_mode"]=="iran" and (data.get("meter_version")!=1 or account["traffic_bytes"]<=0):continue
                 if not limit or limit>(5 if data.get("max_outputs")==5 else 3):continue
                 targets=[{"id":r["id"],"url":box.decrypt(r["target"]).decode()} for r in db.execute("SELECT id,target FROM cluster_destinations WHERE user_id=? AND enabled=1 ORDER BY id LIMIT ?",(row["user_id"],limit))]
-                streams.append(dict(id=row["user_id"],username=row["username"],key=box.decrypt(row["secret"]).decode(),targets=targets))
+                streams.append(dict(id=row["user_id"],username=row["username"],key=box.decrypt(row["secret"]).decode(),targets=targets,metered=node["traffic_mode"]=="iran",remaining_bytes=account["traffic_bytes"] if node["traffic_mode"]=="iran" else None))
         return jsonify(streams=streams)
 
     @app.post("/api/cluster/domain")
@@ -196,18 +203,18 @@ def install_cluster(app, connect, box):
         with connect() as db:
             db.execute("BEGIN IMMEDIATE")
             db.execute("DELETE FROM cluster_streams WHERE expires<=?",(now,))
-            _,limit=entitlement(db,uid,now)
+            account,limit=entitlement(db,uid,now)
             if not limit:return redirect(url_for("subscriptions"),303)
             old=db.execute("SELECT * FROM cluster_streams WHERE user_id=?",(uid,)).fetchone()
             if old:
                 # A lease is sticky; never silently move a broadcast.
                 node=db.execute("SELECT * FROM nodes WHERE id=?",(old["node_id"],)).fetchone()
-                if not node or node["maintenance"] or not node["relay_ready"] or not node["last_seen"] or now-node["last_seen"]>=20 or node["worker_outputs"]<limit:abort(409)
+                if not node or node["maintenance"] or not node["relay_ready"] or not node["last_seen"] or now-node["last_seen"]>=20 or node["worker_outputs"]<limit or not traffic_allowed(node,account["traffic_bytes"]):abort(409)
                 if desired in ("auto",str(old["node_id"])):
                     db.execute("UPDATE cluster_streams SET expires=? WHERE user_id=?",(now+LEASE,uid))
                     return redirect(url_for("my_stream"),303)
                 abort(409)
-            rows=candidates(db,now,limit)
+            rows=candidates(db,now,limit,account["traffic_bytes"])
             if desired!="auto": rows=[r for r in rows if str(r["id"])==desired]
             if not rows: abort(409)
             nid=rows[0]["id"]

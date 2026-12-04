@@ -8,8 +8,9 @@ class TelegramTest(unittest.TestCase):
         self.db.row_factory=sqlite3.Row
         self.db.execute("CREATE TABLE users(id INTEGER PRIMARY KEY,role TEXT,wallet_toman INTEGER,subscription_start INTEGER,subscription_end INTEGER)")
         init_billing(self.db);init_telegram(self.db)
-        self.db.execute("INSERT INTO users VALUES (1,'owner',0,NULL,NULL,NULL,0)")
-        self.db.execute("INSERT INTO users VALUES (2,'user',0,NULL,NULL,NULL,0)")
+        self.db.execute("INSERT INTO users VALUES (1,'owner',0,NULL,NULL,NULL,0,0)")
+        self.db.execute("INSERT INTO users VALUES (2,'user',0,NULL,NULL,NULL,0,0)")
+        self.db.execute("CREATE TABLE nodes(traffic_mode TEXT,meter_version INTEGER,relay_ready INTEGER,maintenance INTEGER,last_seen INTEGER)")
         self.db.execute("CREATE TABLE cluster_streams(user_id INTEGER,node_id INTEGER)")
         self.db.execute("CREATE TABLE cluster_destinations(id INTEGER,user_id INTEGER,enabled INTEGER)")
         self.box=Fernet(Fernet.generate_key())
@@ -32,6 +33,14 @@ class TelegramTest(unittest.TestCase):
         self.assertEqual(history(self.db,2)[0]["status"],"approved")
     def test_traffic_disabled(self):
         with self.assertRaises(ValueError):new_order(self.db,2,"traffic","10",0,secrets.token_urlsafe(24))
+    def test_iran_balance(self):
+        self.db.execute("INSERT INTO cluster_streams VALUES (2,1)")
+        self.db.execute("UPDATE users SET traffic_bytes=1000 WHERE id=2")
+        item=dict(uid=2,session="b"*36,bytes=400)
+        record_usage(self.db,1,[item],1,metered=True);record_usage(self.db,1,[item],2,metered=True)
+        self.assertEqual(self.db.execute("SELECT traffic_bytes FROM users WHERE id=2").fetchone()[0],600)
+        item["bytes"]=900;record_usage(self.db,1,[item],3,metered=False)
+        self.assertEqual(self.db.execute("SELECT traffic_bytes FROM users WHERE id=2").fetchone()[0],600)
     def test_usage_dedup(self):
         self.db.execute("INSERT INTO cluster_streams VALUES (2,1)")
         item=dict(uid=2,session="a"*36,bytes=1000)

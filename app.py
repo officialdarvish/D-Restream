@@ -51,6 +51,7 @@ def connect():
     db = sqlite3.connect(DB, timeout=10)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
+    db.execute("PRAGMA busy_timeout=5000")
     try:
         with db:
             yield db
@@ -246,7 +247,10 @@ install_telegram(app, connect, BOX)
 
 @app.after_request
 def headers(response):
-    response.headers["Cache-Control"] = "no-store"
+    # Never cache HTML, authenticated API or private media. Static assets contain no user data.
+    if request.endpoint=="static" and response.status_code in (200,304):
+        response.headers["Cache-Control"]="public, max-age=86400" if not request.args.get("v") else "public, max-age=604800"
+    else:response.headers["Cache-Control"]="no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self'; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"

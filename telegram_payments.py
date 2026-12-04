@@ -3,7 +3,7 @@ import hashlib,hmac,re,secrets,time,json
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from flask import abort,g,render_template,request,redirect,url_for,make_response,Response
-from billing import PLANS,TRAFFIC,catalog,entitlement,activate_plan
+from billing import PLANS,TRAFFIC,catalog,entitlement,activate_plan,traffic_ready
 
 def init_telegram(db):
     db.execute("CREATE TABLE IF NOT EXISTS tg_settings(key TEXT PRIMARY KEY,value BLOB NOT NULL)")
@@ -70,7 +70,10 @@ def new_order(db,uid,kind,product,amount,nonce):
     elif kind=="wallet":
         if type(amount) is not int or not 1000<=amount<=100000000:raise ValueError("invalid amount")
         product=""
-    else:raise ValueError("traffic not enabled")
+    elif kind=="traffic":
+        if not re.fullmatch(r"[0-9]{1,3}",product) or int(product) not in TRAFFIC or not traffic_ready(db):raise ValueError("traffic not enabled")
+        amount=catalog(db)[1][int(product)]
+    else:raise ValueError("unsupported product")
     oid=db.execute("INSERT INTO payment_orders(user_id,kind,product,amount,card,status,created,nonce) VALUES (?,?,?,?,?,'awaiting',?,?)",(uid,kind,product,amount,card,int(time.time()),nonce)).lastrowid
     return db.execute("SELECT * FROM payment_orders WHERE id=?",(oid,)).fetchone()
 def attach_receipt(db,box,uid,oid,file_id,unique,bot_id):
@@ -88,11 +91,12 @@ def review(db,owner,oid,approve):
     if approve:
         if row["kind"]=="plan":activate_plan(db,uid,row["product"],now)
         elif row["kind"]=="wallet":db.execute("UPDATE users SET wallet_toman=wallet_toman+? WHERE id=?",(row["amount"],uid))
+        elif row["kind"]=="traffic":db.execute("UPDATE users SET traffic_bytes=traffic_bytes+? WHERE id=?",(int(row["product"])*10**9,uid))
         else:raise ValueError("unsupported")
         db.execute("INSERT INTO wallet_entries(user_id,kind,amount,reference,created) VALUES (?,?,?,?,?)",(uid,"card_"+row["kind"],row["amount"] if row["kind"]=="wallet" else -row["amount"],"card:"+str(oid),now))
     db.execute("UPDATE payment_orders SET status=?,reviewed=?,reviewer=? WHERE id=?",("approved" if approve else "rejected",now,owner,oid))
     notify(db,uid,"پرداخت #"+str(oid)+(" تأیید شد." if approve else " رد شد."),"review:"+str(oid))
-def record_usage(db,nid,items,now):
+def record_usage(db,nid,items,now,metered=False):
     if not isinstance(items,list) or len(items)>1000:raise ValueError("invalid usage")
     for item in items:
         if not isinstance(item,dict):raise ValueError("invalid usage")
@@ -102,6 +106,7 @@ def record_usage(db,nid,items,now):
         old=db.execute("SELECT bytes FROM usage_samples WHERE node_id=? AND user_id=? AND session=?",(nid,uid,session)).fetchone()
         delta=max(0,count-(old[0] if old else 0))
         db.execute("INSERT INTO usage_samples VALUES (?,?,?,?) ON CONFLICT(node_id,user_id,session) DO UPDATE SET bytes=max(bytes,excluded.bytes)",(nid,uid,session,count))
+        if metered and delta:db.execute("UPDATE users SET traffic_bytes=max(0,traffic_bytes-?) WHERE id=?",(delta,uid))
         db.execute("INSERT INTO usage_totals VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET ingress_bytes=ingress_bytes+excluded.ingress_bytes,updated=excluded.updated",(uid,delta,now))
 def usage(db,uid):
     row=db.execute("SELECT ingress_bytes,updated FROM usage_totals WHERE user_id=?",(uid,)).fetchone()
@@ -120,7 +125,7 @@ def history(db,uid=None,page=1):
     # Wallet journal includes approved orders, so exclude duplicates already represented by payment order / legacy topup.
     return db.execute("SELECT id,user_id,kind,product,amount,status,created,reviewed,'card' AS channel FROM payment_orders"+where+
       " UNION ALL SELECT id,user_id,'wallet','',amount,status,created,reviewed,'legacy' FROM topups"+where+
-      " UNION ALL SELECT id,user_id,kind,'',abs(amount),'approved',created,created,'wallet' FROM wallet_entries WHERE kind='subscription'"+(" AND user_id=?" if uid is not None else "")+
+      " UNION ALL SELECT id,user_id,kind,'',abs(amount),'approved',created,created,'wallet' FROM wallet_entries WHERE kind IN ('subscription','traffic')"+(" AND user_id=?" if uid is not None else "")+
       " UNION ALL SELECT id,user_id,\'subscription\',product,amount,reason,created,created,\'wallet\' FROM payment_failures"+where+
       " ORDER BY created DESC, id DESC LIMIT 51 OFFSET ?",args+args+args+args+((page-1)*50,)).fetchall()
 def install_telegram(app,connect,box):
