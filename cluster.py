@@ -197,7 +197,7 @@ def install_cluster(app, connect, box):
     def stream_page(page):
         if not g.user or g.admin: abort(403)
         with connect() as db:
-            row=db.execute("SELECT s.*,n.domain,n.ingest_port,COALESCE(n.last_seen,0) AS last_seen FROM cluster_streams s JOIN nodes n ON n.id=s.node_id WHERE user_id=? AND expires>?",(g.user["id"],int(time.time()))).fetchone()
+            row=db.execute("SELECT s.*,n.domain,n.name AS node_name,n.traffic_mode,n.relay_ready,n.maintenance,n.ingest_port,COALESCE(n.last_seen,0) AS last_seen FROM cluster_streams s JOIN nodes n ON n.id=s.node_id WHERE user_id=? AND expires>?",(g.user["id"],int(time.time()))).fetchone()
             _,limit=entitlement(db,g.user["id"])
             if not limit:row=None
             outputs=db.execute("SELECT id,platform,enabled FROM cluster_destinations WHERE user_id=? ORDER BY id",(g.user["id"],)).fetchall()
