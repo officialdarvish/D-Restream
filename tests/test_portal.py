@@ -49,7 +49,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
                     self.assertIn('portal.css?v=088',html)
-                    self.assertIn('v0.8.14',html)
+                    self.assertIn('v0.8.15',html)
                     self.assertIn('auth.js?v=085',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
@@ -72,6 +72,34 @@ class PortalTest(unittest.TestCase):
                         self.assertIn(label,html)
                     self.assertIn('letter-spacing="'+spacing+'"',html)
                     self.assertIsNotNone(self.client.get_cookie("dr_guest"))
+    def test_media_usage_isolation_and_dashboard(self):
+        import time
+        from traffic_stats import add_daily
+        with connect() as db:
+            for username in ("usageone","usagetwo"):
+                db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",(username,"A","B","2000-01-01",username+"@example.com",PH.hash("test-user-password"),1))
+            one=db.execute("SELECT id FROM users WHERE username='usageone'").fetchone()[0]
+            two=db.execute("SELECT id FROM users WHERE username='usagetwo'").fetchone()[0]
+            now=int(time.time())
+            add_daily(db,one,now,egress=123456)
+            add_daily(db,two,now,egress=999999)
+        self.assertEqual(self.client.get("/api/media-usage",base_url=self.base).status_code,401)
+        self.assertEqual(self.sign_in("usageone","test-user-password").status_code,303)
+        response=self.client.get("/api/media-usage?user_id="+str(two),base_url=self.base)
+        self.assertEqual(response.status_code,200)
+        data=response.get_json()
+        self.assertEqual(data["lifetime"]["egress"],123456)
+        self.assertEqual(len(data["days"]),10)
+        self.assertEqual(data["days"][-1]["egress"],123456)
+        self.assertEqual(self.client.get("/api/media-usage?day=9999-12-31",base_url=self.base).status_code,400)
+        for lang in ("fa","en"):
+            html=self.client.get("/?lang="+lang,base_url=self.base).get_data(as_text=True)
+            self.assertIn('id="media-usage"',html)
+            self.assertIn("/static/media-usage.js?v=0815",html)
+        self.client=app.test_client()
+        self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
+        self.assertEqual(self.client.get("/api/media-usage",base_url=self.base).get_json()["scope"],"shared_admin")
+
     def test_account_dashboard(self):
         import time
         with connect() as db:
