@@ -6,6 +6,7 @@ FROM python:3.12-slim-trixie
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates && rm -rf /var/lib/apt/lists/* \
     && ffmpeg -version \
     && ffmpeg -hide_banner -protocols | grep -qw rtmps \
+    && ffmpeg -hide_banner -encoders | grep -qw libx264 \
     && test -s /etc/ssl/certs/ca-certificates.crt
 WORKDIR /app
 COPY requirements.txt .
