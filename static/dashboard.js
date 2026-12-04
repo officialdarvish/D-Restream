@@ -40,7 +40,12 @@ async function tick() {
     for (const [id,d] of Object.entries(s.destinations)) {
       const status=document.querySelector('[data-status="'+id+'"]');
       const metrics=document.querySelector('[data-metrics="'+id+'"]');
-      if(status) status.textContent=faUI?d.status:({"خاموش":"Disabled","انتظار ورودی":"Waiting for input","در انتظار اتصال":"Waiting to connect","ارسال فعال":"Sending","در حال اتصال":"Connecting"}[d.status]||d.status);
+      if(status) {
+        const labels={"tls":["خطای گواهی یا TLS","TLS/certificate error"],"dns":["خطای DNS","DNS resolution error"],"timeout":["پایان مهلت اتصال","Connection timeout"],"authentication":["رد احراز هویت مقصد","Destination rejected authentication"],"codec":["کدک ناسازگار","Unsupported media codec"],"connection":["خطای شبکه","Network connection error"],"input":["خطای ورودی","Input stream error"],"unknown":["توقف FFmpeg","FFmpeg exited"],"stalled":["عدم پیشرفت ارسال","No media progress"],"start":["خطای اجرای FFmpeg","FFmpeg could not start"],"policy":["مقصد نامعتبر","Destination validation failed"]};
+        const label=faUI?d.status:({"خاموش":"Disabled","انتظار ورودی":"Waiting for input","در انتظار اتصال":"Waiting to connect","ارسال فعال":"Sending","در حال اتصال":"Connecting","در حال تلاش مجدد":"Retrying"}[d.status]||d.status);
+        const reason=Object.hasOwn(labels,d.error)?local(...labels[d.error]):"";
+        status.textContent=reason?label+" · "+reason:label;
+      }
       if(metrics) metrics.textContent=number(d.fps)+" FPS / "+number(d.kbps)+" kbps";
     }
     if(state) state.textContent=s.preview?(Date.now()<retryAfter?local("اتصال مجدد پیش‌نمایش…","Reconnecting preview…"):local("پیش‌نمایش آماده است","Preview ready")):s.online?local("در حال آماده‌سازی تصویر…","Preparing preview…"):local("در انتظار ورودی OBS","Waiting for OBS input");
