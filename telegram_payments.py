@@ -4,8 +4,10 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from flask import abort,g,render_template,request,redirect,url_for,make_response,Response
 from billing import PLANS,TRAFFIC,catalog,entitlement,activate_plan,traffic_ready
+from traffic_stats import init_traffic_stats, add_daily
 
 def init_telegram(db):
+    init_traffic_stats(db)
     db.execute("CREATE TABLE IF NOT EXISTS tg_settings(key TEXT PRIMARY KEY,value BLOB NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS tg_links(user_id INTEGER PRIMARY KEY REFERENCES users(id),telegram_id INTEGER NOT NULL UNIQUE)")
     db.execute("CREATE TABLE IF NOT EXISTS tg_codes(digest TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),expires INTEGER NOT NULL)")
@@ -108,6 +110,7 @@ def record_usage(db,nid,items,now,metered=False):
         old=db.execute("SELECT bytes FROM usage_samples WHERE node_id=? AND user_id=? AND session=?",(nid,uid,session)).fetchone()
         delta=max(0,count-(old[0] if old else 0))
         db.execute("INSERT INTO usage_samples VALUES (?,?,?,?) ON CONFLICT(node_id,user_id,session) DO UPDATE SET bytes=max(bytes,excluded.bytes)",(nid,uid,session,count))
+        add_daily(db,uid,now,ingress=delta)
         if metered and delta:db.execute("UPDATE users SET traffic_bytes=max(0,traffic_bytes-?) WHERE id=?",(delta,uid))
         db.execute("INSERT INTO usage_totals(user_id,ingress_bytes,updated,iran_bytes) VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET ingress_bytes=ingress_bytes+excluded.ingress_bytes,iran_bytes=iran_bytes+excluded.iran_bytes,updated=excluded.updated",(uid,delta,now,delta if metered else 0))
 def usage(db,uid):
