@@ -1,0 +1,23 @@
+{
+  "license": "OFL-1.1",
+  "files": [
+    {
+      "name": "noto-sans-arabic-arabic-wght-normal.woff2",
+      "sha": "c80ecec81070a912b111f3915e4f53981e8fe319",
+      "bytes": 165960,
+      "source": "https://github.com/fontsource/font-files/blob/main/fonts/variable/noto-sans-arabic/files/noto-sans-arabic-arabic-wght-normal.woff2"
+    },
+    {
+      "name": "noto-sans-arabic-latin-wght-normal.woff2",
+      "sha": "7e89bf409ad0190462df25d53103c270888edae7",
+      "bytes": 31416,
+      "source": "https://github.com/fontsource/font-files/blob/main/fonts/variable/noto-sans-arabic/files/noto-sans-arabic-latin-wght-normal.woff2"
+    },
+    {
+      "name": "noto-sans-latin-wght-normal.woff2",
+      "sha": "7be97064bc45ae23f52887b3c1d2bad90f000d30",
+      "bytes": 35820,
+      "source": "https://github.com/fontsource/font-files/blob/main/fonts/variable/noto-sans/files/noto-sans-latin-wght-normal.woff2"
+    }
+  ]
+}
