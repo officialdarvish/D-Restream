@@ -1,0 +1,126 @@
+"""Shared stream-copy sender for admin panel and all cluster workers."""
+import re
+import subprocess
+import threading
+import time
+from urllib.parse import urlsplit
+
+ERROR_LABELS = {
+    "tls": "TLS certificate or handshake error",
+    "dns": "DNS resolution error",
+    "timeout": "Connection timeout",
+    "authentication": "Destination rejected authentication",
+    "codec": "Unsupported media codec",
+    "connection": "Network connection error",
+    "input": "Input stream error",
+    "unknown": "FFmpeg exited",
+    "stalled": "No media progress",
+    "start": "FFmpeg could not start",
+    "policy": "Destination validation failed",
+}
+
+def error_category(line):
+    message = line.lower()
+    rules = (
+        ("dns", r"getaddrinfo|name or service not known|resolve hostname|temporary failure in name resolution|failed to resolve"),
+        ("timeout", r"timed out|timeout"),
+        ("authentication", r"unauthorized|forbidden|authentication|invalid stream key|publish.*denied|netstream.publish.badname"),
+        ("codec", r"codec.*not supported|unsupported codec|not compatible with flv|could not find tag for codec"),
+        ("connection", r"connection refused|connection reset|network is unreachable|broken pipe|connection failed"),
+        ("tls", r"certificate|tls|ssl|handshake"),
+        ("input", r"404 not found|no such file|could not find codec parameters|invalid data found"),
+    )
+    return next((code for code, pattern in rules if re.search(pattern, message)), "unknown")
+
+def relay_command(source, target=None, *, hls_dir=None):
+    if urlsplit(source).scheme != "rtsp":
+        raise ValueError("Unsupported input protocol")
+    if (target is None) == (hls_dir is None):
+        raise ValueError("Exactly one output required")
+    args = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
+            "-rtsp_transport", "tcp", "-timeout", "10000000", "-i", source,
+            "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy",
+            "-stats_period", "1", "-progress", "pipe:1", "-nostats"]
+    if hls_dir is not None:
+        return args + ["-f", "hls", "-hls_time", "2", "-hls_list_size", "5",
+                       "-hls_flags", "delete_segments+temp_file+omit_endlist",
+                       "-hls_segment_filename", str(hls_dir / "seg%09d.ts"),
+                       str(hls_dir / "index.m3u8")]
+    scheme = urlsplit(target).scheme
+    if scheme not in ("rtmp", "rtmps"):
+        raise ValueError("Unsupported output protocol")
+    args += ["-f", "flv", "-rw_timeout", "15000000"]
+    if scheme == "rtmps":
+        args += ["-tls_verify", "1", "-ca_file", "/etc/ssl/certs/ca-certificates.crt"]
+    return args + [target]
+
+class Relay:
+    def __init__(self, source, target=None, hls_dir=None):
+        self.error = None
+        self.last = 0.0
+        self.frames = 0
+        self.fps = None
+        self.sample_time = None
+        self.sample_frames = None
+        self.kbps = None
+        self.sample_bytes = None
+        self.stats_lock = threading.Lock()
+        self.started = time.monotonic()
+        args = relay_command(source, target, hls_dir=hls_dir)
+        self.proc = subprocess.Popen(args, stdout=subprocess.PIPE,
+                                     stderr=subprocess.PIPE, text=True, errors="replace", bufsize=1)
+        threading.Thread(target=self.read_progress, daemon=True).start()
+        threading.Thread(target=self.read_errors, daemon=True).start()
+
+    def read_errors(self):
+        # Never retain raw FFmpeg diagnostics: URLs can contain stream keys.
+        with self.proc.stderr as pipe:
+            for line in pipe:
+                category = error_category(line)
+                if category != "unknown" or self.error is None:
+                    self.error = category
+
+    def stalled(self, now=None):
+        return (time.monotonic() if now is None else now) - (self.last or self.started) > 30
+
+    def read_progress(self):
+        report = {}
+        with self.proc.stdout as pipe:
+            for line in pipe:
+                key, _, value = line.strip().partition("=")
+                report[key] = value
+                if key != "progress":
+                    continue
+                try:
+                    frames = int(report["frame"])
+                    size = int(report["total_size"]) if report.get("total_size", "").isdigit() else None
+                    now = time.monotonic()
+                    with self.stats_lock:
+                        if self.sample_time is not None and now > self.sample_time:
+                            elapsed = now - self.sample_time
+                            self.fps = round(max(0, frames - self.sample_frames) / elapsed, 1)
+                            if size is not None and self.sample_bytes is not None:
+                                self.kbps = round(max(0, size - self.sample_bytes) * 8 / elapsed / 1000)
+                        if frames > self.frames:
+                            self.last = now
+                        self.frames = frames
+                        self.sample_time, self.sample_frames, self.sample_bytes = now, frames, size
+                except (KeyError, ValueError):
+                    pass
+                report.clear()
+
+    def stats(self):
+        with self.stats_lock:
+            if self.proc.poll() is not None or not self.last or time.monotonic() - self.last > 8:
+                return {"fps": None, "kbps": None}
+            return {"fps": self.fps, "kbps": self.kbps}
+
+    def stop(self):
+        if self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait()
+
