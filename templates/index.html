@@ -1,35 +1,35 @@
 {% extends "base.html" %}{% block heading %}{{ tr("استریم مدیر","Admin stream") if page=="stream" else tr("مقصدها","Destinations") if page=="destinations" else tr("بانک پیام","Message bank") }}{% endblock %}{% block body %}{% if error %}<p class="error">{{ error }}</p>{% endif %}
-{% if page=="stream" %}<section><h2>اتصال OBS به D Restream</h2>
-<p class="{{ 'good' if public_ingest else 'muted' }}">{{ 'ورودی مستقیم RTMPS تنظیم شده است؛ دسترسی شبکه را بررسی کنید.' if public_ingest else 'ورودی محلی؛ برای اتصال مستقیم، اسکریپت راه‌اندازی RTMPS را روی VPS اجرا کنید.' }}</p>
+{% if page=="stream" %}<section><h2>{{ tr("اتصال OBS به D Restream","Connect OBS to D Restream") }}</h2>
+<p class="{{ 'good' if public_ingest else 'muted' }}">{{ tr('ورودی مستقیم RTMPS تنظیم شده است؛ دسترسی شبکه را بررسی کنید.','Direct RTMPS is configured; verify connectivity.') if public_ingest else tr('ورودی محلی؛ برای اتصال مستقیم، اسکریپت راه‌اندازی RTMPS را روی VPS اجرا کنید.','Local input; run the RTMPS setup script for direct ingest.') }}</p>
 <div class="grid"><label>Server URL<input id="ingest-url" dir="ltr" readonly value="{{ ingest_url }}"></label>
 <label>Stream Key<input id="ingest-key" dir="ltr" type="password" readonly autocomplete="off" value="{{ ingest_key }}"></label></div>
-<button type="button" data-copy="ingest-url">کپی آدرس سرور</button>
-<button type="button" data-copy="ingest-key">کپی کلید استریم</button>
-<button type="button" id="toggle-key" class="stop">نمایش کلید</button>
+<button type="button" data-copy="ingest-url">{{ tr("کپی آدرس سرور","Copy server URL") }}</button>
+<button type="button" data-copy="ingest-key">{{ tr("کپی کلید استریم","Copy stream key") }}</button>
+<button type="button" id="toggle-key" class="stop">{{ tr("نمایش کلید","Show key") }}</button>
 <p id="copy-state" role="status" class="muted"></p>
-<p class="muted">OBS → Settings → Stream → Custom · کلید محرمانه است.</p></section>
-<div class="grid"><section><small>ورودی OBS</small><h2 id="live-state" class="{{ 'good' if online else 'bad' }}">{{ 'آنلاین' if online else ('آفلاین' if online == false else 'نامشخص') }}</h2></section>
-<section><small>مقصدهای ثبت شده</small><h2>{{ rows|length }} / {{ limit }}</h2></section>
-<section><small>مقصدهای فعال‌شده</small><h2>{{ rows|selectattr('enabled')|list|length }}</h2></section></div>
-<div class="grid"><section><small>FPS ورودی (اندازه‌گیری فریم)</small><h2 id="fps" dir="ltr">—</h2></section><section><small>بیت‌ریت ورودی (kbps)</small><h2 id="kbps" dir="ltr">—</h2></section></div>
-<section><h2>پیش‌نمایش زنده استریم</h2>
+<p class="muted">OBS → Settings → Stream → Custom · {{ tr("کلید محرمانه است.","Keep your key private.") }}</p></section>
+<div class="grid"><section><small>{{ tr("ورودی OBS","OBS input") }}</small><h2 id="live-state" class="{{ 'good' if online else 'bad' }}">{{ tr('آنلاین','Online') if online else (tr('آفلاین','Offline') if online == false else tr('نامشخص','Unknown')) }}</h2></section>
+<section><small>{{ tr("مقصدهای ثبت شده","Configured destinations") }}</small><h2>{{ rows|length }} / {{ limit }}</h2></section>
+<section><small>{{ tr("مقصدهای فعال‌شده","Enabled destinations") }}</small><h2>{{ rows|selectattr('enabled')|list|length }}</h2></section></div>
+<div class="grid"><section><small>{{ tr("FPS ورودی (اندازه‌گیری فریم)","Input FPS (sampled)") }}</small><h2 id="fps" dir="ltr">—</h2></section><section><small>{{ tr("بیت‌ریت ورودی (kbps)","Input bitrate (kbps)") }}</small><h2 id="kbps" dir="ltr">—</h2></section></div>
+<section><h2>{{ tr("پیش‌نمایش زنده استریم","Live stream preview") }}</h2>
 <video id="preview" controls muted playsinline style="width:100%;max-height:520px;aspect-ratio:16/9;background:#05080f;border-radius:12px"></video>
-<p id="preview-state" class="muted" role="status">در انتظار ورودی OBS</p>
-<p class="muted">پیش‌نمایش HLS با چند ثانیه تأخیر؛ صدا با کنترل پخش‌کننده فعال می‌شود.</p></section>
-{% endif %}{% if page=="destinations" %}<section><h2>افزودن مقصد مجاز</h2>
+<p id="preview-state" class="muted" role="status">{{ tr("در انتظار ورودی OBS","Waiting for OBS input") }}</p>
+<p class="muted">{{ tr("پیش‌نمایش HLS با چند ثانیه تأخیر؛ صدا با کنترل پخش‌کننده فعال می‌شود.","HLS preview has a few seconds of delay; use the player to enable sound.") }}</p></section>
+{% endif %}{% if page=="destinations" %}<section><h2>{{ tr("افزودن مقصد مجاز","Add authorized destination") }}</h2>
 <form method="post" action="/destinations"><input type="hidden" name="csrf" value="{{ csrf }}">
-<div class="grid"><label>پلتفرم<select id="platform" name="platform">{% for id,label in platforms.items() %}<option value="{{ id }}" {{ 'selected' if id == 'custom' else '' }}>{{ label }}</option>{% endfor %}</select></label>
-<label>نام کانال (اختیاری)<input name="name" maxlength="80" placeholder="نام دلخواه"></label>
-<label>آدرس RTMP/RTMPS<input dir="ltr" id="destination-server" name="server" required placeholder="rtmps://server/app"></label>
-<label>کلید استریم<input dir="ltr" type="password" name="key" autocomplete="off" required></label></div>
-<p id="platform-help" class="muted">آدرس و کلید را از داشبورد رسمی مقصد وارد کنید.</p>
-<p class="muted">مقصد پس از ثبت خاموش است؛ برای شروع آن را فعال کنید.</p><button>ثبت مقصد</button></form></section>
-<section><h2>مقصدهای پخش</h2>{% for r in rows %}
+<div class="grid"><label>{{ tr("پلتفرم","Platform") }}<select id="platform" name="platform">{% for id,label in platforms.items() %}<option value="{{ id }}" {{ 'selected' if id == 'custom' else '' }}>{{ label }}</option>{% endfor %}</select></label>
+<label>{{ tr("نام کانال (اختیاری)","Channel name (optional)") }}<input name="name" maxlength="80" placeholder="{{ tr('نام دلخواه','Optional name') }}"></label>
+<label>{{ tr("آدرس RTMP/RTMPS","RTMP/RTMPS URL") }}<input dir="ltr" id="destination-server" name="server" required placeholder="rtmps://server/app"></label>
+<label>{{ tr("کلید استریم","Stream key") }}<input dir="ltr" type="password" name="key" autocomplete="off" required></label></div>
+<p id="platform-help" class="muted">{{ tr("آدرس و کلید را از داشبورد رسمی مقصد وارد کنید.","Enter the server URL and key from the destination dashboard.") }}</p>
+<p class="muted">{{ tr("مقصد پس از ثبت خاموش است؛ برای شروع آن را فعال کنید.","New destinations are disabled; enable one to start.") }}</p><button>{{ tr("ثبت مقصد","Add destination") }}</button></form></section>
+<section><h2>{{ tr("مقصدهای پخش","Streaming destinations") }}</h2>{% for r in rows %}
 <div class="item"><strong>{{ r.name }} <small> · {{ platforms.get(r.platform, r.platform) }}</small></strong><span data-status="{{ r.id }}">{{ r.status }}</span><small dir="ltr" data-metrics="{{ r.id }}">— FPS / — kbps</small>
-<form class="inline" method="post" action="/destinations/{{ r.id }}/{{ 'disable' if r.enabled else 'enable' }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="{{ 'stop' if r.enabled else '' }}">{{ 'توقف' if r.enabled else 'فعال‌سازی' }}</button></form>
-<form class="inline" method="post" action="/destinations/{{ r.id }}/delete"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="delete">حذف</button></form></div>
-{% else %}<p class="muted">هنوز مقصدی اضافه نشده است.</p>{% endfor %}</section>
-{% endif %}{% if page=="comments" %}<section><h2>بانک پیشنهاد پیام</h2><p class="muted">هر ۸ دقیقه در زمان پخش یک پیام برای استفاده دستی پیشنهاد می‌شود. هیچ پیامی خودکار ارسال نمی‌شود.</p>
-<form method="post" action="/comments"><input type="hidden" name="csrf" value="{{ csrf }}"><textarea name="comments" maxlength="20000" placeholder="هر پیام در یک خط">{{ comments }}</textarea><button>ذخیره پیام‌ها</button></form>
-<p>پیشنهاد فعلی: <span id="suggestion">{{ suggestion or '—' }}</span></p></section>
-{% endif %}{% endblock %}{% block scripts %}<script src="/static/hls.min.js" defer></script><script src="/static/dashboard.js" defer></script>{% endblock %}
+<form class="inline" method="post" action="/destinations/{{ r.id }}/{{ 'disable' if r.enabled else 'enable' }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="{{ 'stop' if r.enabled else '' }}">{{ tr('توقف','Stop') if r.enabled else tr('فعال‌سازی','Enable') }}</button></form>
+<form class="inline" method="post" action="/destinations/{{ r.id }}/delete"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="delete">{{ tr("حذف","Delete") }}</button></form></div>
+{% else %}<p class="muted">{{ tr("هنوز مقصدی اضافه نشده است.","No destinations added yet.") }}</p>{% endfor %}</section>
+{% endif %}{% if page=="comments" %}<section><h2>{{ tr("بانک پیشنهاد پیام","Message suggestions") }}</h2><p class="muted">{{ tr("هر ۸ دقیقه در زمان پخش یک پیام برای استفاده دستی پیشنهاد می‌شود. هیچ پیامی خودکار ارسال نمی‌شود.","A message is suggested every eight minutes during a stream. No messages are posted automatically.") }}</p>
+<form method="post" action="/comments"><input type="hidden" name="csrf" value="{{ csrf }}"><textarea name="comments" maxlength="20000" placeholder="{{ tr('هر پیام در یک خط','One message per line') }}">{{ comments }}</textarea><button>{{ tr("ذخیره پیام‌ها","Save messages") }}</button></form>
+<p>{{ tr("پیشنهاد فعلی: ","Current suggestion: ") }}<span id="suggestion">{{ suggestion or '—' }}</span></p></section>
+{% endif %}{% endblock %}{% block scripts %}<script src="/static/hls.min.js" defer></script><script src="/static/dashboard.js?v=050" defer></script>{% endblock %}

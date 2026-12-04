@@ -63,6 +63,25 @@ class PortalTest(unittest.TestCase):
             self.assertEqual(r.status_code,200)
             self.assertIn(marker,r.get_data(as_text=True))
             self.assertIn('name="birth_year"',r.get_data(as_text=True))
+    def test_registration_persian_roundtrip(self):
+        from portal import national_id_valid
+        from cryptography.fernet import Fernet
+        prefix="123456789"
+        rem=sum(int(prefix[i])*(10-i) for i in range(9))%11
+        national=prefix+str(rem if rem<2 else 11-rem)
+        self.assertTrue(national_id_valid(national))
+        self.client.get("/register?lang=fa",base_url=self.base)
+        csrf=self.client.get_cookie("dr_guest").value
+        response=self.client.post("/register?lang=fa",base_url=self.base,data={"csrf":csrf,"first_name":"Test","last_name":"Calendar","email":"calendar@example.com","national_id":national,"birth_year":"۱۴۰۳","birth_month":"۱","birth_day":"۱","password":"calendar-test-password","confirm":"calendar-test-password","consent":"yes"})
+        self.assertEqual(response.status_code,303)
+        with connect() as db:
+            row=db.execute("SELECT birth_date,national_id,password_hash FROM users WHERE email='calendar@example.com'").fetchone()
+            self.assertEqual(row["birth_date"],"2024-03-20")
+            self.assertNotEqual(row["national_id"],national.encode())
+            self.assertTrue(row["password_hash"].startswith("$argon2id$"))
+        self.assertEqual(self.sign_in("calendar@example.com","calendar-test-password").status_code,303)
+        self.assertIn("۱۴۰۳/۰۱/۰۱",self.client.get("/profile?lang=fa",base_url=self.base).get_data(as_text=True))
+        self.assertIn("2024-03-20",self.client.get("/profile?lang=en",base_url=self.base).get_data(as_text=True))
     def test_invalid_id(self):
         self.assertFalse(national_id_valid("0000000000"))
     def test_no_node_token(self):

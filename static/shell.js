@@ -1,1 +1,1 @@
-"use strict";const menu=document.getElementById("menu");if(menu)menu.addEventListener("click",()=>document.querySelector(".sidebar").classList.toggle("open"));
+"use strict";const menu=document.getElementById("menu"),side=document.querySelector(".sidebar");if(menu&&side){function set(open){side.classList.toggle("open",open);menu.setAttribute("aria-expanded",String(open));}menu.addEventListener("click",()=>set(!side.classList.contains("open")));document.addEventListener("keydown",e=>{if(e.key==="Escape")set(false);});}

@@ -1,4 +1,5 @@
 "use strict";
+const faUI=document.documentElement.lang==="fa"; const local=(fa,en)=>faUI?fa:en;
 const video = document.getElementById("preview");
 const state = document.getElementById("preview-state");
 let player = null, current = null, retryAfter = 0;
@@ -14,14 +15,14 @@ function attach(url) {
   if (window.Hls && Hls.isSupported()) {
     player = new Hls({enableWorker:false, liveSyncDurationCount:3, maxBufferLength:12});
     player.on(Hls.Events.ERROR, (_, data) => {
-      if (data.fatal) { reset(); retryAfter = Date.now()+3000; state.textContent="اتصال مجدد پیش‌نمایش…"; }
+      if (data.fatal) { reset(); retryAfter = Date.now()+3000; state.textContent=local("اتصال مجدد پیش‌نمایش…","Reconnecting preview…"); }
     });
     player.loadSource(url); player.attachMedia(video);
     player.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(()=>{}));
   } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
     video.src=url; video.play().catch(()=>{});
   } else {
-    if(state) state.textContent="مرورگر از HLS پشتیبانی نمی‌کند.";
+    if(state) state.textContent=local("مرورگر از HLS پشتیبانی نمی‌کند.","HLS is not supported by this browser.");
   }
 }
 if(video) video.addEventListener("error", () => { if(current){ reset(); retryAfter=Date.now()+3000; } });
@@ -32,7 +33,7 @@ async function tick() {
     if (!response.ok) throw Error("status");
     const s = await response.json();
     const live=document.getElementById("live-state");
-    if(live) live.textContent=s.online===true?"آنلاین":s.online===false?"آفلاین":"نامشخص";
+    if(live) live.textContent=s.online===true?local("آنلاین","Online"):s.online===false?local("آفلاین","Offline"):local("نامشخص","Unknown");
     if(live) live.className=s.online===true?"good":"bad";
     if(document.getElementById("fps")) document.getElementById("fps").textContent=number(s.fps)+" FPS";
     if(document.getElementById("kbps")) document.getElementById("kbps").textContent=number(s.kbps)+" kbps";
@@ -40,29 +41,29 @@ async function tick() {
     for (const [id,d] of Object.entries(s.destinations)) {
       const status=document.querySelector('[data-status="'+id+'"]');
       const metrics=document.querySelector('[data-metrics="'+id+'"]');
-      if(status) status.textContent=d.status;
+      if(status) status.textContent=faUI?d.status:({"خاموش":"Disabled","انتظار ورودی":"Waiting for input","در انتظار اتصال":"Waiting to connect","ارسال فعال":"Sending","در حال اتصال":"Connecting"}[d.status]||d.status);
       if(metrics) metrics.textContent=number(d.fps)+" FPS / "+number(d.kbps)+" kbps";
     }
-    if(state) state.textContent=s.preview?(Date.now()<retryAfter?"اتصال مجدد پیش‌نمایش…":"پیش‌نمایش آماده است"):s.online?"در حال آماده‌سازی تصویر…":"در انتظار ورودی OBS";
+    if(state) state.textContent=s.preview?(Date.now()<retryAfter?local("اتصال مجدد پیش‌نمایش…","Reconnecting preview…"):local("پیش‌نمایش آماده است","Preview ready")):s.online?local("در حال آماده‌سازی تصویر…","Preparing preview…"):local("در انتظار ورودی OBS","Waiting for OBS input");
     if(video){ if(!s.preview) { if(current) reset(); } else attach(s.preview); }
   } catch {
-    if(state) state.textContent="ارتباط با پنل قطع شده؛ تلاش مجدد…";
+    if(state) state.textContent=local("ارتباط با پنل قطع شده؛ تلاش مجدد…","Connection lost; retrying…");
     if(document.getElementById("fps")) document.getElementById("fps").textContent="— FPS";
     if(document.getElementById("kbps")) document.getElementById("kbps").textContent="— kbps";
-    if(document.getElementById("live-state")) document.getElementById("live-state").textContent="نامشخص";
+    if(document.getElementById("live-state")) document.getElementById("live-state").textContent=local("نامشخص","Unknown");
     document.querySelectorAll("[data-metrics]").forEach(el=>el.textContent="— FPS / — kbps");
   } finally { setTimeout(tick, 5000); }
 }
 tick();
 
 const presets = {
- youtube: ["rtmps://a.rtmps.youtube.com:443/live2", "کلید YouTube Studio → Go Live را وارد کنید. آدرس قابل تغییر است."],
- twitch: ["rtmp://live-fra.twitch.tv/app", "کلید Creator Dashboard → Settings → Stream؛ سرور فرانکفورت پیشنهادی و قابل تغییر است."],
- kick: ["", "Stream URL و Stream Key را از Channel → Stream URL and Key در Kick کپی کنید."],
- aparat: ["", "آدرس سرور و کلید پخش را از داشبورد پخش زنده آپارات وارد کنید."],
- telelive: ["", "در صورت ارائه RTMP/RTMPS در داشبورد تله‌لایو، آدرس و کلید رسمی را وارد کنید."],
- facebook: ["", "Server URL و Stream Key را از Facebook Live Producer کپی کنید."],
- custom: ["", "آدرس و کلید را از داشبورد رسمی مقصد وارد کنید."]
+ youtube: ["rtmps://a.rtmps.youtube.com:443/live2", local("کلید YouTube Studio → Go Live را وارد کنید. آدرس قابل تغییر است.","Enter the key from YouTube Studio → Go Live. The URL can be edited.")],
+ twitch: ["rtmp://live-fra.twitch.tv/app", local("کلید Creator Dashboard → Settings → Stream؛ سرور فرانکفورت پیشنهادی و قابل تغییر است.","Enter the key from Creator Dashboard → Settings → Stream; the Frankfurt server can be changed.")],
+ kick: ["", local("Stream URL و Stream Key را از Channel → Stream URL and Key در Kick کپی کنید.","Copy Stream URL and Stream Key from your Kick dashboard.")],
+ aparat: ["", local("آدرس سرور و کلید پخش را از داشبورد پخش زنده آپارات وارد کنید.","Enter the server URL and stream key from Aparat.")],
+ telelive: ["", local("در صورت ارائه RTMP/RTMPS در داشبورد تله‌لایو، آدرس و کلید رسمی را وارد کنید.","If TeleLive provides RTMP/RTMPS, enter its official URL and key.")],
+ facebook: ["", local("Server URL و Stream Key را از Facebook Live Producer کپی کنید.","Copy the server URL and key from Facebook Live Producer.")],
+ custom: ["", local("آدرس و کلید را از داشبورد رسمی مقصد وارد کنید.","Use the URL and key from the official destination dashboard.")]
 };
 document.getElementById("platform")?.addEventListener("change", e => {
  const p=presets[e.target.value] || presets.custom;
@@ -72,11 +73,11 @@ document.getElementById("platform")?.addEventListener("change", e => {
 document.querySelectorAll("[data-copy]").forEach(button => button.addEventListener("click", async () => {
  const field=document.getElementById(button.dataset.copy);
  const status=document.getElementById("copy-state");
- try { await navigator.clipboard.writeText(field.value); status.textContent="کپی شد."; }
- catch { status.textContent="کپی خودکار ممکن نیست؛ مقدار را دستی کپی کنید."; }
+ try { await navigator.clipboard.writeText(field.value); status.textContent=local("کپی شد.","Copied."); }
+ catch { status.textContent=local("کپی خودکار ممکن نیست؛ مقدار را دستی کپی کنید.","Copy manually."); }
 }));
 document.getElementById("toggle-key")?.addEventListener("click", e => {
  const key=document.getElementById("ingest-key");
  key.type=key.type==="password"?"text":"password";
- e.target.textContent=key.type==="password"?"نمایش کلید":"مخفی کردن کلید";
+ e.target.textContent=key.type==="password"?local("نمایش کلید","Show key"):local("مخفی کردن کلید","Hide key");
 });
