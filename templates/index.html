@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block heading %}{{ tr("استریم مدیر","Admin stream") if page=="stream" else tr("مقصدها","Destinations") if page=="destinations" else tr("بانک پیام","Message bank") }}{% endblock %}{% block body %}{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% extends "base.html" %}{% block heading %}{{ tr("استریم مدیر","Admin stream") if page=="stream" else tr("مقصدها","Destinations") }}{% endblock %}{% block body %}{% if error %}<p class="error">{{ error }}</p>{% endif %}
 {% if page=="stream" %}<section><h2>{{ tr("اتصال OBS به D Stream","Connect OBS to D Stream") }}</h2>
 <p class="{{ 'good' if public_ingest else 'muted' }}">{{ tr('ورودی مستقیم RTMPS تنظیم شده است؛ دسترسی شبکه را بررسی کنید.','Direct RTMPS is configured; verify connectivity.') if public_ingest else tr('ورودی محلی؛ برای اتصال مستقیم، اسکریپت راه‌اندازی RTMPS را روی VPS اجرا کنید.','Local input; run the RTMPS setup script for direct ingest.') }}</p>
 <div class="grid"><label>Server URL<input id="ingest-url" dir="ltr" readonly value="{{ ingest_url }}"></label>
@@ -29,7 +29,4 @@
 <form class="inline" method="post" action="/destinations/{{ r.id }}/{{ 'disable' if r.enabled else 'enable' }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="{{ 'stop' if r.enabled else '' }}">{{ tr('توقف','Stop') if r.enabled else tr('فعال‌سازی','Enable') }}</button></form>
 <form class="inline" method="post" action="/destinations/{{ r.id }}/delete"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="delete">{{ tr("حذف","Delete") }}</button></form></div>
 {% else %}<p class="muted">{{ tr("هنوز مقصدی اضافه نشده است.","No destinations added yet.") }}</p>{% endfor %}</section>
-{% endif %}{% if page=="comments" %}<section><h2>{{ tr("بانک پیشنهاد پیام","Message suggestions") }}</h2><p class="muted">{{ tr("هر ۸ دقیقه در زمان پخش یک پیام برای استفاده دستی پیشنهاد می‌شود. هیچ پیامی خودکار ارسال نمی‌شود.","A message is suggested every eight minutes during a stream. No messages are posted automatically.") }}</p>
-<form method="post" action="/comments"><input type="hidden" name="csrf" value="{{ csrf }}"><textarea name="comments" maxlength="20000" placeholder="{{ tr('هر پیام در یک خط','One message per line') }}">{{ comments }}</textarea><button>{{ tr("ذخیره پیام‌ها","Save messages") }}</button></form>
-<p>{{ tr("پیشنهاد فعلی: ","Current suggestion: ") }}<span id="suggestion">{{ suggestion or '—' }}</span></p></section>
-{% endif %}{% endblock %}{% block scripts %}<script src="/static/hls.min.js" defer></script><script src="/static/dashboard.js?v=060" defer></script>{% endblock %}
+{% endif %}{% endblock %}{% block scripts %}<script src="/static/hls.min.js" defer></script><script src="/static/dashboard.js?v=074" defer></script>{% endblock %}

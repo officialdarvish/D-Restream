@@ -53,3 +53,14 @@ input.field-valid,select.field-valid,textarea.field-valid{border-color:var(--fie
 @media(max-width:600px){.auth-page .auth-shell{padding-inline:16px}.auth-page .auth-layout{gap:16px}.auth-motion-art:not(.auth-motion-compact){display:none}.auth-motion-art.auth-motion-compact{display:block;max-width:360px;max-height:none}.auth-motion-art.auth-motion-compact text{stroke-width:.35px}}
 
 @media(prefers-reduced-motion:reduce){.auth-motion-art .packet,.auth-motion-art .ring{animation:none;opacity:0}.auth-motion-art .core-light,.auth-motion-art .source-light,.auth-motion-art .destination-light{animation:none;opacity:.65}}
+
+/* v0.7.4 — dashboard account overview, shared surfaces and typography */
+.account-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:16px;margin-block:0 24px}
+.account-card{margin:0;display:flex;flex-direction:column;gap:10px;min-width:0;padding:20px}
+.account-label{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:14px;font-weight:650}
+.account-label svg{width:24px;height:24px;color:var(--accent);flex:none}
+.account-value{font-size:clamp(20px,2.1vw,27px);line-height:1.45;overflow-wrap:anywhere;font-weight:750;font-variant-numeric:tabular-nums}
+.account-value span{font-size:14px;color:var(--muted);font-weight:550}
+.account-card small{display:block;line-height:1.65}
+.account-link{font-size:13px;font-weight:650;margin-top:auto}
+@media(max-width:480px){.account-grid{grid-template-columns:minmax(0,1fr);gap:10px}.account-card{padding:16px}}

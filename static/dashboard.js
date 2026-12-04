@@ -37,7 +37,6 @@ async function tick() {
     if(live) live.className=s.online===true?"good":"bad";
     if(document.getElementById("fps")) document.getElementById("fps").textContent=number(s.fps)+" FPS";
     if(document.getElementById("kbps")) document.getElementById("kbps").textContent=number(s.kbps)+" kbps";
-    if(document.getElementById("suggestion")) document.getElementById("suggestion").textContent=s.suggestion||"—";
     for (const [id,d] of Object.entries(s.destinations)) {
       const status=document.querySelector('[data-status="'+id+'"]');
       const metrics=document.querySelector('[data-metrics="'+id+'"]');

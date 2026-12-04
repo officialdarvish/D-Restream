@@ -7,7 +7,7 @@ import math
 import re
 import secrets
 import time
-from datetime import date
+from datetime import date, datetime, timezone
 from flask import abort, g, jsonify, make_response, redirect, render_template, request, url_for
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
@@ -86,6 +86,12 @@ def init_portal(db, initial_password):
         db.execute("ALTER TABLE users_v6 RENAME TO users")
     else:
         db.execute("CREATE TABLE IF NOT EXISTS users "+schema)
+    # Monetary values are stored as integer tomans, never floating point or rials.
+    user_columns={r["name"] for r in db.execute("PRAGMA table_info(users)")}
+    for name,decl in (("wallet_toman","INTEGER NOT NULL DEFAULT 0 CHECK(wallet_toman>=0)"),
+                      ("subscription_start","INTEGER"),("subscription_end","INTEGER")):
+        if name not in user_columns:
+            db.execute("ALTER TABLE users ADD COLUMN "+name+" "+decl)
     db.execute("CREATE UNIQUE INDEX IF NOT EXISTS single_owner ON users(role) WHERE role='owner'")
     if not db.execute("SELECT id FROM users WHERE role='owner'").fetchone():
         db.execute("""INSERT INTO users(username,first_name,last_name,password_hash,created,role,needs_password)
@@ -293,7 +299,31 @@ def install_portal(app, connect, box, password, csrf_secret):
 
     @app.get("/")
     def home():
-        return render_template("portal.html",page="home")
+        from cluster import MAX_OUTPUTS
+        now=int(time.time())
+        with connect() as db:
+            row=db.execute("SELECT wallet_toman,subscription_start,subscription_end FROM users WHERE id=?",(g.user["id"],)).fetchone()
+            if g.admin:
+                limit=app.config["ADMIN_MAX_DESTINATIONS"]
+                used=db.execute("SELECT count(*) FROM destinations").fetchone()[0]
+            else:
+                limit=MAX_OUTPUTS
+                used=db.execute("SELECT count(*) FROM cluster_destinations WHERE user_id=?",(g.user["id"],)).fetchone()[0]
+        start,end=row["subscription_start"],row["subscription_end"]
+        state="admin" if g.admin else "beta" if end is None else "scheduled" if start is not None and start>now else "expired" if end<=now else "active"
+        left=max(0,end-now) if end is not None else None
+        total=max(0,end-start) if start is not None and end is not None else None
+        def local_date(value):
+            if value is None: return None
+            return display_birth(datetime.fromtimestamp(value,timezone.utc).date().isoformat(),g.lang)
+        account=dict(username=g.user["username"],wallet=local_digits(f'{row["wallet_toman"]:,}',g.lang),
+                     state=state,start=local_date(start),end=local_date(end),
+                     remaining_days=local_digits(left//86400,g.lang) if left is not None else None,
+                     remaining_hours=local_digits(left%86400//3600,g.lang) if left is not None else None,
+                     duration_days=local_digits(math.ceil(total/86400),g.lang) if total is not None else None,
+                     limit=local_digits(limit,g.lang),used=local_digits(used,g.lang),
+                     available=local_digits(max(0,limit-used),g.lang))
+        return render_template("portal.html",page="home",account=account)
 
     @app.get("/servers")
     def servers():

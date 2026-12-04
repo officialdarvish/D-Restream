@@ -29,20 +29,37 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art"',html)
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
-                    self.assertIn('portal.css?v=073',html)
-                    self.assertIn('v0.7.3',html)
+                    self.assertIn('portal.css?v=074',html)
+                    self.assertIn('v0.7.4',html)
                     self.assertEqual(html.count('class="packet out"'),6)
                     for label in ("OBS Studio","D Restream","YouTube","Kick","Twitch"):
                         self.assertIn(label,html)
                     self.assertIn('letter-spacing="'+spacing+'"',html)
                     self.assertIsNotNone(self.client.get_cookie("dr_guest"))
+    def test_account_dashboard(self):
+        import time
+        with connect() as db:
+            db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",("dashuser","A","B","2000-01-01","dash@example.com",PH.hash("test-user-password"),1))
+            now=int(time.time())
+            db.execute("UPDATE users SET wallet_toman=125000,subscription_start=?,subscription_end=? WHERE username='dashuser'",(now-86400,now+86400*5+3600))
+        self.assertEqual(self.sign_in("dashuser","test-user-password").status_code,303)
+        response=self.client.get("/?lang=en",base_url=self.base)
+        self.assertEqual(response.status_code,200)
+        html=response.get_data(as_text=True)
+        for label in ("dashuser","125,000","Toman","Available outputs","Total duration","5 days"):
+            self.assertIn(label,html)
+        self.assertNotIn("Message bank",html)
+        with connect() as db:
+            db.execute("UPDATE users SET subscription_start=NULL,subscription_end=NULL,wallet_toman=0 WHERE username='dashuser'")
+        self.assertIn("Beta access",self.client.get("/?lang=en",base_url=self.base).get_data(as_text=True))
     def test_guest_and_owner(self):
         self.assertEqual(self.client.get("/",base_url=self.base).status_code,302)
         self.assertEqual(self.client.get("/api/status",base_url=self.base).status_code,401)
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         self.assertEqual(self.client.get("/manage/stream",base_url=self.base).status_code,200)
         self.assertEqual(self.client.get("/servers",base_url=self.base).status_code,200)
-        self.assertEqual(self.client.post("/comments",base_url=self.base,data={}).status_code,403)
+        self.assertEqual(self.client.get("/manage/comments",base_url=self.base).status_code,404)
+        self.assertNotIn("suggestion",self.client.get("/api/status",base_url=self.base).get_json())
     def test_user_isolation(self):
         with connect() as db:
             db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",("testuser","A","B","2000-01-01","user@example.com",PH.hash("test-user-password"),1))

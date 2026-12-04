@@ -8,3 +8,5 @@ Branding v0.7.1: use the supplied D Restream artwork via templates/brand.html, s
 Authentication motion v0.7.2: both auth modes include templates/auth_motion.html. Its SVG is based on the supplied motion artwork, uses the official local brand symbol and localized labels; all animation rules are scoped to .auth-motion-art in static/portal.css. Maintain the five-second loop and reduced-motion fallback. The graphic is illustrative, not live service telemetry.
 
 Authentication motion v0.7.3: desktop uses the wide diagram; screens at 600px and below use the compact vertical SVG with independent unique accessibility IDs. Keep text readable rather than shrinking the desktop art. Both variants share the same five-second motion CSS, local logo, color tokens and reduced-motion fallback.
+
+Account overview v0.7.4 uses shared glass cards and real account data; no placeholder subscription dates or wallet amounts. All money is integer toman. Empty date selectors have no valid/invalid neon state. The original logo uses brand-icon-hd.webp for the network center and favicon.

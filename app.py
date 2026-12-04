@@ -3,7 +3,6 @@ import base64
 import hmac
 import json
 import os
-import random
 import re
 import sqlite3
 import subprocess
@@ -38,9 +37,8 @@ LOCK = threading.RLock()
 jobs = {}
 retry = {}
 online = None
-suggestion = ""
-last_suggestion = 0.0
 MAX_DESTINATIONS = 20
+app.config["ADMIN_MAX_DESTINATIONS"] = MAX_DESTINATIONS
 preview = None
 preview_retry = 0.0
 input_kbps = None
@@ -198,7 +196,7 @@ def measure_input(sample, now):
     previous_sample = identity, count, now
 
 def supervise():
-    global online, suggestion, last_suggestion, preview, preview_retry
+    global online, preview, preview_retry
     while True:
         try:
             sample = input_sample()
@@ -232,14 +230,6 @@ def supervise():
                                 jobs[i] = Relay(BOX.decrypt(row["target"]).decode())
                             except Exception:
                                 retry[i] = now + 15
-                    if now - last_suggestion >= 480 or last_suggestion == 0:
-                        row = db.execute("SELECT value FROM settings WHERE key='comments'").fetchone()
-                        lines = list(dict.fromkeys(x.strip() for x in (row["value"] if row else "").splitlines() if x.strip()))
-                        choices = [x for x in lines if x != suggestion] or lines
-                        suggestion = random.choice(choices) if choices else ""
-                        last_suggestion = now
-                else:
-                    suggestion, last_suggestion = "", 0
         except Exception:
             # Do not log command arguments, keys, or decrypted targets.
             app.logger.warning("Relay supervision failed; retrying.")
@@ -270,7 +260,7 @@ def api_status():
         fps = preview.relay.stats()["fps"] if preview and online else None
         return jsonify(online=online, fps=fps, kbps=input_kbps,
                        preview=url_for("preview_file", generation=preview.generation, name="index.m3u8") if preview and preview.ready() else None,
-                       destinations=destinations, suggestion=suggestion)
+                       destinations=destinations)
 
 @app.get("/preview/<generation>/<name>")
 def preview_file(generation, name):
@@ -285,7 +275,7 @@ def preview_file(generation, name):
 @app.get("/manage")
 @app.get("/manage/<page>")
 def index(page="stream"):
-    if page not in ("stream","destinations","comments"):
+    if page not in ("stream","destinations"):
         abort(404)
     with LOCK, connect() as db:
         rows = []
@@ -295,9 +285,7 @@ def index(page="stream"):
             if job and job.proc.poll() is None:
                 status = "ارسال فعال" if job.last and time.monotonic() - job.last < 20 else "در حال اتصال"
             rows.append(dict(r, status=status))
-        row = db.execute("SELECT value FROM settings WHERE key='comments'").fetchone()
         return render_template("index.html", page=page, rows=rows, online=online, csrf=g.csrf,
-                               comments=row["value"] if row else "", suggestion=suggestion,
                                limit=MAX_DESTINATIONS, error=request.args.get("error", ""),
                                platforms=PLATFORMS, public_ingest=bool(PUBLIC_INGEST_URL),
                                ingest_url=PUBLIC_INGEST_URL or LOCAL_INGEST_URL,
@@ -338,15 +326,6 @@ def change(i, action):
                 job.stop()
         retry.pop(i, None)
     return redirect(url_for("index", page="destinations"), code=303)
-
-@app.post("/comments")
-def comments_save():
-    value = request.form.get("comments", "")
-    if len(value) > 20000:
-        abort(400)
-    with LOCK, connect() as db:
-        db.execute("INSERT INTO settings(key,value) VALUES ('comments',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (value,))
-    return redirect(url_for("index", page="comments"), code=303)
 
 if __name__ == "__main__":
     init_db()

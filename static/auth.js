@@ -17,8 +17,28 @@ function usernameCheck(){clearTimeout(timer);controller?.abort();const id=++seq,
 if(register){username.addEventListener("input",usernameCheck);if(username.value)usernameCheck();}
 for(const input of form.querySelectorAll("input:not([type=hidden]):not([type=checkbox]),select")){if((register&&input===username)||input.closest("#birth-fields"))continue;const validate=()=>{check(input);if(input===pass&&confirm&&confirm.value)check(confirm);};input.addEventListener("input",validate);input.addEventListener("change",validate);input.addEventListener("blur",validate);}
 const dates=document.getElementById("birth-fields");
-if(dates){const y=document.getElementById("birth-year"),m=document.getElementById("birth-month"),d=document.getElementById("birth-day");function update(){const month=Number(m.value),leap=y.selectedOptions[0]?.dataset.leap==="1";let max=31;if(month&&y.value){max=dates.dataset.calendar==="jalali"?(month<=6?31:month<=11?30:leap?30:29):[31,leap?29:28,31,30,31,30,31,31,30,31,30,31][month-1];}if(Number(d.value)>max)d.value="";for(const opt of d.options){if(opt.value){opt.disabled=Number(opt.value)>max;opt.hidden=opt.disabled;}}if(!d.value)state(d,null);
- if(y.value&&m.value&&d.value){try{const parts=new Intl.DateTimeFormat(fa?"fa-IR-u-ca-persian-nu-latn":"en-GB-u-ca-gregory-nu-latn",{year:"numeric",month:"numeric",day:"numeric"}).formatToParts(new Date());const get=k=>Number(parts.find(p=>p.type===k).value);const chosen=Number(y.value)*10000+month*100+Number(d.value),today=get("year")*10000+get("month")*100+get("day");const ok=chosen<today&&Number(d.value)<=max;[y,m,d].forEach(i=>state(i,ok));}catch{[y,m,d].forEach(check);}}}
- [y,m,d].forEach(i=>i.addEventListener("change",update));update();}
+if(dates){
+ const y=document.getElementById("birth-year"),m=document.getElementById("birth-month"),d=document.getElementById("birth-day");
+ const fields=[y,m,d];
+ function update(){
+  const month=Number(m.value), leap=y.selectedOptions[0]?.dataset.leap==="1";
+  let max=31;
+  if(month&&y.value)max=dates.dataset.calendar==="jalali"?(month<=6?31:month<=11?30:leap?30:29):[31,leap?29:28,31,30,31,30,31,31,30,31,30,31][month-1];
+  if(Number(d.value)>max)d.value="";
+  for(const opt of d.options){if(opt.value){opt.disabled=Number(opt.value)>max;opt.hidden=opt.disabled;}}
+  // Recalculate all three states on every change, including placeholder resets.
+  fields.forEach(i=>state(i,i.value&&i.checkValidity()?true:null));
+  if(!fields.every(i=>i.value))return;
+  try{
+   const parts=new Intl.DateTimeFormat(fa?"fa-IR-u-ca-persian-nu-latn":"en-GB-u-ca-gregory-nu-latn",{year:"numeric",month:"numeric",day:"numeric"}).formatToParts(new Date());
+   const get=k=>Number(parts.find(p=>p.type===k).value);
+   const chosen=Number(y.value)*10000+month*100+Number(d.value), today=get("year")*10000+get("month")*100+get("day");
+   const ok=chosen<today&&Number(d.value)<=max&&fields.every(i=>i.checkValidity());
+   fields.forEach(i=>state(i,ok));
+  }catch{fields.forEach(check);}
+ }
+ fields.forEach(i=>{i.addEventListener("change",update);i.addEventListener("input",update);});
+ window.addEventListener("pageshow",update);update();
+}
 if(form.dataset.authFailed==="1"){state(username,false);state(pass,false);}
 form.addEventListener("submit",e=>{if(register&&(!validUsername(username.value)||username.classList.contains("field-invalid")||pass.value!==confirm.value||dates?.querySelector(".field-invalid"))){e.preventDefault();if(pass.value!==confirm.value)state(confirm,false);form.querySelector(".field-invalid")?.focus();}});

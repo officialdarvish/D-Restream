@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.7.4 — account dashboard and auth polish
+- High-resolution original 192px brand mark and unnumbered input/relay/output captions.
+- Reset date validation on placeholder changes and revalidate the complete date.
+- Account overview with username, subscription dates and remaining time, real output limit and remaining slots, and integer-toman wallet balance. Existing accounts retain beta access without invented expiry. No online payment provider or paid-plan enforcement yet.
+- Remove message bank UI, route and suggestion generation; old stored messages remain dormant.
+
 ## v0.7.3 — larger, readable authentication motion
 - Widen the desktop hero and enlarge SVG cards, labels, brand mark and stage captions.
 - Use a compact vertical network layout on narrow screens so labels do not shrink with a wide diagram.
