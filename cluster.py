@@ -13,6 +13,7 @@ MAX_OUTPUTS=5
 # Conservative per-user reservation: ingress plus up to three outputs.
 BUDGET=RESERVE*MAX_OUTPUTS*1.1
 LEASE=1800
+CUSTOMER_PLATFORMS={"aparat":"Aparat","kick":"Kick","youtube":"YouTube","telelive":"TeleLive","twitch":"Twitch"}
 
 def digest(s):
     return hashlib.sha256(s.encode()).hexdigest()
@@ -58,9 +59,14 @@ def output_url(platform, server, key):
     host=p.hostname or ""
     if p.scheme not in ("rtmp","rtmps") or p.username or p.password or p.query or p.fragment:
         raise ValueError()
-    if p.port not in (None,1935 if p.scheme=="rtmp" else 443):
+    ports=(None,1935 if p.scheme=="rtmp" else 443)
+    if platform=="aparat" and p.scheme=="rtmp":ports=(443,)
+    if platform=="telelive" and p.scheme=="rtmps":ports=(1936,)
+    if p.port not in ports:
         raise ValueError()
-    ok=(platform=="youtube" and host in ("a.rtmp.youtube.com","b.rtmp.youtube.com","a.rtmps.youtube.com","b.rtmps.youtube.com") and p.path.rstrip("/")=="/live2"
+    ok=(platform=="aparat" and p.scheme=="rtmp" and host=="rtmp.cdn.asset.aparat.com" and p.path.rstrip("/")=="/event"
+        or platform=="telelive" and host=="live.telelivee.ir" and p.path.rstrip("/")=="/live"
+        or platform=="youtube" and host in ("a.rtmp.youtube.com","b.rtmp.youtube.com","a.rtmps.youtube.com","b.rtmps.youtube.com") and p.path.rstrip("/")=="/live2"
         or platform=="twitch" and (host=="live.twitch.tv" or re.fullmatch(r"live-[a-z0-9-]+\.twitch\.tv",host) or re.fullmatch(r"[a-z0-9-]+(?:\.global-contribute|\.contribute)\.live-video\.net",host)) and p.path.rstrip("/")=="/app"
         or platform=="kick" and p.scheme=="rtmps" and re.fullmatch(r"[a-z0-9-]+\.global-contribute\.live-video\.net",host) and p.path.rstrip("/")=="/app")
     if not ok:
@@ -209,7 +215,7 @@ def install_cluster(app, connect, box):
             _,limit=entitlement(db,g.user["id"])
             if not limit:row=None
             outputs=db.execute("SELECT id,platform,enabled,name FROM cluster_destinations WHERE user_id=? ORDER BY id",(g.user["id"],)).fetchall()
-        return render_template("cluster.html",page=page,assignment=row,key=box.decrypt(row["secret"]).decode() if row and page=="my_stream" else "",outputs=outputs,limit=limit,now=int(time.time()))
+        return render_template("cluster.html",page=page,assignment=row,key=box.decrypt(row["secret"]).decode() if row and page=="my_stream" else "",outputs=outputs,limit=limit,now=int(time.time()),customer_platforms=CUSTOMER_PLATFORMS)
 
     @app.post("/my-stream/allocate")
     def allocate_stream():
@@ -271,7 +277,7 @@ def install_cluster(app, connect, box):
             name=request.form.get("name","").strip()
             server=request.form.get("server","").strip()
             key=request.form.get("key","").strip()
-            if platform not in ("youtube","kick","twitch") or len(name)>80 or any(ord(c)<32 or ord(c)==127 for c in name) or bool(server)!=bool(key):
+            if platform not in CUSTOMER_PLATFORMS or len(name)>80 or any(ord(c)<32 or ord(c)==127 for c in name) or bool(server)!=bool(key):
                 return redirect(url_for("user_destinations",edit_notice="invalid"),303)
             try:target=output_url(platform,server,key) if server else None
             except (ValueError,TypeError):
