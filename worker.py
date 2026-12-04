@@ -4,7 +4,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 from node_agent import sample, NoRedirect
-from cluster import output_url
+from cluster import output_url, CUSTOMER_PLATFORMS
 from relay_engine import Relay, kick_target
 
 API="http://127.0.0.1:19997/v3"
@@ -84,9 +84,9 @@ def stop(job,key=None):
     if key is not None:
         collect_output(key,job)
 
-def safe_output(url):
+def safe_output(url,platform=None):
     server, key=url.rsplit("/",1)
-    if not any(valid_target(p,server,key) for p in ("youtube","kick","twitch")):
+    if not any(valid_target(p,server,key) for p in ((platform,) if platform else CUSTOMER_PLATFORMS)):
         return False
     host=urlsplit(url).hostname
     try:
@@ -116,7 +116,7 @@ def reconcile(desired, ready):
         retry[k]=now+10
         try:
             target=kick_target(url) if platform=="kick" else url
-            if not safe_output(target):
+            if not safe_output(target,platform):
                 print("Relay destination",k[1],"policy",flush=True)
                 continue
         except ValueError:
