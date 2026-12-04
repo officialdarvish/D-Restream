@@ -49,7 +49,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
                     self.assertIn('portal.css?v=088',html)
-                    self.assertIn('v0.8.15',html)
+                    self.assertIn('v0.8.16',html)
                     self.assertIn('auth.js?v=085',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
@@ -296,11 +296,13 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         with connect() as db:
             csrf=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
-            target=BOX.encrypt(b"rtmps://example.com/app/old-secret-key")
+            target=BOX.encrypt(b"rtmps://old-ingest.global-contribute.live-video.net:443/app/old-secret-key")
             i=db.execute("INSERT INTO destinations(name,platform,target,enabled) VALUES (?,?,?,1)",("Edit test","kick",target)).lastrowid
-            other=db.execute("INSERT INTO destinations(name,platform,target,enabled) VALUES (?,?,?,1)",("Other test","twitch",target)).lastrowid
+            other=db.execute("INSERT INTO destinations(name,platform,target,enabled) VALUES (?,?,?,1)",("Other test","twitch",BOX.encrypt(b"rtmp://live.twitch.tv/app/other-secret"))).lastrowid
         path="/destinations/"+str(i)+"/edit"
         job,other_job=Mock(),Mock()
+        job.usage_id="a"*32
+        job.usage_bytes.return_value=12345
         jobs[i]=job;jobs[other]=other_job
         try:
             html=self.client.get("/manage/destinations?lang=en",base_url=self.base).get_data(as_text=True)
@@ -316,18 +318,24 @@ class PortalTest(unittest.TestCase):
             with connect() as db:
                 row=db.execute("SELECT * FROM destinations WHERE id=?",(i,)).fetchone()
                 self.assertEqual((row["name"],row["target"],row["enabled"]),("Renamed",target,1))
-            for invalid in ({"platform":"twitch"},{"server":"rtmps://example.com/app"},{"server":"https://example.com","key":"bad"}):
+            for invalid in ({"platform":"twitch"},{"server":"rtmps://example.com/app"},{"server":"https://example.com","key":"bad"},{"server":"rtmps://example.com/new","key":"replacement-secret"},{"server":"rtmps://new-ingest.global-contribute.live-video.net:443/wrong","key":"replacement-secret"}):
                 self.assertIn("edit_notice=invalid",self.client.post(path,base_url=self.base,data={**data,**invalid}).location)
-            r=self.client.post(path,base_url=self.base,data={**data,"server":"rtmps://example.com/new","key":"replacement-secret"},follow_redirects=True)
+            job.stop.assert_not_called()
+            self.assertIn(i,jobs)
+            with connect() as db:
+                self.assertEqual(db.execute("SELECT target FROM destinations WHERE id=?",(i,)).fetchone()[0],target)
+            r=self.client.post(path,base_url=self.base,data={**data,"server":"rtmps://new-ingest.global-contribute.live-video.net/","key":"replacement-secret"},follow_redirects=True)
             self.assertEqual(r.status_code,200)
+            self.assertIn("Destination updated.",r.get_data(as_text=True))
             self.assertNotIn("replacement-secret",r.get_data(as_text=True))
             job.stop.assert_called_once()
             other_job.stop.assert_not_called()
             self.assertNotIn(i,jobs)
             with connect() as db:
                 row=db.execute("SELECT * FROM destinations WHERE id=?",(i,)).fetchone()
-                self.assertEqual(BOX.decrypt(row["target"]),b"rtmps://example.com/new/replacement-secret")
+                self.assertEqual(BOX.decrypt(row["target"]),b"rtmps://new-ingest.global-contribute.live-video.net:443/app/replacement-secret")
                 self.assertEqual(row["enabled"],1)
+                self.assertEqual(db.execute("SELECT bytes FROM media_usage_cursors WHERE scope=0 AND source='admin-output' AND session=?",(job.usage_id,)).fetchone()[0],12345)
         finally:
             jobs.pop(i,None);jobs.pop(other,None);retry.pop(i,None);retry.pop(other,None)
             with connect() as db:db.execute("DELETE FROM destinations WHERE id IN (?,?)",(i,other))
