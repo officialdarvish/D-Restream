@@ -135,8 +135,15 @@ class PortalTest(unittest.TestCase):
             self.assertEqual(r.data[:4],b"wOF2")
             self.assertIn("public",r.headers["Cache-Control"])
         css=self.client.get("/static/typography.css?v=088",base_url=self.base).get_data(as_text=True)
-        for token in ("font-display:swap","--type-h1:28px","--type-h2:24px","--type-card:18px","--type-body:14px","--type-caption:12px","--type-stat:32px","--weight-medium:500","--weight-semibold:600"):
-            self.assertIn(token,css)
+        import re
+        # CSS whitespace around declarations has no semantic significance.
+        faces=re.findall(r"@font-face\s*\{([^}]+)\}",css)
+        self.assertEqual(len(faces),3)
+        for face in faces:
+            self.assertRegex(face,r"(?:^|;)\s*font-display\s*:\s*swap\s*(?:;|$)")
+        tokens={"--type-h1":"28px","--type-h2":"24px","--type-h3":"18px","--type-h4":"16px","--type-h5":"14px","--type-h6":"12px","--type-card":"18px","--type-body":"14px","--type-caption":"12px","--type-stat":"32px","--weight-regular":"400","--weight-medium":"500","--weight-semibold":"600","--weight-bold":"700"}
+        for name,value in tokens.items():
+            self.assertRegex(css,re.escape(name)+r"\s*:\s*"+re.escape(value)+r"\s*(?:;|})")
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         profile=self.client.get("/profile",base_url=self.base).get_data(as_text=True)
         self.assertNotIn("/admin/appearance/font",profile)
