@@ -252,3 +252,5 @@ html[dir=rtl] .auth-premium .auth-submit>.auth-icon,html[dir=rtl] .auth-premium 
 @media(max-width:360px){.finance-grid{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.auth-spectrum .consent input[type=checkbox]{transition:none}}
 @media(forced-colors:active){.auth-spectrum .consent input[type=checkbox]{appearance:auto;-webkit-appearance:auto}.auth-spectrum .consent input[type=checkbox]::before{display:none}}
+
+.account-shop-link{text-align:center;font-size:13px;padding:9px 12px}.output-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,105px),1fr));gap:8px;margin-bottom:14px}.sidebar-modern nav a .nav-label{overflow-wrap:anywhere}.side-logout:hover{background:#344a67}

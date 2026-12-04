@@ -123,7 +123,7 @@ def stamp(ts,lang):
 def history(db,uid=None,page=1,start=None,end=None):
     # Unified order, top-up and wallet journal. Exclude mirrored journal entries.
     sql="""SELECT * FROM (
-        SELECT id,user_id,kind,product,amount,status,created,reviewed,'card' AS channel,CASE WHEN nonce LIKE 'tg_%' THEN 'telegram' ELSE 'web' END AS origin,COALESCE(reviewed,created) AS event_at FROM payment_orders
+        SELECT id,user_id,kind,product,amount,status,created,reviewed,'card' AS channel,CASE WHEN substr(nonce,1,3)='tg_' THEN 'telegram' ELSE 'web' END AS origin,COALESCE(reviewed,created) AS event_at FROM payment_orders
         UNION ALL SELECT id,user_id,'wallet','',amount,status,created,reviewed,'legacy','web',COALESCE(reviewed,created) FROM topups
         UNION ALL SELECT id,user_id,kind,'',abs(amount),'approved',created,created,'wallet','web',created FROM wallet_entries WHERE kind IN ('subscription','traffic')
         UNION ALL SELECT id,user_id,CASE WHEN product LIKE 'gb:%' THEN 'traffic' ELSE 'subscription' END,product,amount,reason,created,created,'wallet','web',created FROM payment_failures

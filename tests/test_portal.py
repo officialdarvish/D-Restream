@@ -109,6 +109,30 @@ class PortalTest(unittest.TestCase):
         self.assertIn("app;dur=",r.headers["Server-Timing"])
         r=self.client.get("/login",base_url=self.base)
         self.assertEqual(r.headers["Cache-Control"],"no-store")
+    def test_role_navigation_order(self):
+        import re
+        with connect() as db:
+            for username,role in (("navcustomer","user"),("navadmin","admin")):
+                db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created,role) VALUES (?,?,?,?,?,?,?,?)",(username,"A","B","2000-01-01",username+"@example.com",PH.hash("test-user-password"),1,role))
+        expected_user=["home","servers","user_destinations","my_stream","telegram_link","transactions","profile"]
+        expected_admin=["home","servers","destinations","telegram_link","transactions","billing_admin","profile","stream"]
+        for username,password,expected in (("navcustomer","test-user-password",expected_user),("navadmin","test-user-password",expected_admin),("Darvish","test-admin-secret",expected_admin+["user_directory","telegram_settings"])):
+            self.client=app.test_client()
+            self.assertEqual(self.sign_in(username,password).status_code,303)
+            for lang in ("fa","en"):
+                response=self.client.get("/?lang="+lang,base_url=self.base)
+                self.assertEqual(response.status_code,200)
+                self.assertEqual(re.findall(r'data-nav="([^"]+)"',response.get_data(as_text=True)),expected)
+            if username=="navcustomer":
+                for path in ("/my-stream","/my-destinations","/profile","/transactions"):
+                    self.assertEqual(self.client.get(path,base_url=self.base).status_code,200)
+                self.assertEqual(self.client.get("/admin/billing",base_url=self.base).status_code,403)
+                html=self.client.get("/my-destinations",base_url=self.base).get_data(as_text=True)
+                self.assertNotIn('id="cluster-key"',html)
+            else:
+                self.assertEqual(self.client.get("/admin/billing",base_url=self.base).status_code,200)
+                self.assertEqual(self.client.get("/admin/billing?period=1",base_url=self.base).status_code,200)
+                self.assertEqual(self.client.get("/my-destinations",base_url=self.base).status_code,403)
     def test_guest_and_owner(self):
         self.assertEqual(self.client.get("/",base_url=self.base).status_code,302)
         self.assertEqual(self.client.get("/api/status",base_url=self.base).status_code,401)

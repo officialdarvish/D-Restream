@@ -83,7 +83,7 @@ def install_billing(app,connect):
         period=max(0,min(120,request.args.get("period",0,type=int)))
         current=max(1,min(100000,request.args.get("p",1,type=int)))
         now=int(time.time())
-        end=now-period*PERIOD
+        end=now+1-period*PERIOD
         start=end-PERIOD
         with connect() as db:
             report=financial_period(db,start,end)

@@ -1,7 +1,7 @@
 import sqlite3,unittest,time,secrets
 from cryptography.fernet import Fernet
 from billing import init_billing,catalog
-from telegram_payments import init_telegram,create_code,consume_code,put,new_order,attach_receipt,review,record_usage,history
+from telegram_payments import init_telegram,create_code,consume_code,put,new_order,attach_receipt,review,record_usage,history,financial_period
 class TelegramTest(unittest.TestCase):
     def setUp(self):
         self.db=sqlite3.connect(":memory:")
@@ -49,6 +49,18 @@ class TelegramTest(unittest.TestCase):
         review(self.db,1,row["id"],True)
         self.assertEqual(self.db.execute("SELECT traffic_bytes FROM users WHERE id=2").fetchone()[0],10*10**9)
         with self.assertRaises(ValueError):review(self.db,1,row["id"],True)
+    def test_financial_period_no_double_count(self):
+        for kind,amount,ts in (("topup",300000,100),("subscription",-250000,110),("card_traffic",-60000,120),("card_wallet",100000,130),("subscription",-350000,200)):
+            self.db.execute("INSERT INTO wallet_entries(user_id,kind,amount,reference,created) VALUES (?,?,?,?,?)",(2,kind,amount,str(ts),ts))
+        report=financial_period(self.db,100,200)
+        self.assertEqual(report["subscriptions"],250000)
+        self.assertEqual(report["traffic"],60000)
+        self.assertEqual(report["sales"],310000)
+        self.assertEqual(report["topups"],400000)
+        self.assertEqual(report["cash_received"],460000)
+        self.assertEqual(financial_period(self.db,200,300)["sales"],350000)
+        self.assertEqual(financial_period(self.db,0,100)["sales"],0)
+        self.assertEqual(len(history(self.db,2,1,100,200)),1)
     def test_usage_dedup(self):
         self.db.execute("INSERT INTO cluster_streams VALUES (2,1)")
         item=dict(uid=2,session="a"*36,bytes=1000)
