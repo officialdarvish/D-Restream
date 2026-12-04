@@ -66,6 +66,9 @@ class PortalTest(unittest.TestCase):
         response=self.client.get("/?lang=en",base_url=self.base)
         self.assertEqual(response.status_code,200)
         html=response.get_data(as_text=True)
+        self.assertIn('class="panel-ui"',html)
+        self.assertIn("/static/panel.css?v=087",html)
+        self.assertIn("membership-orbit",html)
         for label in ("dashuser","Bronze","<strong>6</strong>","days remaining"):
             self.assertIn(label,html)
         self.assertNotIn("Message bank",html)
@@ -158,6 +161,21 @@ class PortalTest(unittest.TestCase):
             self.assertEqual(db.execute("SELECT subscription_end FROM users WHERE id=?",(two,)).fetchone()[0],old+5*86400)
             self.assertEqual(db.execute("SELECT count(*) FROM extension_audit WHERE batch=?",(data["nonce"],)).fetchone()[0],1)
         self.assertEqual(self.client.post("/admin/subscriptions",base_url=self.base,data={"csrf":token,"scope":"all","days":"5","nonce":secrets.token_urlsafe(24)}).status_code,400)
+    def test_aurora_panel_styles(self):
+        r=self.client.get("/static/panel.css?v=087",base_url=self.base)
+        self.assertEqual(r.status_code,200)
+        self.assertIn(".panel-ui",r.get_data(as_text=True))
+        self.assertIn("public",r.headers["Cache-Control"])
+        self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
+        for lang in ("fa","en"):
+            for path in ("/","/servers","/manage/stream","/manage/destinations","/audience","/admin/subscriptions","/admin/billing","/admin/users","/admin/telegram","/transactions","/telegram","/profile"):
+                with self.subTest(path=path,lang=lang):
+                    r=self.client.get(path+"?lang="+lang,base_url=self.base)
+                    self.assertEqual(r.status_code,200)
+                    html=r.get_data(as_text=True)
+                    self.assertIn('class="panel-ui"',html)
+                    self.assertIn("/static/panel.css?v=087",html)
+                    self.assertIn('id="panel-sidebar"',html)
     def test_guest_and_owner(self):
         self.assertEqual(self.client.get("/",base_url=self.base).status_code,302)
         self.assertEqual(self.client.get("/api/status",base_url=self.base).status_code,401)

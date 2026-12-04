@@ -54,3 +54,11 @@
 @media(max-width:750px){.panel-ui .layout{display:block}.panel-ui .sidebar-modern{width:min(270px,86vw);max-width:100%;position:fixed;z-index:20;overflow:auto;box-shadow:0 0 30px #030816aa}.panel-ui .sidebar.open{display:flex}.panel-ui #menu{z-index:21;min-width:40px;padding:8px}.panel-ui main{padding:12px}.panel-header{gap:9px}.panel-header-account{gap:5px}.header-profile{padding:4px}.header-avatar{width:32px;height:32px}.panel-heading small{display:none}.panel-ui .dash-hero,.panel-ui .plan-intro{padding:16px}.panel-ui .dash-network .metric{padding:11px}.panel-ui .node-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}}
 @media(max-width:420px){.panel-kicker{display:none}.header-beta{display:none}.panel-ui .dash-network{grid-template-columns:repeat(2,minmax(0,1fr))}.panel-ui .node-grid{grid-template-columns:minmax(0,1fr)}.panel-ui .restream-field{flex-wrap:wrap}.panel-ui .restream-field input{flex-basis:100%}.panel-ui .checkout-bank input{font-size:14px}.panel-ui .transaction-identity{min-width:100%}.panel-ui .traffic-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.panel-ui .traffic-card{padding:11px}.panel-ui .traffic-card button{padding-inline:6px;font-size:12px}}
 @media(prefers-reduced-motion:reduce){.panel-ui *,.panel-ui *:before,.panel-ui *:after{transition:none!important}}
+
+/* Final compact alignment and action distinctions. */
+.node-meter-ticks{position:relative;display:flex;justify-content:space-between;padding:0;min-height:12px}.node-meter-ticks small:nth-child(2){position:absolute;left:80%;transform:translateX(-50%)}.node-meter-ticks small:last-child{transform:none}
+.panel-ui .node-meter progress{direction:ltr}
+.panel-ui .confirm-payment{background:linear-gradient(120deg,#24634f,#22736b);border-color:#6aba9a}
+.panel-ui .transaction-record .delete{border-color:#a65a7b}
+.panel-ui .header-profile:focus-visible,.panel-ui .user-record summary:focus-visible{outline:2px solid #a1bbef;outline-offset:3px}
+@media(max-width:750px){.panel-ui .sidebar-modern nav a{min-height:44px}.panel-ui .header-avatar{width:34px;height:34px}}
