@@ -11,7 +11,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 RUN groupadd -g 10001 panel && useradd -u 10001 -g panel -M panel && mkdir -p /data && chown panel:panel /data
-COPY --chown=panel:panel app.py portal.py cluster.py billing.py telegram_payments.py telegram_bot.py audience.py relay_engine.py traffic_stats.py .
+COPY --chown=panel:panel app.py portal.py cluster.py billing.py telegram_payments.py telegram_bot.py audience.py relay_engine.py traffic_stats.py prepare_assets.py .
 COPY --chown=panel:panel templates/ templates/
 COPY --chown=panel:panel tests/ tests/
 COPY --chown=panel:panel static/ static/
@@ -19,6 +19,7 @@ COPY --from=player --chown=panel:panel /player/node_modules/hls.js/dist/hls.min.
 # Ship the flag-only webfont locally (including its upstream license).
 COPY --from=player --chown=panel:panel /player/node_modules/country-flag-emoji-polyfill/dist/TwemojiCountryFlags.woff2 /app/static/fonts/TwemojiCountryFlags.woff2
 COPY --from=player --chown=panel:panel /player/node_modules/country-flag-emoji-polyfill/LICENSE* /app/static/fonts/flag-licenses/
+RUN python prepare_assets.py
 USER panel
 EXPOSE 8080
 CMD ["python", "-u", "app.py"]
