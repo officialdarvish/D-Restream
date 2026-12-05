@@ -49,7 +49,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
                     self.assertIn('portal.css?v=088',html)
-                    self.assertIn('v0.8.18',html)
+                    self.assertIn('v0.8.19',html)
                     self.assertIn('auth.js?v=085',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
@@ -227,6 +227,35 @@ class PortalTest(unittest.TestCase):
             self.assertEqual(db.execute("SELECT subscription_end FROM users WHERE id=?",(two,)).fetchone()[0],old+5*86400)
             self.assertEqual(db.execute("SELECT count(*) FROM extension_audit WHERE batch=?",(data["nonce"],)).fetchone()[0],1)
         self.assertEqual(self.client.post("/admin/subscriptions",base_url=self.base,data={"csrf":token,"scope":"all","days":"5","nonce":secrets.token_urlsafe(24)}).status_code,400)
+    def test_sidebar_profile_roles_and_entitlement(self):
+        import time
+        now=int(time.time())
+        with connect() as db:
+            for username,role in (("sidebaractive","user"),("sidebarexpired","user"),("sidebaradmin","admin")):
+                db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created,role) VALUES (?,?,?,?,?,?,?,?)",(username,"A","B","2000-01-01",username+"@example.com",PH.hash("test-user-password"),1,role))
+            db.execute("UPDATE users SET plan='gold',subscription_start=?,subscription_end=? WHERE username='sidebaractive'",(now-60,now+7*86400))
+            db.execute("UPDATE users SET plan='gold',subscription_start=?,subscription_end=? WHERE username='sidebarexpired'",(now-86400,now-1))
+        for username,password,role,state,days,limit in (
+            ("sidebaractive","test-user-password","user","active","7","4"),
+            ("sidebarexpired","test-user-password","user","inactive","0","0"),
+            ("sidebaradmin","test-user-password","admin","management","—",str(app.config["ADMIN_MAX_DESTINATIONS"])),
+            ("Darvish","test-admin-secret","owner","management","—",str(app.config["ADMIN_MAX_DESTINATIONS"])),
+        ):
+            self.client=app.test_client()
+            self.assertEqual(self.sign_in(username,password).status_code,303)
+            for lang in ("fa","en"):
+                html=self.client.get("/?lang="+lang,base_url=self.base).get_data(as_text=True)
+                self.assertIn('data-profile-role="'+role+'"',html)
+                self.assertIn('data-profile-state="'+state+'"',html)
+                self.assertIn('data-profile-days="'+days+'"',html)
+                self.assertIn('data-profile-limit="'+limit+'"',html)
+                self.assertIn("/static/sidebar-profile.css?v=0819",html)
+                self.assertLess(html.index('id="sidebar-account-card"'),html.index('action="/logout"'))
+                if state=="management":
+                    self.assertIn("Shared output limit" if lang=="en" else "سقف مشترک خروجی",html)
+                if username=="sidebaractive":
+                    self.assertIn("Gold" if lang=="en" else "طلایی",html)
+                    self.assertNotIn("sidebarexpired@example.com",html)
     def test_aurora_panel_styles(self):
         with self.client.get("/static/panel.css?v=0811",base_url=self.base) as r:
             self.assertEqual(r.status_code,200)
