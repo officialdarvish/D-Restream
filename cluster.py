@@ -8,10 +8,8 @@ import time
 from urllib.parse import urlsplit
 from flask import abort, g, jsonify, redirect, render_template, request, url_for
 
-RESERVE=8.0
 MAX_OUTPUTS=5
-# Conservative per-user reservation: up to five outputs with 10% margin.
-BUDGET=RESERVE*MAX_OUTPUTS*1.1
+LOAD_LIMIT=80
 LEASE=1800
 CUSTOMER_PLATFORMS={"aparat":"Aparat","kick":"Kick","youtube":"YouTube","telelive":"TeleLive","twitch":"Twitch"}
 
@@ -23,7 +21,7 @@ def domain_ok(s):
 
 def init_cluster(db):
     columns={r["name"] for r in db.execute("PRAGMA table_info(nodes)")}
-    for name,decl in (("domain","TEXT"),("relay_ready","INTEGER NOT NULL DEFAULT 0"),("active_users","INTEGER NOT NULL DEFAULT 0"),("ingest_port","INTEGER NOT NULL DEFAULT 11936"),("is_master","INTEGER NOT NULL DEFAULT 0"),("worker_outputs","INTEGER NOT NULL DEFAULT 3"),("traffic_mode","TEXT NOT NULL DEFAULT 'foreign'"),("meter_version","INTEGER NOT NULL DEFAULT 0")):
+    for name,decl in (("domain","TEXT"),("relay_ready","INTEGER NOT NULL DEFAULT 0"),("active_users","INTEGER NOT NULL DEFAULT 0"),("ingest_port","INTEGER NOT NULL DEFAULT 11936"),("is_master","INTEGER NOT NULL DEFAULT 0"),("worker_outputs","INTEGER NOT NULL DEFAULT 3"),("traffic_mode","TEXT NOT NULL DEFAULT 'foreign'"),("meter_version","INTEGER NOT NULL DEFAULT 0"),("base_cpu","REAL"),("base_ram","REAL"),("base_rx","REAL"),("base_tx","REAL"),("load_active","INTEGER NOT NULL DEFAULT 0")):
         if name not in columns:
             db.execute("ALTER TABLE nodes ADD COLUMN "+name+" "+decl)
     db.execute("CREATE UNIQUE INDEX IF NOT EXISTS node_domain_unique ON nodes(domain) WHERE domain IS NOT NULL")
@@ -77,40 +75,47 @@ def output_url(platform, server, key):
         raise ValueError()
     return server.rstrip("/")+"/"+key
 
-def reservations(db,now):
-    return {r[0]:r[1] for r in db.execute("""SELECT s.node_id,SUM(CASE u.plan WHEN 'bronze' THEN 2 WHEN 'silver' THEN 3 WHEN 'gold' THEN 4 WHEN 'platinum' THEN 5 ELSE 0 END)
-        FROM cluster_streams s JOIN users u ON u.id=s.user_id
-        LEFT JOIN plan_quotas q ON q.user_id=u.id AND q.subscription_start=u.subscription_start AND q.plan=u.plan
-        WHERE s.expires>? AND u.subscription_start<=? AND u.subscription_end>?
-        AND (q.user_id IS NULL OR q.used_bytes<q.total_bytes) GROUP BY s.node_id""",(now,now,now))}
-def node_network_used(db,row,now,reserved=None):
-    if any(row[k] is None for k in ("rx","tx")) or not row["capacity"] or row["capacity"]<=0:return None
-    reserved=reservations(db,now) if reserved is None else reserved
-    return max(row["rx"],row["tx"])+reserved.get(row["id"],0)*RESERVE*1.1
+def relative_load(value,baseline,capacity=100):
+    if value>=capacity:return 100.0
+    if baseline is None:return max(0.0,100*value/capacity)
+    if baseline>=capacity:return 100.0
+    return max(0.0,min(100.0,100*(value-baseline)/(capacity-baseline)))
 
-def node_free_bandwidth(db,row,now,reserved=None):
-    used=node_network_used(db,row,now,reserved)
-    return max(0,row["capacity"]*.8-used) if used is not None else None
+def node_pressure(row):
+    """Single admission/UI metric: highest fraction of idle headroom consumed."""
+    if any(row[k] is None for k in ("rx","tx","cpu","ram")) or not row["capacity"] or row["capacity"]<=0:return None
+    caps={"cpu":100,"ram":100,"rx":row["capacity"],"tx":row["capacity"]}
+    # Raw saturation remains a physical stop even if the idle baseline is high.
+    if any(row[k]>=cap for k,cap in caps.items()):return 100.0
+    if not row["domain"]:return max(100*row[k]/cap for k,cap in caps.items())
+    # Do not invent a baseline for existing nodes that have not yet been idle.
+    if any(row["base_"+k] is None for k in caps):
+        return max(100*row[k]/cap for k,cap in caps.items())
+    if not row["load_active"]:return 0.0
+    return max(relative_load(row[k],row["base_"+k],cap) for k,cap in caps.items())
 
-def node_pressure(db,row,now,reserved=None):
-    if any(row[k] is None for k in ("cpu","ram")):return None
-    used=node_network_used(db,row,now,reserved)
-    if used is None:return None
-    return max(row["cpu"],row["ram"],100*used/row["capacity"])
+def node_free_bandwidth(row):
+    if row["rx"] is None or row["tx"] is None or not row["capacity"]:return None
+    return max(0.0,row["capacity"]-max(row["rx"],row["tx"]))
+
+def update_node_baseline(db,node,metrics,count,ready):
+    # Recalibrate only on two consecutive idle polls. The first idle poll
+    # after a broadcast can still contain the last interval's traffic.
+    if ready and count==0 and not node["load_active"]:
+        db.execute("UPDATE nodes SET base_cpu=?,base_ram=?,base_rx=?,base_tx=? WHERE id=?",
+            (metrics["cpu"],metrics["ram"],metrics["rx"],metrics["tx"],node["id"]))
+    db.execute("UPDATE nodes SET load_active=? WHERE id=?",(int(count>0),node["id"]))
+
 def traffic_allowed(row,balance):
     return row["meter_version"]>=1 and (row["traffic_mode"]!="iran" or balance>0)
-def candidates(db,now,outputs=2,balance=0,rows=None,reserved=None):
+def candidates(db,now,outputs=2,balance=0,rows=None):
     if rows is None:rows=db.execute("SELECT * FROM nodes WHERE domain IS NOT NULL AND relay_ready=1 AND maintenance=0 AND last_seen>?",(now-20,)).fetchall()
-    reserved=reservations(db,now) if reserved is None else reserved
     eligible=[]
     for row in rows:
         if not row["domain"] or not row["relay_ready"] or row["maintenance"] or not row["last_seen"] or row["last_seen"]<=now-20:continue
         if not traffic_allowed(row,balance):continue
-        pressure=node_pressure(db,row,now,reserved)
-        free=node_free_bandwidth(db,row,now,reserved)
-        # CPU/RAM are percentages, not bandwidth. Only compare the new
-        # reservation to network headroom, never to the maximum CPU/RAM load.
-        if pressure is not None and pressure<80 and row["worker_outputs"]>=outputs and free is not None and free>=outputs*RESERVE*1.1:eligible.append((pressure,row))
+        pressure=node_pressure(row)
+        if pressure is not None and pressure<LOAD_LIMIT and row["worker_outputs"]>=outputs:eligible.append((pressure,row))
     return [r for _,r in sorted(eligible,key=lambda v:(v[0],v[1]["id"]))]
 
 def provision_master(connect,domain,capacity):
@@ -225,8 +230,14 @@ def install_cluster(app, connect, box):
             for uid in set(active):
                 db.execute("UPDATE cluster_streams SET active=1,expires=? WHERE node_id=? AND user_id=?",(now+LEASE,nid,uid))
             count=db.execute("SELECT count(*) FROM cluster_streams WHERE node_id=? AND active=1",(nid,)).fetchone()[0]
+            metrics={k:number(k,100 if k in ("cpu","ram") else 1000000) for k in ("rx","tx","cpu","ram")}
+            ready=data.get("ready") is True
+            update_node_baseline(db,node,metrics,count,ready)
             db.execute("UPDATE nodes SET last_seen=?,rx=?,tx=?,cpu=?,ram=?,relay_ready=?,active_users=?,worker_outputs=?,meter_version=? WHERE id=?",
-                (now,number("rx",1000000),number("tx",1000000),number("cpu",100),number("ram",100),int(data.get("ready") is True),count,5 if data.get("max_outputs")==5 else 3,1 if data.get("meter_version")==1 else 0,nid))
+                (now,metrics["rx"],metrics["tx"],metrics["cpu"],metrics["ram"],int(ready),count,5 if data.get("max_outputs")==5 else 3,1 if data.get("meter_version")==1 else 0,nid))
+            latest=db.execute("SELECT * FROM nodes WHERE id=?",(nid,)).fetchone()
+            pressure=node_pressure(latest)
+            admission_open=bool(ready and not latest["maintenance"] and pressure is not None and pressure<LOAD_LIMIT)
             record_output_health(db,nid,data.get("output_health",[]),now)
             streams=[]
             for row in db.execute("SELECT s.*,u.username FROM cluster_streams s JOIN users u ON u.id=s.user_id WHERE s.node_id=? AND s.expires>?",(nid,now)):
@@ -241,7 +252,7 @@ def install_cluster(app, connect, box):
                 targets=[{"id":r["id"],"url":box.decrypt(r["target"]).decode(),"platform":r["platform"]} for r in db.execute("SELECT id,target,platform FROM cluster_destinations WHERE user_id=? AND enabled=1 ORDER BY id LIMIT ?",(row["user_id"],limit))]
                 streams.append(dict(id=row["user_id"],username=row["username"],key=box.decrypt(row["secret"]).decode(),targets=targets,metered=True,remaining_bytes=remaining))
             db.execute("UPDATE nodes SET active_users=(SELECT count(*) FROM cluster_streams WHERE node_id=? AND active=1) WHERE id=?",(nid,nid))
-        return jsonify(streams=streams,media_usage_version=1)
+        return jsonify(streams=streams,media_usage_version=1,admission_open=admission_open,load=pressure)
 
     @app.post("/api/cluster/domain")
     def cluster_domain():
