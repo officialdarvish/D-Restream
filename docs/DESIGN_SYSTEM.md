@@ -29,3 +29,6 @@ Use ASCII digits 0–9 in all first-party visible strings, prices, statistics, d
 
 ## Unified errors
 All application failures use the localized shared `DRestreamNotice` component. Use `DRestreamIncident` and `DRestreamRecovered` for recurring polling and streaming failures; do not alert repeatedly during one incident. Error banners remain a no-JavaScript fallback and are suppressed after conversion to a notification. Keep field validation guidance and ordinary state indicators, never show raw exception messages or secrets. Preserve status codes, CSRF, native responses that reveal one-time tokens, and direct-navigation error fallback. Do not overlay errors on broadcast-only OBS viewer graphics or third-party frames.
+
+## Traffic administration
+Use the scoped `traffic-admin.css` layout, shared checkbox tokens, native expandable editors and consistent Latin digits. Validate active packages have at least one registered server; allow disabled packages with no servers. Changes are transactional, use an optimistic revision to avoid lost edits, and only affect future purchases. Existing orders keep their stored price, volume and server scope; reject stale storefront quotes even when the price remains unchanged. Disabling sales is reversible and does not delete order history.

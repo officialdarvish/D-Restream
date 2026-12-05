@@ -82,6 +82,35 @@ class TelegramTest(unittest.TestCase):
             node=self.db.execute("SELECT * FROM nodes WHERE id=?",(nid,)).fetchone()
             self.assertEqual(node_allowance(self.db,2,node,account),5*GB if nid!=3 else 0)
         with self.assertRaises(ValueError):review(self.db,1,row["id"],True)
+    def test_edit_traffic_package_preserves_order_snapshots(self):
+        from billing import add_traffic_package,edit_traffic_package,set_traffic_package_enabled,traffic_packages,scoped_balance,GB,PackageConflict
+        now=int(time.time())
+        for nid in (1,2,3):
+            self.db.execute("INSERT INTO nodes VALUES (?,?,?,'foreign',1,1,0,?)",(nid,str(nid),f"n{nid}.example.com",now))
+        pid=add_traffic_package(self.db,10,60000,[1,2])
+        original=traffic_packages(self.db)[0]["quote_token"]
+        old=new_order(self.db,2,"traffic",f"pkg:{pid}",60000,secrets.token_urlsafe(24),original)
+        edit_traffic_package(self.db,pid,1,20,60000,[2,3],True)
+        with self.assertRaises(PackageConflict):edit_traffic_package(self.db,pid,1,30,70000,[1],True)
+        with self.assertRaises(ValueError):new_order(self.db,2,"traffic",f"pkg:{pid}",60000,secrets.token_urlsafe(24),original)
+        updated=traffic_packages(self.db)[0]
+        self.assertEqual((updated["gb"],updated["price"],updated["revision"]),(20,60000,2))
+        self.assertEqual([n["id"] for n in updated["nodes"]],[2,3])
+        newer=new_order(self.db,2,"traffic",f"pkg:{pid}",60000,secrets.token_urlsafe(24),updated["quote_token"])
+        set_traffic_package_enabled(self.db,pid,2,False)
+        self.assertEqual(traffic_packages(self.db),[])
+        with self.assertRaises(ValueError):new_order(self.db,2,"traffic",f"pkg:{pid}",60000,secrets.token_urlsafe(24))
+        self.assertEqual(old["traffic_gb_snapshot"],10)
+        self.assertEqual(newer["traffic_gb_snapshot"],20)
+        attach_receipt(self.db,self.box,2,old["id"],"file","old-package",100)
+        review(self.db,1,old["id"],True)
+        self.assertEqual([scoped_balance(self.db,2,n) for n in (1,2,3)],[10*GB,10*GB,0])
+        attach_receipt(self.db,self.box,2,newer["id"],"file","new-package",100)
+        review(self.db,1,newer["id"],True)
+        self.assertEqual([scoped_balance(self.db,2,n) for n in (1,2,3)],[10*GB,30*GB,20*GB])
+        set_traffic_package_enabled(self.db,pid,3,True)
+        edit_traffic_package(self.db,pid,4,50,90000,[3],True)
+        self.assertEqual([scoped_balance(self.db,2,n) for n in (1,2,3)],[10*GB,30*GB,20*GB])
     def test_web_order_has_receipt_prompt(self):
         from unittest.mock import patch
         from contextlib import contextmanager

@@ -47,6 +47,44 @@ class PortalTest(unittest.TestCase):
                 self.assertEqual(r.json["action"],"/admin/telegram")
                 self.assertNotIn("secret-token-example",r.get_data(as_text=True))
                 self.assertIn("توکن" if lang=="fa" else "token",r.json["message"])
+    def test_traffic_admin_package_editing(self):
+        import secrets
+        self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
+        with connect() as db:
+            csrf=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
+            ids=[db.execute("INSERT INTO nodes(name,region,capacity,token_hash,domain) VALUES (?,?,?,?,?)",("qa-package-"+secrets.token_hex(4),"",100,digest(secrets.token_hex(32)),secrets.token_hex(6)+".example.com")).lastrowid for _ in range(3)]
+        headers={"Accept":"application/json"}
+        def post(data):
+            return self.client.post("/admin/traffic?lang=fa",base_url=self.base,headers=headers,data={"csrf":csrf,**data})
+        self.assertEqual(post({"action":"add","gb":"100","price":"120000","nodes":ids[:2],"enabled":"1"}).status_code,303)
+        with connect() as db:
+            pid=db.execute("SELECT max(id) FROM traffic_packages").fetchone()[0]
+        self.assertEqual(post({"action":"edit","id":pid,"revision":1,"gb":200,"price":180000,"nodes":ids[1:],"enabled":"1"}).status_code,303)
+        with connect() as db:
+            row=db.execute("SELECT * FROM traffic_packages WHERE id=?",(pid,)).fetchone()
+            self.assertEqual((row["gb"],row["price"],row["enabled"],row["revision"]),(200,180000,1,2))
+            self.assertEqual([r[0] for r in db.execute("SELECT node_id FROM traffic_package_nodes WHERE package_id=? ORDER BY node_id",(pid,))],ids[1:])
+        self.assertEqual(post({"action":"edit","id":pid,"revision":1,"gb":1,"price":1000,"nodes":ids[:1],"enabled":"1"}).json["error"],"traffic_package_conflict")
+        self.assertEqual(post({"action":"edit","id":pid,"revision":2,"gb":200,"price":180000,"enabled":"1"}).json["error"],"traffic_package_invalid")
+        self.assertEqual(post({"action":"edit","id":pid,"revision":2,"gb":200,"price":180000,"nodes":[9223372036854775807],"enabled":"1"}).status_code,400)
+        self.assertEqual(post({"action":"edit","id":pid,"revision":2,"gb":200,"price":180000}).status_code,303)
+        self.assertEqual(post({"action":"enable","id":pid,"revision":3}).status_code,400)
+        self.assertEqual(post({"action":"edit","id":pid,"revision":3,"gb":200,"price":180000,"nodes":ids}).status_code,303)
+        self.assertEqual(post({"action":"enable","id":pid,"revision":4}).status_code,303)
+        self.assertEqual(post({"action":"disable","id":pid,"revision":5}).status_code,303)
+        for lang in ("fa","en"):
+            r=self.client.get("/admin/traffic?lang="+lang,base_url=self.base)
+            self.assertEqual(r.status_code,200)
+            self.assertIn('data-package-id="'+str(pid)+'"',r.get_data(as_text=True))
+            self.assertIn("traffic-admin.css?v=0840",r.get_data(as_text=True))
+        self.assertEqual(self.client.post("/admin/traffic",base_url=self.base,headers=headers,data={"csrf":"wrong","action":"enable","id":pid,"revision":6}).status_code,403)
+        username="pkgcustomer"+secrets.token_hex(4)
+        with connect() as db:
+            db.execute("INSERT INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",(username,"QA","User","2000-01-01",username+"@example.com",PH.hash("test-user-password"),1))
+        self.client=app.test_client()
+        self.assertEqual(self.sign_in(username,"test-user-password").status_code,303)
+        self.assertEqual(self.client.get("/admin/traffic",base_url=self.base).status_code,403)
+        self.assertEqual(self.client.post("/admin/traffic",base_url=self.base,headers=headers,data={"action":"enable","id":pid,"revision":6}).status_code,403)
     def test_login_rate_limit_is_enforced(self):
         # The limiter must still count requests across browser sessions and
         # case variants of the same username within one test.

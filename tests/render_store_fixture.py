@@ -31,4 +31,19 @@ def main():
         r=guest.post("/login?lang="+lang,base_url=t.base,data={"username":"qa-invalid","password":"invalid-password","csrf":guest.get_cookie("dr_guest").value})
         assert r.status_code==401
         (out/("auth-error-"+lang+".html")).write_text(r.get_data(as_text=True),encoding="utf-8")
+    from portal import digest
+    from billing import add_traffic_package
+    with connect() as db:
+        node_ids=[]
+        for i,name in enumerate(("🇫🇮 Finland","🇩🇪 Germany","🇮🇷 Iran — a long server display name for wrapping")):
+            node_ids.append(db.execute("INSERT INTO nodes(name,region,capacity,token_hash,domain,traffic_mode,meter_version,relay_ready,last_seen) VALUES (?,?,?,?,?,?,?,?,?)",(name,"",100,digest("qa-node-"+str(i)),f"qa-long-server-{i}.example.com","iran" if i==2 else "foreign",1,1,now)).lastrowid)
+        add_traffic_package(db,100,150000,node_ids)
+        add_traffic_package(db,100000,100000000,node_ids[:1])
+        add_traffic_package(db,50,80000,[],False)
+    t.client=app.test_client()
+    assert t.sign_in("Darvish","test-admin-secret").status_code==303
+    for lang in ("fa","en"):
+        r=t.client.get("/admin/traffic?lang="+lang,base_url=t.base)
+        assert r.status_code==200
+        (out/("traffic-admin-"+lang+".html")).write_text(r.get_data(as_text=True),encoding="utf-8")
 if __name__=="__main__":main()

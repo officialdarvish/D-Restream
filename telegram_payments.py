@@ -62,7 +62,7 @@ def consume_code(db,code,tid):
     db.execute("INSERT OR IGNORE INTO tg_links VALUES (?,?)",(uid,tid))
     db.execute("DELETE FROM tg_codes WHERE digest=?",(code_hash(code),))
     return uid
-def new_order(db,uid,kind,product,amount,nonce):
+def new_order(db,uid,kind,product,amount,nonce,traffic_quote=None):
     if kind not in ("plan","traffic"):raise ValueError("unsupported product")
     if not re.fullmatch(r"[A-Za-z0-9_-]{16,80}",nonce):raise ValueError("invalid reference")
     existing=db.execute("SELECT * FROM payment_orders WHERE nonce=? AND user_id=?",(nonce,uid)).fetchone()
@@ -91,6 +91,7 @@ def new_order(db,uid,kind,product,amount,nonce):
         if not re.fullmatch(r"pkg:[0-9]{1,15}",product):raise ValueError("traffic package unavailable")
         package=next((p for p in traffic_packages(db) if str(p["id"])==product[4:] and p["ready"]),None)
         if not package:raise ValueError("traffic package unavailable")
+        if traffic_quote is not None and not hmac.compare_digest(str(traffic_quote),package["quote_token"]):raise ValueError("traffic package changed")
         amount=package["price"]
         if quoted_amount not in (0,amount):raise ValueError("price changed")
     else:raise ValueError("unsupported product")
@@ -309,7 +310,7 @@ def install_telegram(app,connect,box):
         amount=request.form.get("amount","0")
         try:
             with connect() as db:
-                db.execute("BEGIN IMMEDIATE");row=new_order(db,uid,kind,product,int(amount),request.form.get("nonce",""))
+                db.execute("BEGIN IMMEDIATE");row=new_order(db,uid,kind,product,int(amount),request.form.get("nonce",""),request.form.get("traffic_quote","") if kind=="traffic" else None)
         except (ValueError,OverflowError):return form_failure(409,"traffic_order_unavailable" if kind=="traffic" else "plan_order_unavailable",url_for("traffic_shop" if kind=="traffic" else "subscriptions",notice="card_unavailable"))
         return redirect(url_for("card_detail",oid=row["id"]),303)
     @app.get("/card/<int:oid>")

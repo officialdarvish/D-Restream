@@ -1,5 +1,5 @@
 """Direct card-order storefront; legacy financial records retained for reconciliation."""
-import secrets,time,re,sqlite3
+import secrets,time,re,sqlite3,hashlib
 from flask import abort,g,render_template,request,redirect,url_for,current_app
 from error_notices import form_failure
 
@@ -15,6 +15,8 @@ def init_billing(db):
     for name,decl in (("plan","TEXT"),("traffic_gb","INTEGER NOT NULL DEFAULT 0"),("traffic_bytes","INTEGER NOT NULL DEFAULT 0 CHECK(traffic_bytes>=0)")):
         if name not in cols: db.execute("ALTER TABLE users ADD COLUMN "+name+" "+decl)
     db.execute("CREATE TABLE IF NOT EXISTS traffic_packages(id INTEGER PRIMARY KEY AUTOINCREMENT,gb INTEGER NOT NULL CHECK(gb>0),price INTEGER NOT NULL CHECK(price>0),enabled INTEGER NOT NULL DEFAULT 1)")
+    if "revision" not in {r["name"] for r in db.execute("PRAGMA table_info(traffic_packages)")}:
+        db.execute("ALTER TABLE traffic_packages ADD COLUMN revision INTEGER NOT NULL DEFAULT 1")
     db.execute("CREATE TABLE IF NOT EXISTS traffic_package_nodes(package_id INTEGER NOT NULL REFERENCES traffic_packages(id),node_id INTEGER NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,PRIMARY KEY(package_id,node_id))")
     db.execute("CREATE TABLE IF NOT EXISTS traffic_order_nodes(order_id INTEGER NOT NULL REFERENCES payment_orders(id),node_id INTEGER NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,PRIMARY KEY(order_id,node_id))")
     db.execute("CREATE TABLE IF NOT EXISTS traffic_grants(order_id INTEGER PRIMARY KEY REFERENCES payment_orders(id),user_id INTEGER NOT NULL REFERENCES users(id),total INTEGER NOT NULL,remaining INTEGER NOT NULL CHECK(remaining>=0))")
@@ -84,19 +86,44 @@ def traffic_packages(db,enabled_only=True):
     for r in rows:
         nodes=db.execute("SELECT n.id,n.name,n.domain,n.meter_version,n.relay_ready,n.maintenance,n.last_seen FROM traffic_package_nodes p JOIN nodes n ON n.id=p.node_id WHERE p.package_id=? ORDER BY n.id",(r["id"],)).fetchall()
         d=dict(r);d["nodes"]=nodes
+        d["quote_token"]=hashlib.sha256((":"+":".join(map(str,(r["id"],r["revision"],r["gb"],r["price"],*(n["id"] for n in nodes))))).encode()).hexdigest()
         d["ready"]=any(n["domain"] and n["meter_version"]>=1 and n["relay_ready"] and not n["maintenance"] and (n["last_seen"] or 0)>int(time.time())-20 for n in nodes)
         result.append(d)
     return result
 
-def add_traffic_package(db,gb,price,node_ids):
-    if type(gb) is not int or not 1<=gb<=100000 or type(price) is not int or not 1000<=price<=100000000 or not node_ids or len(node_ids)>100:raise ValueError("invalid package")
+class PackageConflict(ValueError):
+    pass
+
+def validate_traffic_package(db,gb,price,node_ids,enabled=True):
+    if type(gb) is not int or not 1<=gb<=100000 or type(price) is not int or not 1000<=price<=100000000 or len(node_ids)>100 or (enabled and not node_ids):
+        raise ValueError("invalid package")
     ids=set(node_ids)
     if any(type(n) is not int or n<=0 for n in ids):raise ValueError("invalid node")
     for nid in ids:
         if not db.execute("SELECT 1 FROM nodes WHERE id=? AND domain IS NOT NULL",(nid,)).fetchone():raise ValueError("invalid node")
-    pid=db.execute("INSERT INTO traffic_packages(gb,price) VALUES (?,?)",(gb,price)).lastrowid
+    return sorted(ids)
+
+def add_traffic_package(db,gb,price,node_ids,enabled=True):
+    ids=validate_traffic_package(db,gb,price,node_ids,enabled)
+    pid=db.execute("INSERT INTO traffic_packages(gb,price,enabled) VALUES (?,?,?)",(gb,price,int(enabled))).lastrowid
     db.executemany("INSERT INTO traffic_package_nodes VALUES (?,?)",[(pid,n) for n in ids])
     return pid
+
+def edit_traffic_package(db,pid,revision,gb,price,node_ids,enabled):
+    # Caller holds an IMMEDIATE transaction. Validate everything before changing
+    # the catalog; paid and pending orders have independent immutable snapshots.
+    ids=validate_traffic_package(db,gb,price,node_ids,enabled)
+    if db.execute("UPDATE traffic_packages SET gb=?,price=?,enabled=?,revision=revision+1 WHERE id=? AND revision=?",(gb,price,int(enabled),pid,revision)).rowcount!=1:
+        raise PackageConflict("stale or missing package")
+    db.execute("DELETE FROM traffic_package_nodes WHERE package_id=?",(pid,))
+    db.executemany("INSERT INTO traffic_package_nodes VALUES (?,?)",[(pid,n) for n in ids])
+
+def set_traffic_package_enabled(db,pid,revision,enabled):
+    row=db.execute("SELECT * FROM traffic_packages WHERE id=?",(pid,)).fetchone()
+    if not row or row["revision"]!=revision:raise PackageConflict("stale or missing package")
+    ids=[r[0] for r in db.execute("SELECT node_id FROM traffic_package_nodes WHERE package_id=?",(pid,))]
+    if enabled:validate_traffic_package(db,row["gb"],row["price"],ids,True)
+    db.execute("UPDATE traffic_packages SET enabled=?,revision=revision+1 WHERE id=? AND revision=?",(int(enabled),pid,revision))
 
 def scoped_balance(db,uid,nid):
     return db.execute("SELECT COALESCE(sum(g.remaining),0) FROM traffic_grants g JOIN traffic_order_nodes n ON n.order_id=g.order_id WHERE g.user_id=? AND n.node_id=?",(uid,nid)).fetchone()[0]
@@ -220,19 +247,24 @@ def install_billing(app,connect):
     def traffic_admin():
         if not g.admin:abort(403)
         if request.method=="POST":
+            action=request.form.get("action","")
             try:
                 with connect() as db:
                     db.execute("BEGIN IMMEDIATE")
-                    if request.form.get("action")=="disable":
-                        db.execute("UPDATE traffic_packages SET enabled=0 WHERE id=?",(int(request.form["id"]),))
-                    else:
-                        add_traffic_package(db,int(request.form["gb"]),int(request.form["price"]),[int(n) for n in request.form.getlist("nodes")])
+                    if action=="add":
+                        add_traffic_package(db,int(request.form["gb"]),int(request.form["price"]),[int(n) for n in request.form.getlist("nodes")],request.form.get("enabled")=="1")
+                    elif action=="edit":
+                        edit_traffic_package(db,int(request.form["id"]),int(request.form["revision"]),int(request.form["gb"]),int(request.form["price"]),[int(n) for n in request.form.getlist("nodes")],request.form.get("enabled")=="1")
+                    elif action in ("enable","disable"):
+                        set_traffic_package_enabled(db,int(request.form["id"]),int(request.form["revision"]),action=="enable")
+                    else:raise ValueError("unknown action")
+            except PackageConflict:abort(409,description="traffic_package_conflict")
             except (ValueError,KeyError,OverflowError):abort(400,description="traffic_package_invalid")
-            return redirect(url_for("traffic_admin"),303)
+            return redirect(url_for("traffic_admin",saved=action),303)
         with connect() as db:
-            nodes=db.execute("SELECT id,name,domain FROM nodes WHERE domain IS NOT NULL ORDER BY id").fetchall()
+            nodes=db.execute("SELECT id,name,domain,traffic_mode FROM nodes WHERE domain IS NOT NULL ORDER BY name,id").fetchall()
             packages=traffic_packages(db,False)
-        return render_template("traffic_admin.html",page="traffic_admin",nodes=nodes,packages=packages)
+        return render_template("traffic_admin.html",page="traffic_admin",nodes=nodes,packages=packages,saved=request.args.get("saved",""))
     @app.route("/admin/subscriptions",methods=["GET","POST"])
     def subscription_admin():
         if not g.admin:abort(403)
