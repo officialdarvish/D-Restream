@@ -10,7 +10,9 @@
     try{
       const response=await fetch("/api/my-stream/outputs",{cache:"no-store",signal:AbortSignal.timeout(6000)});
       if(!response.ok)throw Error();
-      const data=(await response.json()).destinations;
+      const payload=await response.json();
+      if(payload.quota)window.DRestreamQuota?.(payload.quota);
+      const data=payload.destinations;
       for(const field of fields){
         const d=data[field.dataset.customerOutput];if(!d)continue;
         const parts=[text(labels[d.state]||labels.unknown)];
