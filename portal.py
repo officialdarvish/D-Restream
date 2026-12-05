@@ -297,40 +297,42 @@ def install_portal(app, connect, box, password, csrf_secret):
         return response
 
     def node_rows():
-        from cluster import candidates, node_pressure, node_free_bandwidth, reservations, traffic_allowed, RESERVE
+        from cluster import candidates, node_pressure, node_free_bandwidth, traffic_allowed, LOAD_LIMIT
         from billing import entitlement, quota_state
         now=int(time.time())
         with connect() as db:
-            rows=db.execute("SELECT id,name,region,capacity,last_seen,rx,tx,cpu,ram,maintenance,domain,relay_ready,active_users,ingest_port,is_master,worker_outputs,traffic_mode,meter_version FROM nodes ORDER BY is_master DESC,id").fetchall()
+            rows=db.execute("SELECT id,name,region,capacity,last_seen,rx,tx,cpu,ram,maintenance,domain,relay_ready,active_users,ingest_port,is_master,worker_outputs,traffic_mode,meter_version,base_cpu,base_ram,base_rx,base_tx,load_active FROM nodes ORDER BY is_master DESC,id").fetchall()
             account,limit=entitlement(db,g.user["id"],now)
             if g.admin:limit=2
             exhausted=bool(not g.admin and limit and not quota_state(db,g.user["id"],account)["remaining"])
             assigned=db.execute("SELECT node_id FROM cluster_streams WHERE user_id=? AND expires>?",(g.user["id"],now)).fetchone() if not g.admin and limit else None
             balance=10**18 if g.admin else account["traffic_bytes"]
-            reserved=reservations(db,now)
-            ranked=candidates(db,now,limit or 2,balance,rows,reserved)
+            ranked=candidates(db,now,limit or 2,balance,rows)
             if assigned:
                 # Match allocate_stream: an existing lease stays on its node.
-                ranked=[r for r in rows if r["id"]==assigned[0] and r["domain"] and r["relay_ready"] and not r["maintenance"] and r["last_seen"] and now-r["last_seen"]<20 and r["worker_outputs"]>=limit and traffic_allowed(r,balance)]
+                ranked=[r for r in ranked if r["id"]==assigned[0]]
             if exhausted:ranked=[]
             eligible={r["id"] for r in ranked}
             result=[]
             for r in rows:
                 d=dict(r)
                 d["online"]=bool(r["last_seen"] and now-r["last_seen"]<20)
-                pressure=node_pressure(db,r,now,reserved)
-                d["load"]=round(pressure,1) if pressure is not None else None
+                pressure=node_pressure(r)
+                d["load"]=pressure
+                d["calibrated"]=all(r["base_"+k] is not None for k in ("cpu","ram","rx","tx"))
                 if not d["online"]:
                     for k in ("rx","tx","cpu","ram","active_users"):d[k]=None
                     d["load"]=None
-                free=node_free_bandwidth(db,r,now,reserved)
+                free=node_free_bandwidth(r)
                 d["free_mbps"]=round(free,2) if d["online"] and pressure is not None and free is not None else None
                 d["selectable"]=r["id"] in eligible
                 d["traffic_blocked"]=not traffic_allowed(r,balance)
                 d["quota_exhausted"]=exhausted
                 d["assigned_elsewhere"]=bool(assigned and r["id"]!=assigned[0])
-                d["full"]=bool(d["online"] and r["relay_ready"] and not r["maintenance"] and pressure is not None and pressure>=80)
-                d["bandwidth_limited"]=bool(d["online"] and r["relay_ready"] and not r["maintenance"] and pressure is not None and pressure<80 and free is not None and free<(limit or 2)*RESERVE*1.1)
+                d["full"]=bool(d["online"] and r["relay_ready"] and not r["maintenance"] and pressure is not None and pressure>=LOAD_LIMIT)
+                for key in ("base_cpu","base_ram","base_rx","base_tx","load_active"):d.pop(key,None)
+                if not g.admin:
+                    d.pop("cpu",None);d.pop("ram",None)
                 d["upgrade_required"]=bool(d["online"] and r["relay_ready"] and r["worker_outputs"]<(limit or 2))
                 result.append(d)
             return result,ranked[0]["id"] if ranked else None,limit
