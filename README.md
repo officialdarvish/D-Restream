@@ -448,3 +448,16 @@ are shown. Clock uses Tehran time and the panel language. The previous
 account card, navigation order and authorization rules are preserved.
 This is a common design layer and dashboard restructuring, not a rewrite
 of every individual workflow. Browser and Docker verification is required.
+
+
+## v0.8.21 — Graphical Polish
+The shared authenticated layout no longer renders the workspace top bar,
+clock or account shortcut. The page title stays accessible without taking
+visual space; section headings, the sidebar and the mobile menu remain.
+The obsolete clock script is removed. All authenticated pages receive
+a coordinated navy/violet glass treatment, richer gradients, restrained
+edge highlights, graphical icons, clearer status chips, consistent
+surfaces, form controls and table styling. Existing account data,
+traffic measurements, 10-minute chart refresh, streaming and authorization
+behavior remain unchanged. No new dependency or fabricated metric.
+Role/navigation tests check that the removed header does not return.
