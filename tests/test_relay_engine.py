@@ -88,3 +88,18 @@ class RelayEngineTest(unittest.TestCase):
         self.assertTrue(relay.stalled(41))
         relay.last=40
         self.assertFalse(relay.stalled(41))
+
+
+    def test_ffmpeg_generation_options(self):
+        from relay_engine import parse_ffmpeg_options
+        old=parse_ffmpeg_options("  -timeout <int> listen timeout in seconds\n  -stimeout <int> socket I/O timeout","")
+        new=parse_ffmpeg_options("  -timeout <int64> set timeout of socket I/O operations","  -stats_period time")
+        self.assertEqual(old,dict(rtsp_timeout="-stimeout",stats_period=False))
+        self.assertEqual(new,dict(rtsp_timeout="-timeout",stats_period=True))
+        for options in (old,new):
+            args=relay_command("rtsp://media/live/input","rtmps://example.com/app/key",**options)
+            self.assertEqual(args[args.index(options["rtsp_timeout"])+1],"10000000")
+            self.assertEqual("-stats_period" in args,options["stats_period"])
+            self.assertEqual(args[args.index("-c")+1],"copy")
+            self.assertEqual(args[args.index("-tls_verify")+1],"1")
+        with self.assertRaises(RuntimeError):parse_ffmpeg_options("  -timeout <int> listen timeout","")
