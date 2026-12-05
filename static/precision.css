@@ -223,3 +223,8 @@
 
 /* OBS dock setup, same precision surfaces */
 .panel-ui .combined-dock{display:grid;gap:8px;padding:12px;border:1px solid #66539b;border-radius:12px;background:linear-gradient(145deg,#2a2648,#17243c);margin:10px 0;min-width:0}.panel-ui .combined-dock .surface-heading{margin:0}.panel-ui .combined-dock .surface-heading small{display:block}.panel-ui .combined-dock form{display:flex;flex-wrap:wrap;gap:8px}.panel-ui .combined-dock label{margin:0}.panel-ui .combined-dock input{width:100%}
+
+/* Velocity: reduce unnecessary rendering cost; preserve visual hierarchy. */
+.panel-ui .sidebar-modern,.panel-ui main :is(section,.glass,.audience-card,.membership-card){backdrop-filter:none;-webkit-backdrop-filter:none}
+.panel-ui .precision-welcome-art svg,.panel-ui .usage-line-chart{filter:none}
+@supports(content-visibility:auto){.panel-ui main :is(.transaction-record,.user-record,.destination-record){content-visibility:auto;contain-intrinsic-size:auto 90px}}
