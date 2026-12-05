@@ -4,22 +4,27 @@ const cards=[...document.querySelectorAll("[data-audience]")],num=new Intl.Numbe
 const labels={live:tr("زنده","Live"),offline:tr("آفلاین","Offline"),waiting:tr("منتظر شروع","Waiting"),unconfigured:tr("نیازمند API","API required"),unavailable:tr("در دسترس نیست","Unavailable"),busy:tr("در حال دریافت","Loading"),auth_error:tr("اطلاعات API نامعتبر","Invalid API credentials"),rate_limit:tr("محدودیت API","Rate limited"),unsupported:tr("API آمار تأیید نشده","Viewer API unverified")};
 let timer,busy=false;
 async function refresh(){
- if(busy||document.hidden)return;
- busy=true;let total=0,known=0;
- try{
- for(const card of cards){
-   if(document.hidden)break;
-   let d;
-   try{const r=await fetch("/api/audience/"+card.dataset.audience,{cache:"no-store",signal:AbortSignal.timeout(16000)});if(!r.ok)throw Error();d=await r.json();}catch{d={state:"unavailable",viewers:null};}
-   const status=card.querySelector("[data-state]");status.textContent=labels[d.state]||labels.unavailable;status.dataset.state=d.state;
-   const valid=Number.isSafeInteger(d.viewers)&&d.viewers>=0;
-   card.querySelector("[data-viewers]").textContent=valid?num.format(d.viewers):"—";
-   card.querySelector("[data-updated]").textContent=d.updated?tr("آخرین دریافت: ","Updated: ")+new Date(d.updated*1000).toLocaleTimeString(fa?"fa-IR-u-nu-latn":"en-GB"):"—";
-   if(valid){total+=d.viewers;known++;}
+ if(busy||document.hidden||!cards.length)return;
+ busy=true;let total=0,known=0,cursor=0,retry=false;
+ const updateTotal=()=>{
+   document.getElementById("audience-total").textContent=known?num.format(total):"—";
+   document.getElementById("audience-coverage").textContent=known+" / "+cards.length+" "+tr("کانال با آمار","channels reported");
+ };
+ async function run(){
+   while(cursor<cards.length&&!document.hidden){
+     const card=cards[cursor++];let d;
+     try{const r=await fetch("/api/audience/"+card.dataset.audience,{cache:"no-store",signal:AbortSignal.timeout(16000)});if(!r.ok)throw Error();d=await r.json();}catch{d={state:"unavailable",viewers:null};}
+     const status=card.querySelector("[data-state]");status.textContent=labels[d.state]||labels.unavailable;status.dataset.state=d.state;
+     const valid=Number.isSafeInteger(d.viewers)&&d.viewers>=0;
+     card.querySelector("[data-viewers]").textContent=valid?num.format(d.viewers):"—";
+     card.querySelector("[data-updated]").textContent=d.updated?tr("آخرین دریافت: ","Updated: ")+new Date(d.updated*1000).toLocaleTimeString(fa?"fa-IR-u-nu-latn":"en-GB"):"—";
+     if(valid){total+=d.viewers;known++;}
+     if(d.state==="busy")retry=true;
+     updateTotal();
+   }
  }
- document.getElementById("audience-total").textContent=known?num.format(total):"—";
- document.getElementById("audience-coverage").textContent=known+" / "+cards.length+" "+tr("کانال با آمار","channels reported");
- }finally{busy=false;clearTimeout(timer);if(!document.hidden)timer=setTimeout(refresh,60000);}
+ try{updateTotal();await Promise.all([run(),run()]);}
+ finally{busy=false;clearTimeout(timer);if(!document.hidden)timer=setTimeout(refresh,retry?10000:60000);}
 }
 for(const button of document.querySelectorAll("[data-chat]"))button.addEventListener("click",()=>{
  const target=button.closest(".audience-card").querySelector(".audience-chat");
