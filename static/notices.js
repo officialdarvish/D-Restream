@@ -29,15 +29,15 @@
  }
  window.DRestreamNotice=show;
  const quotaCards=[...document.querySelectorAll("[data-plan-quota]")];
- const fmt=new Intl.NumberFormat(fa?"fa-IR":"en-US",{minimumFractionDigits:3,maximumFractionDigits:3});
+ const fmt=new Intl.NumberFormat(fa?"fa-IR-u-nu-latn":"en-US",{minimumFractionDigits:3,maximumFractionDigits:3});
  let warned=false;
  function updateQuota(q){
    if(!q||!Number.isSafeInteger(q.total)||!Number.isSafeInteger(q.used)||!Number.isSafeInteger(q.remaining)||q.total<0||q.used<0||q.remaining<0)return;
    for(const card of quotaCards){
      card.querySelector("[data-quota-remaining]").textContent=fmt.format(q.remaining/1e9);
      card.querySelector("[data-quota-used]").textContent=fmt.format(q.used/1e9);
-     card.querySelector("[data-quota-percent]").textContent=new Intl.NumberFormat(fa?"fa-IR":"en-US",{minimumFractionDigits:1,maximumFractionDigits:1}).format(q.total?Math.min(100,q.used*100/q.total):0);
-     card.querySelector("[data-quota-total]").textContent=new Intl.NumberFormat(fa?"fa-IR":"en-US",{maximumFractionDigits:0}).format(q.total/1e9);
+     card.querySelector("[data-quota-percent]").textContent=new Intl.NumberFormat(fa?"fa-IR-u-nu-latn":"en-US",{minimumFractionDigits:1,maximumFractionDigits:1}).format(q.total?Math.min(100,q.used*100/q.total):0);
+     card.querySelector("[data-quota-total]").textContent=new Intl.NumberFormat(fa?"fa-IR-u-nu-latn":"en-US",{maximumFractionDigits:0}).format(q.total/1e9);
      const progress=card.querySelector("[data-quota-progress]");progress.max=Math.max(1,q.total);progress.value=Math.min(q.total,q.used);
      card.dataset.exhausted=String(Number(q.total>0&&!q.remaining));
      card.querySelector("[data-quota-warning]").hidden=!(q.total>0&&!q.remaining);

@@ -95,7 +95,7 @@ class PortalTest(unittest.TestCase):
         for lang in ("fa","en"):
             html=self.client.get("/?lang="+lang,base_url=self.base).get_data(as_text=True)
             self.assertIn('id="media-usage"',html)
-            self.assertIn("/static/media-usage.js?v=0820",html)
+            self.assertIn("/static/media-usage.js?v=0838",html)
         self.client=app.test_client()
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         self.assertEqual(self.client.get("/api/media-usage",base_url=self.base).get_json()["scope"],"shared_admin")
@@ -357,7 +357,7 @@ class PortalTest(unittest.TestCase):
             self.assertNotIn("Precision other destination",html)
             self.assertNotIn("hidden-test-key",html)
             self.assertNotIn('id="overview-preview"',html)
-            self.assertIn('/static/overview.js?v=0827',html)
+            self.assertIn('/static/overview.js?v=0838',html)
         self.client=app.test_client()
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         html=self.client.get("/",base_url=self.base).get_data(as_text=True)

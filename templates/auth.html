@@ -41,7 +41,7 @@
 {% endif %}
 <label class="auth-field auth-user-field" for="username"><span class="auth-field-label">{{ tr('نام کاربری','Username') }}</span>
 <span class="auth-control username-wrap auth-ltr">{{ ui_icon('user') }}<input id="username" name="username" dir="ltr" autocomplete="username" required maxlength="24" {% if mode=='register' %}minlength="3" pattern="[A-Za-z][A-Za-z0-9_]{2,23}" aria-describedby="username-status"{% endif %} placeholder="username" value="{{ retained.get('username','') }}">{% if mode=="register" %}<span id="username-mark" class="field-mark" aria-hidden="true"></span>{% endif %}</span>
-{% if mode=='register' %}<small id="username-status" class="auth-field-help" role="status">{{ tr('۳ تا ۲۴ نویسه از حروف انگلیسی، اعداد یا زیرخط؛ با حرف انگلیسی شروع شود.','3–24 letters, numbers or underscores; start with a letter.') }}</small>{% endif %}</label>
+{% if mode=='register' %}<small id="username-status" class="auth-field-help" role="status">{{ tr('3 تا 24 نویسه از حروف انگلیسی، اعداد یا زیرخط؛ با حرف انگلیسی شروع شود.','3–24 letters, numbers or underscores; start with a letter.') }}</small>{% endif %}</label>
 {% if mode=='register' %}
 <label class="auth-field auth-mail-field" for="email"><span class="auth-field-label">{{ tr('ایمیل پشتیبانی','Support email') }}</span><span class="auth-control auth-ltr">{{ ui_icon('mail') }}<input id="email" name="email" dir="ltr" type="email" autocomplete="email" maxlength="254" required placeholder="name@example.com" value="{{ retained.get('email','') }}"></span></label>
 {% endif %}
@@ -54,7 +54,7 @@
 <div class="auth-strength" id="password-strength" data-score="0">
 <div class="auth-strength-head"><small>{{ tr('قدرت تقریبی رمز','Estimated password strength') }}</small><small id="password-strength-label" role="status">{{ tr('وارد نشده','Not entered') }}</small></div>
 <div class="auth-strength-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-<small id="password-hint">{{ tr('حداقل ۱۲ نویسه. عبارت عبور طولانی و منحصربه‌فرد انتخاب کنید.','At least 12 characters. Choose a long, unique passphrase.') }}</small></div>
+<small id="password-hint">{{ tr('حداقل 12 نویسه. عبارت عبور طولانی و منحصربه‌فرد انتخاب کنید.','At least 12 characters. Choose a long, unique passphrase.') }}</small></div>
 <div class="auth-consent-box">{{ ui_icon('shield') }}<div><p class="muted legal">{{ tr('ایمیل فقط برای ارتباط و پشتیبانی ذخیره می‌شود.','Email is stored for contact and support only.') }}</p>
 <label class="consent"><input type="checkbox" name="consent" value="yes" required><span class="consent-copy">{{ tr('با ذخیره این اطلاعات برای ایجاد حساب موافقم.','I agree to storing these details to create my account.') }}</span></label></div></div>
 {% endif %}
@@ -69,4 +69,4 @@
 <div class="auth-layout"><aside class="auth-hero"><span class="eyebrow"><span class="status-dot"></span> {{ tr('مرکز پخش هم‌زمان','MULTISTREAM CONTROL CENTER') }}</span><p class="hero-title">{{ tr('یک استریم.','One stream.') }}<br><span>{{ tr('چندین مقصد.','Multiple destinations.') }}</span></p><p>{{ tr('تمام مقصدهای پخش و سرورهای خود را از یک پنل یکپارچه مدیریت کنید.','Manage streaming destinations and servers from one unified workspace.') }}</p>
 {% include "auth_motion.html" %}</aside>
 {{ auth_card(mode,error,retained,auth_failed,request.args.get("registered")) }}
-</div><template id="auth-login-template">{{ auth_card("login") }}</template><template id="auth-register-template">{{ auth_card("register") }}</template><footer class="auth-footer"><span>{{ tr('اتصال امن HTTPS','Secure HTTPS connection') }}</span><span>D RESTREAM · v0.8.36</span></footer></div><script src="/static/auth.js?v=085" defer></script><script src="/static/notices.js?v=0836" defer></script></body></html>
+</div><template id="auth-login-template">{{ auth_card("login") }}</template><template id="auth-register-template">{{ auth_card("register") }}</template><footer class="auth-footer"><span>{{ tr('اتصال امن HTTPS','Secure HTTPS connection') }}</span><span>D RESTREAM · v0.8.36</span></footer></div><script src="/static/auth.js?v=085" defer></script><script src="/static/notices.js?v=0838" defer></script></body></html>

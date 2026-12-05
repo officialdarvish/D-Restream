@@ -11,8 +11,8 @@
    if(!loader)loader=new Promise((resolve,reject)=>{const script=document.createElement("script");script.src="/static/hls.min.js?v=1.7.4";script.onload=resolve;script.onerror=()=>{script.remove();loader=null;reject(Error("HLS load"));};document.head.append(script);});
    return loader;
  }
- const format=new Intl.NumberFormat(fa?"fa-IR":"en-US",{maximumFractionDigits:1});
- const clock=new Intl.DateTimeFormat(fa?"fa-IR":"en-GB",{timeStyle:"short",timeZone:"Asia/Tehran"});
+ const format=new Intl.NumberFormat(fa?"fa-IR-u-nu-latn":"en-US",{maximumFractionDigits:1});
+ const clock=new Intl.DateTimeFormat(fa?"fa-IR-u-nu-latn":"en-GB",{timeStyle:"short",timeZone:"Asia/Tehran"});
  const num=n=>Number.isFinite(n)?format.format(n):"—";
  function state(el,value){if(!Object.hasOwn(labels,value))value="unknown";el.dataset.state=value;el.querySelector("span").textContent=tr(...labels[value]);}
  function reset(){if(!video)return;epoch++;if(player){player.destroy();player=null;}video.pause();video.removeAttribute("src");video.load();current=null;empty.hidden=false;}

@@ -29,6 +29,7 @@ def main():
                         for(const el of active.querySelectorAll('small,strong')){
                             if(css(el).textAlign!=='center')issues.push('active text alignment');
                         }
+                        if(/[\u0660-\u0669\u06f0-\u06f9]/.test(document.querySelector('main').innerText))issues.push('non-Latin digits at initial render');
                         if(document.documentElement.dir!==(lang==='fa'?'rtl':'ltr'))issues.push('direction');
                         const cards=[...document.querySelectorAll('.premium-plans .membership-card')];
                         if(cards.length!==4)issues.push('card count');
@@ -57,18 +58,36 @@ def main():
                             if(quota.querySelector('progress').max<=0)issues.push('invalid progress');
                             if(quota.querySelector('[data-quota-warning]').hidden!==(tier!=='gold'))issues.push('quota warning');
                             window.DRestreamQuota({total:200000000000,used:100000000000,remaining:100000000000});
+                            if(quota.querySelector('[data-quota-remaining]').textContent!=='100.000'||quota.querySelector('[data-quota-used]').textContent!=='100.000'||quota.querySelector('[data-quota-percent]').textContent!=='50.0'||quota.querySelector('[data-quota-total]').textContent!=='200')issues.push('quota Latin digits after live refresh');
                             if(quota.querySelector('progress').value!==100000000000||quota.dataset.exhausted!=='0'||!quota.querySelector('[data-quota-warning]').hidden)issues.push('quota live refresh');
                         }
                         return issues;
                     }""",{"lang":lang,"tier":tier})
                     assert not errors,(tier,lang,width,errors)
                     count+=1
+        # Exercise the actual live renderers with representative API data.
+        page.route("**/api/media-usage**",lambda route:route.fulfill(json={
+            "today":"2026-12-05","selected":"2026-12-05","coverage":"2026-11-26","updated":1796464800,
+            "lifetime":{"ingress":1234500000,"egress":2000000000},
+            "days":[{"day":"2026-11-26","ingress":1000000000,"egress":2000000000},{"day":"2026-12-05","ingress":1234500000,"egress":2000000000}]
+        }))
+        page.route("**/api/my-stream/outputs",lambda route:route.fulfill(json={
+            "destinations":{"1":{"state":"sending","kbps":1234.5,"fps":60}},
+            "quota":{"total":200000000000,"used":100000000000,"remaining":100000000000}
+        }))
         for lang in ("fa","en"):
             for view in ("home","profile","stream"):
                 page.set_viewport_size({"width":390,"height":1000})
                 page.goto(f"http://127.0.0.1:{server.server_port}/{view}-bronze-{lang}.html",wait_until="load")
                 assert page.locator("[data-plan-quota] .quota-metric").count()==3,(view,lang)
                 assert page.locator("[data-plan-quota] .quota-metric-icon svg").count()==3,(view,lang)
+                if view=="home":
+                    page.wait_for_function("document.querySelector('#usage-life-in').textContent.includes('1.23')")
+                    page.wait_for_function("document.querySelector('#overview-count').textContent==='1'")
+                    assert page.locator("#usage-life-in").inner_text()=="1.23 GB",(lang,view)
+                    assert page.locator("#overview-bitrate").inner_text()=="1,234.5 kbps",(lang,view)
+                    assert page.locator("#usage-selected").inner_text()!="—"
+                assert not any("\\u0660"<=c<="\\u0669" or "\\u06f0"<=c<="\\u06f9" for c in page.locator("main").inner_text()),(view,lang)
                 count+=1
         browser.close()
     server.shutdown()

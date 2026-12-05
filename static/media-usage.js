@@ -4,9 +4,9 @@
   if(!root)return;
   const fa=document.documentElement.lang==="fa", tr=(a,b)=>fa?a:b;
   const by=id=>document.getElementById(id);
-  const number=new Intl.NumberFormat(fa?"fa-IR":"en-US",{maximumFractionDigits:2});
-  const shortDate=new Intl.DateTimeFormat(fa?"fa-IR-u-ca-persian":"en-GB",{month:"numeric",day:"numeric",timeZone:"UTC"});
-  const fullDate=new Intl.DateTimeFormat(fa?"fa-IR-u-ca-persian":"en-GB",{year:"numeric",month:"short",day:"numeric",timeZone:"UTC"});
+  const number=new Intl.NumberFormat(fa?"fa-IR-u-nu-latn":"en-US",{maximumFractionDigits:2});
+  const shortDate=new Intl.DateTimeFormat(fa?"fa-IR-u-ca-persian-nu-latn":"en-GB",{month:"numeric",day:"numeric",timeZone:"UTC"});
+  const fullDate=new Intl.DateTimeFormat(fa?"fa-IR-u-ca-persian-nu-latn":"en-GB",{year:"numeric",month:"short",day:"numeric",timeZone:"UTC"});
   const fmtDay=(value,full=false)=>(full?fullDate:shortDate).format(new Date(value+"T12:00:00Z"));
   const fmt=n=>{
     if(n===null||!Number.isFinite(n))return "—";
@@ -68,7 +68,7 @@
       group.append(pair,make("small","",fmtDay(x.day)));bars.append(group);
       const row=make("tr");for(const value of [fmtDay(x.day,true),fmt(x.ingress),fmt(x.egress)])row.append(make("td","",value));table.append(row);
     }
-    const stamp=new Intl.DateTimeFormat(fa?"fa-IR":"en-GB",{timeStyle:"short",timeZone:"Asia/Tehran"}).format(new Date(d.updated*1000));
+    const stamp=new Intl.DateTimeFormat(fa?"fa-IR-u-nu-latn":"en-GB",{timeStyle:"short",timeZone:"Asia/Tehran"}).format(new Date(d.updated*1000));
     text("usage-status",tr("آخرین دریافت: ","Last refresh: ")+stamp);
   }
   async function refresh(){

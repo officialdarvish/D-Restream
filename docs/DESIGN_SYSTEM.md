@@ -23,3 +23,6 @@ Aurora v0.8.7: authenticated pages share `static/panel.css` scoped to `.panel-ui
 
 ## Final typography (v0.8.8)
 All application text uses local Noto Sans Arabic for fa and Noto Sans for en, with script fallback and font-display: swap. Use `static/typography.css` as the sole source of typography sizes and weights; do not add font-size or font-weight overrides in component styles. Main 28/700; page 24/600; cards/H3 18/600; H4 16/600; H5 14/600; H6 12/600; body 14/400; control/menu 14/500; descriptions 12/400; statistics 32/700. SVG diagram text uses the same family but keeps geometry-specific sizes. Local Arabic and Latin subsets, OFL notices and provenance manifest are bundled. Legacy TTF upload is disabled. Embedded third-party interfaces retain provider fonts.
+
+## Numeric display
+Use ASCII digits 0–9 in all first-party visible strings, prices, statistics, dates and live refreshes in both languages. Use `local_digits` for server-formatted values and `fa-IR-u-nu-latn` or `fa-IR-u-ca-persian-nu-latn` for Persian Intl formatting. Retain the Persian calendar, language, RTL and support for Persian/Arabic digits in user input. Do not rewrite user-generated chat, credentials, or third-party frames. Native browser date controls may use the browser/OS locale.

@@ -277,7 +277,7 @@ def install_portal(app, connect, box, password, csrf_secret):
                 and len(email)<=254 and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+",email)
                 and 12<=len(pw)<=256 and pw==request.form.get("confirm","")
                 and request.form.get("consent")=="yes"):
-            return auth_page("register",tr("اطلاعات، نام کاربری، تاریخ تولد و رمز را بررسی کنید (حداقل ۱۲ نویسه).","Check the details, username, date of birth and password (12+ characters)."),400)
+            return auth_page("register",tr("اطلاعات، نام کاربری، تاریخ تولد و رمز را بررسی کنید (حداقل 12 نویسه).","Check the details, username, date of birth and password (12+ characters)."),400)
         import sqlite3
         try:
             hashed=PH.hash(pw)

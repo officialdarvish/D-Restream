@@ -4,7 +4,7 @@
  const out=document.getElementById("dock-count"),state=document.getElementById("dock-state"),updated=document.getElementById("dock-updated");
  const chat=document.getElementById("dock-chat"),chatState=document.getElementById("dock-chat-state"),frame=document.getElementById("dock-frame");
  const labels={live:["زنده","LIVE"],offline:["آفلاین","Offline"],waiting:["منتظر شروع","Waiting"],unconfigured:["نیازمند API","API required"],auth_error:["اطلاعات API نامعتبر","Check API"],rate_limit:["محدودیت API","Rate limited"],busy:["در حال دریافت","Loading"],unavailable:["در دسترس نیست","Unavailable"],revoked:["لینک لغو شده","Link revoked"]};
- const fmt=new Intl.NumberFormat(fa?"fa-IR":"en-US"),clock=new Intl.DateTimeFormat(fa?"fa-IR":"en-GB",{timeStyle:"short"});
+ const fmt=new Intl.NumberFormat(fa?"fa-IR-u-nu-latn":"en-US"),clock=new Intl.DateTimeFormat(fa?"fa-IR-u-nu-latn":"en-GB",{timeStyle:"short"});
  let revoked=false,lastSignature="";
  function setState(value){if(!Object.hasOwn(labels,value))value="unavailable";state.dataset.state=value;state.textContent=tr(...labels[value]);}
  function revoke(){revoked=true;out.textContent="—";setState("revoked");updated.textContent=tr("لینک جدید را از پنل بگیرید","Get a new link from the panel");if(frame)frame.remove();if(chat)chat.replaceChildren();if(chatState)chatState.textContent=updated.textContent;}
@@ -38,7 +38,7 @@
        }
        chat.replaceChildren(fragment);chat.scrollTop=nearBottom?chat.scrollHeight:previousTop;lastSignature=sig;
      }
-     chatState.textContent=list.length?tr("دریافت پیام هر ۳ ثانیه","Chat refreshes every 3 seconds"):tr("منتظر پیام جدید از Webhook؛ تنظیمات Kick را بررسی کنید.","Waiting for new webhook messages; check Kick settings.");
+     chatState.textContent=list.length?tr("دریافت پیام هر 3 ثانیه","Chat refreshes every 3 seconds"):tr("منتظر پیام جدید از Webhook؛ تنظیمات Kick را بررسی کنید.","Waiting for new webhook messages; check Kick settings.");
    }catch{if(!revoked)chatState.textContent=tr("دریافت پیام ناموفق؛ تلاش مجدد","Chat unavailable; retrying");}
    if(!revoked)setTimeout(messages,3000);
  }
