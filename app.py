@@ -303,9 +303,7 @@ def add():
     platform = request.form.get("platform", "custom")
     if platform not in PLATFORMS:
         abort(400)
-    name = request.form.get("name", "").strip() or PLATFORMS[platform]
-    if not name or len(name) > 80:
-        return redirect(url_for("index", page="destinations", error="نام مقصد نامعتبر است."), code=303)
+    name = PLATFORMS[platform]
     try:
         url = target_url(request.form.get("server", ""), request.form.get("key", ""), platform)
     except ValueError:
@@ -323,10 +321,10 @@ def change(i, action):
         platform = request.form.get("platform", "")
         if platform not in PLATFORMS:
             return redirect(url_for("index", page="destinations", edit_notice="invalid"),303)
-        name = request.form.get("name", "").strip() or PLATFORMS[platform]
+        name = PLATFORMS[platform]
         server = request.form.get("server", "").strip()
         key = request.form.get("key", "").strip()
-        if len(name)>80 or any(ord(c)<32 or ord(c)==127 for c in name) or bool(server)!=bool(key):
+        if bool(server)!=bool(key):
             return redirect(url_for("index", page="destinations", edit_notice="invalid"),303)
         try:
             target = target_url(server,key,platform) if server else None
@@ -339,9 +337,7 @@ def change(i, action):
                 if not row:abort(404)
                 if target is None and platform!=row["platform"]:
                     return redirect(url_for("index",page="destinations",edit_notice="invalid"),303)
-                if target is None:
-                    db.execute("UPDATE destinations SET name=? WHERE id=?",(name,i))
-                else:
+                if target is not None:
                     db.execute("UPDATE destinations SET name=?,platform=?,target=? WHERE id=?",(name,platform,BOX.encrypt(target.encode()),i))
             # Commit first; reconnect only the edited destination, never the input/preview.
             if target is not None:
