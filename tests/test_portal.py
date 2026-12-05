@@ -35,6 +35,10 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         with connect() as db:
             csrf=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
+        for path,data,code in (("/audience/add",{"url":"invalid"},"audience_invalid"),("/admin/nodes/1/rename",{"name":" "},"node_name_invalid"),("/destinations/1/edit",{"platform":"invalid"},"destination_invalid")):
+            r=self.client.post(path+"?lang=en",base_url=self.base,headers=headers,data={"csrf":csrf,**data})
+            self.assertEqual(r.status_code,400,(path,r.get_data(as_text=True)))
+            self.assertEqual(r.json["error"],code)
         with patch("telegram_payments.api",side_effect=RuntimeError("secret-token-example")):
             for lang in ("fa","en"):
                 r=self.client.post("/admin/telegram?lang="+lang,base_url=self.base,headers=headers,data={"csrf":csrf,"token":"example","site":"https://example.com"})

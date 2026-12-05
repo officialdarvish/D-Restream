@@ -214,7 +214,7 @@ install_cluster(app, connect, BOX)
 install_billing(app, connect)
 install_telegram(app, connect, BOX)
 install_audience(app, connect, BOX)
-from error_notices import install_errors
+from error_notices import install_errors, form_failure
 install_errors(app)
 
 @app.before_request
@@ -325,24 +325,24 @@ def change(i, action):
     if action == "edit":
         platform = request.form.get("platform", "")
         if platform not in PLATFORMS:
-            return redirect(url_for("index", page="destinations", edit_notice="invalid"),303)
+            return form_failure(400,"destination_invalid",url_for("index", page="destinations", edit_notice="invalid"))
         name = PLATFORMS[platform]
         server = request.form.get("server", "").strip()
         key = request.form.get("key", "").strip()
         if bool(server)!=bool(key):
-            return redirect(url_for("index", page="destinations", edit_notice="invalid"),303)
+            return form_failure(400,"destination_invalid",url_for("index", page="destinations", edit_notice="invalid"))
         try:
             target = target_url(server,key,platform) if server else None
         except AparatTargetError as exc:abort(400,description=str(exc))
         except ValueError:
-            return redirect(url_for("index", page="destinations", edit_notice="invalid"),303)
+            return form_failure(400,"destination_invalid",url_for("index", page="destinations", edit_notice="invalid"))
         with LOCK:
             with connect() as db:
                 db.execute("BEGIN IMMEDIATE")
                 row=db.execute("SELECT platform FROM destinations WHERE id=?",(i,)).fetchone()
                 if not row:abort(404)
                 if target is None and platform!=row["platform"]:
-                    return redirect(url_for("index",page="destinations",edit_notice="invalid"),303)
+                    return form_failure(400,"destination_invalid",url_for("index",page="destinations",edit_notice="invalid"))
                 if target is not None:
                     db.execute("UPDATE destinations SET name=?,platform=?,target=? WHERE id=?",(name,platform,BOX.encrypt(target.encode()),i))
             # Commit first; reconnect only the edited destination, never the input/preview.

@@ -38,5 +38,5 @@ document.addEventListener("visibilitychange",()=>{clearTimeout(timer);if(!docume
 for(const button of document.querySelectorAll("[data-copy-link]"))button.addEventListener("click",async()=>{
  const input=button.previousElementSibling?.querySelector("input");
  if(!input)return;
- try{await navigator.clipboard.writeText(input.value);button.textContent=tr("کپی شد","Copied");}catch{input.focus();input.select();}
+ try{await navigator.clipboard.writeText(input.value);button.textContent=tr("کپی شد","Copied");}catch{input.focus();input.select();window.DRestreamNotice?.(tr("کپی خودکار ممکن نیست؛ لینک را دستی کپی کنید.","Automatic copy failed; copy the link manually."),"clipboard");}
 });

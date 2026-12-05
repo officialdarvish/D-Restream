@@ -3,6 +3,7 @@ import re,time,json,threading,urllib.request,urllib.error,secrets,hashlib
 from urllib.parse import urlsplit,parse_qs,urlencode
 from collections import OrderedDict
 from flask import abort,g,render_template,request,redirect,url_for,jsonify
+from error_notices import form_failure
 from telegram_bot import NoRedirect
 
 OPENER=urllib.request.build_opener(NoRedirect())
@@ -254,12 +255,12 @@ def install_audience(app,connect,box):
     @app.post("/audience/add")
     def audience_add():
         try:platform,channel=parse_channel(request.form.get("url","").strip())
-        except ValueError:return redirect(url_for("audience",notice="invalid"),303)
+        except ValueError:return form_failure(400,"audience_invalid",url_for("audience",notice="invalid"))
         uid=g.user["id"]
         with connect() as db:
             db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT count(*) FROM audience_channels WHERE user_id=?",(uid,)).fetchone()[0]>=(20 if g.admin else 5):
-                return redirect(url_for("audience",notice="limit"),303)
+                return form_failure(409,"audience_limit",url_for("audience",notice="limit"))
             db.execute("INSERT OR IGNORE INTO audience_channels(user_id,platform,channel) VALUES (?,?,?)",(uid,platform,channel))
         return redirect(url_for("audience"),303)
     @app.post("/audience/<int:cid>/remove")
@@ -313,24 +314,24 @@ def install_audience(app,connect,box):
             if request.form.get("action")!="verify" or row["platform"] not in ("kick","twitch","youtube"):abort(400)
             now=int(time.time())
             old=db.execute("SELECT attempted FROM audience_dock_attempts WHERE user_id=?",(uid,)).fetchone()
-            if old and now-old[0]<10:return redirect(url_for("audience",notice="dock_busy"),303)
+            if old and now-old[0]<10:return form_failure(429,"dock_busy",url_for("audience",notice="dock_busy"))
             nonce=secrets.token_urlsafe(24)
             db.execute("INSERT INTO audience_dock_attempts VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET attempted=excluded.attempted,nonce=excluded.nonce",(uid,now,nonce))
             prefix=row["platform"]+"_"
             encrypted={r["name"]:bytes(r["value"]) for r in db.execute("SELECT name,value FROM audience_credentials WHERE user_id=?",(uid,)) if r["name"].startswith(prefix)}
-        if not SLOTS.acquire(blocking=False):return redirect(url_for("audience",notice="dock_busy"),303)
+        if not SLOTS.acquire(blocking=False):return form_failure(429,"dock_busy",url_for("audience",notice="dock_busy"))
         try:
             creds={k:box.decrypt(v).decode() for k,v in encrypted.items()}
             bid,subscription=verify_dock_channel(row["platform"],row["channel"],creds)
         except Exception:
-            return redirect(url_for("audience",notice="dock_failed"),303)
+            return form_failure(400,"dock_failed",url_for("audience",notice="dock_failed"))
         finally:SLOTS.release()
         with connect() as db:
             db.execute("BEGIN IMMEDIATE")
             latest={r["name"]:bytes(r["value"]) for r in db.execute("SELECT name,value FROM audience_credentials WHERE user_id=?",(uid,)) if r["name"].startswith(prefix)}
             attempt=db.execute("SELECT nonce FROM audience_dock_attempts WHERE user_id=?",(uid,)).fetchone()
             if not attempt or attempt[0]!=nonce or latest!=encrypted or not db.execute("SELECT 1 FROM audience_channels WHERE id=? AND user_id=? AND platform=? AND channel=?",(cid,uid,row["platform"],row["channel"])).fetchone():
-                return redirect(url_for("audience",notice="dock_failed"),303)
+                return form_failure(400,"dock_failed",url_for("audience",notice="dock_failed"))
             token=secrets.token_urlsafe(32)
             db.execute("DELETE FROM audience_docks WHERE channel_id=?",(cid,))
             db.execute("INSERT INTO audience_docks VALUES (?,?,?,?,?,?)",(cid,overlay_digest(token),box.encrypt(token.encode()),int(time.time()),bid,subscription))

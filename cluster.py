@@ -7,6 +7,7 @@ import secrets
 import time
 from urllib.parse import urlsplit
 from flask import abort, g, jsonify, redirect, render_template, request, url_for
+from error_notices import form_failure
 
 MAX_OUTPUTS=5
 LOAD_LIMIT=80
@@ -398,11 +399,11 @@ def install_cluster(app, connect, box):
             server=request.form.get("server","").strip()
             key=request.form.get("key","").strip()
             if platform not in CUSTOMER_PLATFORMS or bool(server)!=bool(key):
-                return redirect(url_for("user_destinations",edit_notice="invalid"),303)
+                return form_failure(400,"destination_invalid",url_for("user_destinations",edit_notice="invalid"))
             try:target=output_url(platform,server,key) if server else None
             except AparatTargetError as exc:abort(400,description=str(exc))
             except (ValueError,TypeError):
-                return redirect(url_for("user_destinations",edit_notice="invalid"),303)
+                return form_failure(400,"destination_invalid",url_for("user_destinations",edit_notice="invalid"))
             with connect() as db:
                 db.execute("BEGIN IMMEDIATE")
                 row=db.execute("SELECT platform FROM cluster_destinations WHERE id=? AND user_id=?",(i,uid)).fetchone()
@@ -410,7 +411,7 @@ def install_cluster(app, connect, box):
                 _,limit=entitlement(db,uid)
                 if not limit:abort(403)
                 if target is None and platform!=row["platform"]:
-                    return redirect(url_for("user_destinations",edit_notice="invalid"),303)
+                    return form_failure(400,"destination_invalid",url_for("user_destinations",edit_notice="invalid"))
                 if target is not None:
                     db.execute("UPDATE cluster_destinations SET name=?,platform=?,target=? WHERE id=? AND user_id=?",(name,platform,box.encrypt(target.encode()),i,uid))
             return redirect(url_for("user_destinations",edit_notice="saved"),303)

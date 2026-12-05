@@ -22,11 +22,11 @@ function attach(url) {
   } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
     video.src=url; video.play().catch(()=>{});
   } else {
-    if(state) state.textContent=local("مرورگر از HLS پشتیبانی نمی‌کند.","HLS is not supported by this browser.");
+    if(state) state.textContent=local("مرورگر از HLS پشتیبانی نمی‌کند.","HLS is not supported by this browser.");window.DRestreamIncident?.("preview_error",local("مرورگر از HLS پشتیبانی نمی‌کند.","HLS is not supported by this browser."));
   }
 }
 if(video)video.addEventListener("playing",()=>window.DRestreamRecovered?.("preview_error"));
-if(video) video.addEventListener("error", () => { if(current){ reset(); retryAfter=Date.now()+3000; } });
+if(video) video.addEventListener("error", () => { if(current){window.DRestreamIncident?.("preview_error",local("ارتباط پیش‌نمایش قطع شد.","Preview connection failed."));reset(); retryAfter=Date.now()+3000; } });
 const number = n => Number.isFinite(n) ? String(n) : "—";
 async function tick() {
   try {

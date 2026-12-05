@@ -16,7 +16,7 @@
  const num=n=>Number.isFinite(n)?format.format(n):"—";
  function state(el,value){if(!Object.hasOwn(labels,value))value="unknown";el.dataset.state=value;el.querySelector("span").textContent=tr(...labels[value]);}
  function reset(){if(!video)return;epoch++;if(player){player.destroy();player=null;}video.pause();video.removeAttribute("src");video.load();current=null;empty.hidden=false;}
- if(video){video.addEventListener("playing",()=>{empty.hidden=true;window.DRestreamRecovered?.("preview_error")});video.addEventListener("loadeddata",()=>{empty.hidden=true});video.addEventListener("error",reset);}
+ if(video){video.addEventListener("playing",()=>{empty.hidden=true;window.DRestreamRecovered?.("preview_error")});video.addEventListener("loadeddata",()=>{empty.hidden=true});video.addEventListener("error",()=>{if(current){window.DRestreamIncident?.("preview_error",tr("ارتباط پیش‌نمایش قطع شد.","Preview connection failed."));reset();}});}
  async function attach(url){
    if(!video||current===url)return;
    reset();if(!url)return;
@@ -33,7 +33,12 @@
    }else if(video.canPlayType("application/vnd.apple.mpegurl")){video.src=url;video.play().catch(()=>{});}
    else{current=null;empty.querySelector("span").textContent=tr("مرورگر از HLS پشتیبانی نمی‌کند","Browser does not support HLS");window.DRestreamIncident?.("preview_error",tr("مرورگر از HLS پشتیبانی نمی‌کند.","Browser does not support HLS."));}
  }
+ const relayErrors=new Map();
+ const relayLabels={tls:["خطای TLS","TLS error"],closed:["ارتباط با مقصد قطع شد؛ آدرس و کلید را بررسی کنید.","Connection closed; verify destination URL and key."],dns:["خطای DNS","DNS error"],timeout:["مهلت اتصال پایان یافت.","Connection timed out."],authentication:["احراز هویت مقصد ناموفق بود.","Destination authentication failed."],codec:["کدک ناسازگار","Unsupported codec"],connection:["خطای شبکه","Network error"],input:["خطای ورودی","Input error"],unknown:["پردازش ارسال متوقف شد.","Streaming process stopped."],stalled:["ارسال داده متوقف شد.","Media transmission stalled."],start:["راه‌اندازی ارسال ناموفق بود.","Could not start transmission."],policy:["مقصد نامعتبر است.","Destination not allowed."]};
  function render(data){
+   const destinations=data.destinations||{};
+   for(const [id,code] of relayErrors){if(destinations[id]?.error!==code){window.DRestreamRecovered?.("overview_relay:"+id+":"+code);relayErrors.delete(id);}}
+   for(const [id,d] of Object.entries(destinations)){if(Object.hasOwn(relayLabels,d.error)){relayErrors.set(id,d.error);window.DRestreamIncident?.("overview_relay:"+id+":"+d.error,tr(...relayLabels[d.error]));}}
    if(!admin&&data.quota)window.DRestreamQuota?.(data.quota);
    const list=Object.values(data.destinations||{}).map(d=>({...d,state:admin?(adminStates[d.status]||"unknown"):d.state}));
    const sending=list.filter(d=>d.state==="sending");

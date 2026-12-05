@@ -3,6 +3,7 @@ import hashlib,hmac,re,secrets,time,json
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from flask import abort,g,render_template,request,redirect,url_for,make_response,Response
+from error_notices import form_failure
 from billing import PLANS,catalog,entitlement,activate_plan,activate_upgrade,plan_quote,traffic_ready,charge_plan_usage,traffic_packages,scoped_consume,quota_state,GB
 from traffic_stats import init_traffic_stats, add_daily
 
@@ -309,7 +310,7 @@ def install_telegram(app,connect,box):
         try:
             with connect() as db:
                 db.execute("BEGIN IMMEDIATE");row=new_order(db,uid,kind,product,int(amount),request.form.get("nonce",""))
-        except (ValueError,OverflowError):return redirect(url_for("traffic_shop" if kind=="traffic" else "subscriptions",notice="card_unavailable"),303)
+        except (ValueError,OverflowError):return form_failure(409,"traffic_order_unavailable" if kind=="traffic" else "plan_order_unavailable",url_for("traffic_shop" if kind=="traffic" else "subscriptions",notice="card_unavailable"))
         return redirect(url_for("card_detail",oid=row["id"]),303)
     @app.get("/card/<int:oid>")
     def card_detail(oid):

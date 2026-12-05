@@ -1,5 +1,5 @@
 """Localized HTTP failures: preserve status codes, never expose exception details."""
-from flask import g,request,current_app,jsonify
+from flask import g,request,current_app,jsonify,abort,redirect
 from werkzeug.exceptions import HTTPException
 
 MESSAGES={
@@ -18,6 +18,16 @@ MESSAGES={
     504:("زمان انتظار پاسخ سرویس پایان یافت.","The service response timed out."),
 }
 DETAILS={
+    "node_name_invalid":(400,"نام معتبری با 1 تا 80 نویسه وارد کنید.","Enter a valid name of 1–80 characters.","/servers"),
+    "node_name_duplicate":(409,"این نام سرور قبلاً استفاده شده است.","This server name is already in use.","/servers"),
+    "audience_invalid":(400,"لینک معتبر کانال یا پخش زنده وارد کنید.","Enter a valid channel or live-stream URL.","/audience"),
+    "audience_limit":(409,"ظرفیت کانال‌های پایش تکمیل است.","Monitoring channel limit reached.","/audience"),
+    "dock_failed":(400,"تأیید اتصال ناموفق بود. اطلاعات API، آدرس کانال و تنظیمات Webhook را بررسی کنید.","Verification failed. Check API credentials, channel URL and webhook settings.","/audience"),
+    "dock_busy":(429,"بررسی اتصال در حال انجام است. کمی بعد دوباره تلاش کنید.","Verification is busy. Try again shortly.","/audience"),
+    "extension_invalid":(400,"تعداد روزها، کاربران انتخاب‌شده و نوع اشتراک را بررسی کنید.","Check the number of days, selected users and subscription tier.","/admin/subscriptions"),
+    "extension_database":(500,"افزایش اعتبار ذخیره نشد. در صورت تداوم خطا با پشتیبانی تماس بگیرید.","The extension was not saved. Contact support if the error persists.","/admin/subscriptions"),
+    "plan_order_unavailable":(409,"ثبت سفارش اشتراک ممکن نیست. تنظیمات پرداخت و سفارش‌های باز را بررسی کنید.","Subscription order unavailable. Check payment configuration and open orders.","/subscriptions"),
+    "traffic_order_unavailable":(409,"ثبت سفارش بسته ترافیک ممکن نیست. تنظیمات پرداخت و سفارش‌های باز را بررسی کنید.","Traffic order unavailable. Check payment configuration and open orders.","/traffic"),
     "bot_token_invalid":(400,"توکن ربات تلگرام تأیید نشد. توکن و اتصال را بررسی کنید.","The Telegram bot token could not be verified. Check the token and connection.","/admin/telegram"),
     "server_assigned":(409,"سرور دیگری به حساب شما اختصاص دارد. ابتدا پخش را متوقف و در اطلاعات ری‌استریم سرور قبلی را آزاد کنید.","A different server is assigned to your account. Stop streaming and release it from Restream information first.","/my-stream"),
     "assigned_unavailable":(409,"سرور اختصاص‌یافته در دسترس نیست یا شرایط پلن و حجم را ندارد. پخش را متوقف کنید و سرور را آزاد کنید.","Your assigned server is unavailable or does not meet your plan or traffic requirements. Stop streaming and release it.","/my-stream"),
@@ -31,6 +41,12 @@ DETAILS={
     "destination_invalid":(400,"پلتفرم، آدرس سرور یا کلید استریم معتبر نیست. اطلاعات رسمی مقصد را بررسی کنید.","The platform, server URL or stream key is invalid. Check the official destination details.","/my-destinations"),
     "order_conflict":(409,"وضعیت سفارش تغییر کرده یا قبلاً بررسی شده است. فهرست تراکنش‌ها را تازه‌سازی کنید.","The order has changed or was already reviewed. Refresh the transaction list.","/transactions"),
 }
+def form_failure(status,code,location):
+    """JSON notifications for enhanced forms; native navigation as fallback."""
+    if request.accept_mimetypes.best=="application/json":
+        abort(status,description=code)
+    return redirect(location,303)
+
 def install_errors(app):
     @app.errorhandler(HTTPException)
     def localized_error(error):

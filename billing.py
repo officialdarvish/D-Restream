@@ -1,6 +1,7 @@
 """Direct card-order storefront; legacy financial records retained for reconciliation."""
 import secrets,time,re,sqlite3
 from flask import abort,g,render_template,request,redirect,url_for,current_app
+from error_notices import form_failure
 
 PLANS={
  "bronze":dict(fa="برنز",en="Bronze",outputs=2,price=250000,ingress_gb=200),
@@ -247,8 +248,8 @@ def install_billing(app,connect):
             except PermissionError:abort(403)
             except sqlite3.Error:
                 current_app.logger.exception("Subscription extension failed for actor=%s",g.user["id"])
-                return redirect(url_for("subscription_admin",notice="database_error",q=request.form.get("q","")[:254]),303)
-            except (ValueError,OverflowError):return redirect(url_for("subscription_admin",notice="invalid"),303)
+                return form_failure(500,"extension_database",url_for("subscription_admin",notice="database_error",q=request.form.get("q","")[:254]))
+            except (ValueError,OverflowError):return form_failure(400,"extension_invalid",url_for("subscription_admin",notice="invalid"))
             return redirect(url_for("subscription_admin",notice="done",count=count,q=request.form.get("q","")[:254]),303)
         q=request.args.get("q","").strip()[:254]
         now=int(time.time())

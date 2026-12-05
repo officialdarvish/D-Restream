@@ -11,6 +11,7 @@ import secrets
 import time
 from datetime import date, datetime, timezone
 from flask import abort, g, jsonify, make_response, redirect, render_template, request, url_for
+from error_notices import form_failure
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from itsdangerous import URLSafeTimedSerializer, BadSignature
@@ -426,16 +427,16 @@ def install_portal(app, connect, box, password, csrf_secret):
         if action=="rename":
             name=unicodedata.normalize("NFC",request.form.get("name","").strip())
             if not 1<=len(name)<=80 or any(unicodedata.category(c) in ("Cc","Cs") or (unicodedata.category(c)=="Cf" and c not in "\u200c\u200d") for c in name):
-                return redirect(url_for("servers",node_notice="invalid"),303)
+                return form_failure(400,"node_name_invalid",url_for("servers",node_notice="invalid"))
             try:
                 with connect() as db:
                     db.execute("BEGIN IMMEDIATE")
                     if not db.execute("SELECT id FROM nodes WHERE id=?",(node_id,)).fetchone():abort(404)
                     if db.execute("SELECT 1 FROM nodes WHERE id!=? AND (name=? COLLATE NOCASE OR domain=? COLLATE NOCASE)",(node_id,name,name)).fetchone():
-                        return redirect(url_for("servers",node_notice="duplicate"),303)
+                        return form_failure(409,"node_name_duplicate",url_for("servers",node_notice="duplicate"))
                     db.execute("UPDATE nodes SET name=? WHERE id=?",(name,node_id))
             except sqlite3.IntegrityError:
-                return redirect(url_for("servers",node_notice="duplicate"),303)
+                return form_failure(409,"node_name_duplicate",url_for("servers",node_notice="duplicate"))
             return redirect(url_for("servers",node_notice="renamed"),303)
         with connect() as db:
             if action=="delete":
