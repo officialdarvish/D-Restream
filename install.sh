@@ -36,13 +36,19 @@ apt-get update -qq
 apt-get install -y ca-certificates curl git python3 nginx certbot openssl iproute2
 if [[ "$role" == node ]]; then apt-get install -y ffmpeg python3-flask; fi
 if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
+    # Do not replace an existing Ubuntu-packaged Docker daemon.
+    if dpkg-query -W -f='${db:Status-Status}' docker.io 2>/dev/null | grep -Fxq installed; then
+        apt-get install -y docker-compose-v2
+    else
     install -m 0755 -d /etc/apt/keyrings
     curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/drestream-docker.asc
     chmod a+r /etc/apt/keyrings/drestream-docker.asc
     printf 'deb [arch=%s signed-by=/etc/apt/keyrings/drestream-docker.asc] https://download.docker.com/linux/ubuntu %s stable\n' "$(dpkg --print-architecture)" "$docker_suite" > /etc/apt/sources.list.d/drestream-docker.list
     apt-get update -qq
     apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+    fi
 fi
+docker compose version
 systemctl enable --now docker
 systemctl enable --now nginx
 install -d -m 0700 /root/.config/d-restream
@@ -62,7 +68,7 @@ install -d -m 0700 /etc/d-restream
 printf '%s\n' "$role" > /etc/d-restream/role
 printf '%s\n' "$domain" > /etc/d-restream/domain
 if [[ "$role" == master ]]; then
-    python3 setup.py
+    /usr/bin/python3 setup.py
     sed -i 's/127.0.0.1:8080:8080/127.0.0.1:18080:8080/;s/127.0.0.1:1935:1935/127.0.0.1:11935:1935/' compose.yaml
     docker compose -p d-restream config --quiet
     docker compose -p d-restream build
@@ -76,7 +82,7 @@ if [[ "$role" == master ]]; then
     echo "Generate one-time node code: d restream enroll"
 else
     bash scripts/domain-ssl.sh "$domain" node
-    PYTHONPATH="$root" python3 scripts/node-config.py enroll "$domain"
+    PYTHONPATH="$root" /usr/bin/python3 scripts/node-config.py enroll "$domain"
     bash scripts/node-media.sh "$domain"
     bash scripts/worker-service.sh
     install -m 0700 scripts/node-renew.sh /etc/letsencrypt/renewal-hooks/deploy/d-restream-node
