@@ -150,3 +150,10 @@
 }
 @media(max-width:330px){.panel-ui .precision-output-grid{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.panel-ui *{scroll-behavior:auto!important}}
+
+/* Actual measured 10-day series; date labels and accessible details are retained. */
+.panel-ui .usage-bars{gap:0;isolation:isolate}
+.panel-ui .usage-line-chart{position:absolute;inset:0 0 auto;width:100%;height:184px;z-index:1;pointer-events:none;overflow:visible}
+.panel-ui .usage-group{position:relative;z-index:0}
+.panel-ui .usage-group small{font-size:11px}
+.panel-ui .usage-dot.in{background:#55c7ff}.panel-ui .usage-dot.out{background:#b18bff}
