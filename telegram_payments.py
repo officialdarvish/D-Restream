@@ -3,7 +3,7 @@ import hashlib,hmac,re,secrets,time,json
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from flask import abort,g,render_template,request,redirect,url_for,make_response,Response
-from billing import PLANS,TRAFFIC,catalog,entitlement,activate_plan,traffic_ready
+from billing import PLANS,TRAFFIC,catalog,entitlement,activate_plan,activate_upgrade,plan_quote,traffic_ready
 from traffic_stats import init_traffic_stats, add_daily
 
 def init_telegram(db):
@@ -17,6 +17,9 @@ def init_telegram(db):
         status TEXT NOT NULL CHECK(status IN ('awaiting','pending','approved','rejected','cancelled')),
         created INTEGER NOT NULL,reviewed INTEGER,reviewer INTEGER REFERENCES users(id),receipt BLOB,receipt_unique TEXT UNIQUE,receipt_bot INTEGER,
         nonce TEXT NOT NULL UNIQUE)""")
+    cols={r["name"] for r in db.execute("PRAGMA table_info(payment_orders)")}
+    for name,decl in (("upgrade_from","TEXT"),("upgrade_start","INTEGER"),("upgrade_end","INTEGER"),("upgrade_price_from","INTEGER"),("upgrade_price_to","INTEGER"),("upgrade_result_end","INTEGER")):
+        if name not in cols:db.execute("ALTER TABLE payment_orders ADD COLUMN "+name+" "+decl)
     db.execute("""CREATE TABLE IF NOT EXISTS tg_outbox(id INTEGER PRIMARY KEY, target INTEGER NOT NULL,text TEXT NOT NULL,
         ref TEXT NOT NULL UNIQUE, order_id INTEGER, attempts INTEGER NOT NULL DEFAULT 0,next_attempt INTEGER NOT NULL DEFAULT 0,sent INTEGER NOT NULL DEFAULT 0)""")
     db.execute("CREATE TABLE IF NOT EXISTS tg_runtime(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
@@ -67,17 +70,27 @@ def new_order(db,uid,kind,product,amount,nonce):
     card=setting(db,"card")
     if not re.fullmatch(r"[0-9]{16}",card) or setting(db,"enabled")!="1" or not setting(db,"bot_name") or not owner_chat(db):raise ValueError("payment not configured")
     if db.execute("SELECT count(*) FROM payment_orders WHERE user_id=? AND kind IN ('plan','traffic') AND status IN ('awaiting','pending')",(uid,)).fetchone()[0]>=3:raise ValueError("too many pending orders")
+    upgrade=None
+    quoted_amount=amount
     if kind=="plan":
+        if db.execute("SELECT 1 FROM payment_orders WHERE user_id=? AND kind='plan' AND status IN ('awaiting','pending')",(uid,)).fetchone():
+            raise ValueError("open plan order")
         plans,_=catalog(db)
         if product not in plans:raise ValueError("unknown plan")
         row,limit=entitlement(db,uid)
-        if limit and row["plan"]!=product:raise ValueError("active plan")
-        amount=plans[product]["price"]
+        quote=plan_quote(row,limit,plans,product)
+        if quote["amount"] is None:raise ValueError("plan unavailable")
+        amount=quote["amount"]
+        if quoted_amount not in (0,amount):raise ValueError("price changed")
+        if quote["action"]=="upgrade":
+            upgrade=(row["plan"],row["subscription_start"],row["subscription_end"],plans[row["plan"]]["price"],plans[product]["price"])
     elif kind=="traffic":
         if not re.fullmatch(r"[0-9]{1,3}",product) or int(product) not in TRAFFIC or not traffic_ready(db):raise ValueError("traffic not enabled")
         amount=catalog(db)[1][int(product)]
     else:raise ValueError("unsupported product")
     oid=db.execute("INSERT INTO payment_orders(user_id,kind,product,amount,card,status,created,nonce) VALUES (?,?,?,?,?,'awaiting',?,?)",(uid,kind,product,amount,card,int(time.time()),nonce)).lastrowid
+    if upgrade:
+        db.execute("UPDATE payment_orders SET upgrade_from=?,upgrade_start=?,upgrade_end=?,upgrade_price_from=?,upgrade_price_to=? WHERE id=?",(*upgrade,oid))
     notify(db,uid,"🧾 سفارش جدید #"+str(oid)+"\nمبلغ: "+f"{amount:,}"+" تومان\nدر انتظار پرداخت و ارسال رسید","order:"+str(oid))
     return db.execute("SELECT * FROM payment_orders WHERE id=?",(oid,)).fetchone()
 def attach_receipt(db,box,uid,oid,file_id,unique,bot_id):
@@ -94,12 +107,17 @@ def review(db,owner,oid,approve):
     now=int(time.time());uid=row["user_id"]
     if row["kind"] not in ("plan","traffic"):raise ValueError("legacy order requires reconciliation")
     if approve:
-        if row["kind"]=="plan":activate_plan(db,uid,row["product"],now)
+        if row["kind"]=="plan":
+            if row["upgrade_from"]:
+                if row["amount"]<=0 or row["amount"]!=row["upgrade_price_to"]-row["upgrade_price_from"]:raise ValueError("invalid upgrade quote")
+                end=activate_upgrade(db,uid,row["product"],row["upgrade_from"],row["upgrade_start"],row["upgrade_end"],now)
+                db.execute("UPDATE payment_orders SET upgrade_result_end=? WHERE id=?",(end,oid))
+            else:activate_plan(db,uid,row["product"],now)
         elif row["kind"]=="traffic":db.execute("UPDATE users SET traffic_bytes=traffic_bytes+? WHERE id=?",(int(row["product"])*10**9,uid))
         else:raise ValueError("unsupported")
         db.execute("INSERT INTO wallet_entries(user_id,kind,amount,reference,created) VALUES (?,?,?,?,?)",(uid,"card_"+row["kind"],-row["amount"],"card:"+str(oid),now))
     db.execute("UPDATE payment_orders SET status=?,reviewed=?,reviewer=? WHERE id=?",("approved" if approve else "rejected",now,owner,oid))
-    notify(db,uid,("✅ پرداخت تأیید شد" if approve else "❌ پرداخت رد شد")+"\n\nسفارش: #"+str(oid)+"\n"+("سرویس به حساب اضافه شد." if approve else "برای پیگیری با پشتیبانی در ارتباط باشید."),"review:"+str(oid))
+    notify(db,uid,("✅ پرداخت تأیید شد" if approve else "❌ پرداخت رد شد")+"\n\nسفارش: #"+str(oid)+"\n"+(("پلن ارتقا یافت و ۲ روز هدیه اضافه شد." if row["upgrade_from"] else "سرویس به حساب اضافه شد.") if approve else "برای پیگیری با پشتیبانی در ارتباط باشید."),"review:"+str(oid))
 def record_usage(db,nid,items,now,metered=False):
     if not isinstance(items,list) or len(items)>1000:raise ValueError("invalid usage")
     for item in items:
@@ -127,10 +145,10 @@ def stamp(ts,lang):
 def history(db,uid=None,page=1,start=None,end=None):
     # Unified order, top-up and wallet journal. Exclude mirrored journal entries.
     sql="""SELECT * FROM (
-        SELECT id,user_id,kind,product,amount,status,created,reviewed,'card' AS channel,CASE WHEN substr(nonce,1,3)='tg_' THEN 'telegram' ELSE 'web' END AS origin,COALESCE(reviewed,created) AS event_at FROM payment_orders
-        UNION ALL SELECT id,user_id,'wallet','',amount,status,created,reviewed,'legacy','web',COALESCE(reviewed,created) FROM topups
-        UNION ALL SELECT id,user_id,kind,'',abs(amount),'approved',created,created,'wallet','web',created FROM wallet_entries WHERE kind IN ('subscription','traffic')
-        UNION ALL SELECT id,user_id,CASE WHEN product LIKE 'gb:%' THEN 'traffic' ELSE 'subscription' END,product,amount,reason,created,created,'wallet','web',created FROM payment_failures
+        SELECT id,user_id,kind,product,amount,status,created,reviewed,'card' AS channel,CASE WHEN substr(nonce,1,3)='tg_' THEN 'telegram' ELSE 'web' END AS origin,COALESCE(reviewed,created) AS event_at,upgrade_from FROM payment_orders
+        UNION ALL SELECT id,user_id,'wallet','',amount,status,created,reviewed,'legacy','web',COALESCE(reviewed,created),NULL FROM topups
+        UNION ALL SELECT id,user_id,kind,'',abs(amount),'approved',created,created,'wallet','web',created,NULL FROM wallet_entries WHERE kind IN ('subscription','traffic')
+        UNION ALL SELECT id,user_id,CASE WHEN product LIKE 'gb:%' THEN 'traffic' ELSE 'subscription' END,product,amount,reason,created,created,'wallet','web',created,NULL FROM payment_failures
     ) WHERE 1=1"""
     args=[]
     if uid is not None:sql+=" AND user_id=?";args.append(uid)
