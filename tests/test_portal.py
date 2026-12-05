@@ -198,7 +198,7 @@ class PortalTest(unittest.TestCase):
                 self.assertEqual(response.status_code,200)
                 html=response.get_data(as_text=True)
                 self.assertIn("/static/velocity.css?v=0833",html)
-                self.assertIn("/static/subscription-store.css?v=0836",html)
+                self.assertIn("/static/subscription-store.css?v=0837",html)
                 self.assertIn("premium-store-header",html)
                 self.assertIn("rank-quota",html)
                 self.assertIn("subscription-catalog",html)

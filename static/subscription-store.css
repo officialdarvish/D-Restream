@@ -1,50 +1,57 @@
-/* Subscription storefront: shared geometry, logical RTL/LTR alignment. */
+/* Subscription storefront: isolated, responsive RTL/LTR layout. */
 .panel-ui main .premium-store-header{display:flex;align-items:center;text-align:start;justify-content:space-between;gap:14px;padding:22px}
-.panel-ui main .plan-intro.premium-store-header{display:grid;grid-template-columns:52px minmax(0,1fr) minmax(150px,190px);align-items:center;text-align:start}
-.premium-store-header .store-heading{min-width:0;text-align:start}
-.panel-ui main .premium-store-header .plan-current{display:grid;gap:4px;place-items:center;text-align:center;min-width:0;min-height:80px;padding:10px 12px;border:1px solid #7568a5;border-radius:12px;background:#111e33}
-.premium-store-header .plan-current strong{font-size:20px;line-height:1.55;overflow-wrap:anywhere}
+.panel-ui main .plan-intro.premium-store-header{display:grid;grid-template-columns:52px minmax(0,1fr) minmax(148px,190px);align-items:center;gap:16px;text-align:start}
+.panel-ui main .premium-store-header .store-heading,.panel-ui main .premium-store-header .store-heading :is(h2,p,.plan-intro-kicker){min-width:0;text-align:start;overflow-wrap:anywhere}
+.premium-store-header .plan-intro-kicker{display:block;letter-spacing:1px}
+.panel-ui main .premium-store-header .plan-current{--current-tone:#bcb0ed;display:grid;gap:4px;place-items:center;align-content:center;text-align:center;min-width:0;min-height:84px;padding:12px;border:1px solid color-mix(in srgb,var(--current-tone) 68%,#425470);border-radius:14px;background:linear-gradient(145deg,color-mix(in srgb,var(--current-tone) 13%,#1b2b44),#111e33)}
+.panel-ui main .premium-store-header .plan-current :is(small,strong){width:100%;text-align:center;overflow-wrap:anywhere}
+.premium-store-header .plan-current strong{color:var(--current-tone);line-height:1.55}
+.premium-store-header .plan-current.current-tier-bronze{--current-tone:#f0b78c}
+.premium-store-header .plan-current.current-tier-silver{--current-tone:#a7d6ff}
+.premium-store-header .plan-current.current-tier-gold{--current-tone:#ffdc76}
+.premium-store-header .plan-current.current-tier-platinum{--current-tone:#e4bbff}
 .premium-store-header .velocity-hero-icon{width:52px;height:52px;border-radius:13px}
 .premium-store-header .velocity-hero-icon .ui-icon{width:28px;height:28px}
 .subscription-catalog{container-type:inline-size;min-width:0}
 .panel-ui main .premium-plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:14px}
-@container (min-width:1000px){.panel-ui main .premium-plans{grid-template-columns:repeat(4,minmax(0,1fr))}}
-@container (max-width:510px){.panel-ui main .premium-plans{grid-template-columns:minmax(0,1fr)}}
-.panel-ui main .premium-plans .membership-card{--glow:#d88b51;--tone:#3b2018;--edge:#db9b68;--deep:#160f10;--metal:#f1be93;position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;align-items:stretch;min-width:0;box-sizing:border-box;text-align:center;gap:10px;padding:16px 13px;border:1px solid var(--edge);border-radius:18px;background:radial-gradient(ellipse at 50% 12%,color-mix(in srgb,var(--glow) 23%,transparent),transparent 40%),linear-gradient(155deg,var(--tone),var(--deep) 46%,#101b2c 80%);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--glow) 35%,transparent),0 6px 16px #03081650}
+@container (min-width:1120px){.panel-ui main .premium-plans{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@container (max-width:570px){.panel-ui main .premium-plans{grid-template-columns:minmax(0,1fr)}}
+.panel-ui main .premium-plans .membership-card{--glow:#d88b51;--tone:#35231f;--edge:#b9815d;--deep:#1d1923;--metal:#f1be93;position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;align-items:stretch;min-width:0;box-sizing:border-box;text-align:center;gap:10px;padding:16px;border:1px solid var(--edge);border-radius:16px;background:radial-gradient(ellipse at 50% 12%,color-mix(in srgb,var(--glow) 19%,transparent),transparent 44%),linear-gradient(160deg,var(--tone),var(--deep) 46%,#101b2c 82%);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--glow) 30%,transparent),0 6px 16px #03081650}
 .panel-ui main .premium-plans .plan-silver{--glow:#59afff;--tone:#172b4c;--edge:#73b6f0;--deep:#0e1728;--metal:#a7d6ff}
-.panel-ui main .premium-plans .plan-gold{--glow:#f4b52b;--tone:#463013;--edge:#f0c462;--deep:#17140f;--metal:#ffdc76}
+.panel-ui main .premium-plans .plan-gold{--glow:#f4b52b;--tone:#463013;--edge:#d9ab55;--deep:#171b26;--metal:#ffdc76}
 .panel-ui main .premium-plans .plan-platinum{--glow:#c65bff;--tone:#32204d;--edge:#be81f4;--deep:#151125;--metal:#e4bbff}
 .premium-plans .membership-card::before{content:none}
 .panel-ui main .premium-plans .current-plan{outline:none;border-color:var(--metal);box-shadow:inset 0 0 0 1px var(--metal),0 6px 18px #03081655}
-.premium-plans .plan-top{display:grid;grid-template-rows:20px 28px;justify-items:center;align-items:center;gap:4px;min-height:52px;flex:none}
-.premium-plans .plan-level{font-size:11px;color:var(--metal);letter-spacing:1.5px;line-height:20px}
-.premium-plans .current-label{display:flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:100px;max-width:100%;height:28px;padding:0 8px;border:1px solid color-mix(in srgb,var(--edge) 55%,transparent);border-radius:7px;background:#0d1729;color:var(--metal);font-size:11px;line-height:1.2}
-.premium-plans .current-label.is-current{background:color-mix(in srgb,var(--glow) 23%,#141e30);border-color:var(--edge)}
-.premium-plans .membership-art{height:144px;min-height:144px;width:100%;display:grid;place-items:center;margin:0}
-.premium-plans .membership-art img{width:144px;height:144px;max-width:100%;object-fit:contain;filter:drop-shadow(0 5px 9px color-mix(in srgb,var(--glow) 22%,transparent))}
-.premium-plans .membership-card h2{color:#f7f5fb;font-size:clamp(17px,1.35vw,22px);line-height:1.55;min-height:70px;margin:0;display:grid;place-items:center}
-.premium-plans .plan-price{min-height:65px;display:grid;align-content:center;justify-items:center;gap:2px;font-size:clamp(21px,1.8vw,27px);line-height:1.35;font-variant-numeric:tabular-nums}
-.premium-plans .plan-price small{font-size:12px;margin:0}
-.premium-plans .rank-quota,.premium-plans .rank-bitrate,.premium-plans .plan-output{display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;gap:8px;min-width:0;text-align:start;padding:9px 10px;border:1px solid color-mix(in srgb,var(--edge) 42%,#34445c);border-radius:11px;background:#101b2e}
-.premium-plans .rank-quota{min-height:76px}.premium-plans .rank-bitrate,.premium-plans .plan-output{min-height:54px}
-.premium-plans .rank-quota .ui-emblem,.premium-plans .plan-output .ui-emblem,.premium-plans .rank-bitrate .rank-infinity{display:grid;place-items:center;width:34px;height:34px;border:1px solid color-mix(in srgb,var(--edge) 55%,transparent);border-radius:9px;background:color-mix(in srgb,var(--glow) 13%,#101a2b);color:var(--metal)}
-.premium-plans .rank-infinity{font-size:27px;line-height:1}.premium-plans .ui-emblem .ui-icon{width:19px;height:19px}
-.rank-quota strong,.rank-quota small,.premium-plans .plan-output strong,.premium-plans .plan-output small{display:block;min-width:0}
-.rank-quota strong{font-size:24px;color:var(--metal);line-height:1.25;font-variant-numeric:tabular-nums}
-.rank-quota small,.premium-plans .plan-output small,.premium-plans .rank-bitrate>small{font-size:11px;color:#d9ddea;line-height:1.65}
-.premium-plans .plan-output strong{font-size:19px;line-height:1.25}
+.premium-plans .plan-top{display:grid;grid-template-rows:24px 32px;justify-items:center;align-items:center;gap:4px;min-height:60px;flex:none}
+.premium-plans .plan-level{color:var(--metal);letter-spacing:1.3px;line-height:24px}
+.premium-plans .current-label{display:flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:116px;max-width:100%;min-height:32px;padding:4px 10px;border:1px solid color-mix(in srgb,var(--edge) 55%,transparent);border-radius:8px;background:#0d1729;color:var(--metal);line-height:1.3;white-space:normal}
+.premium-plans .current-label.is-current{background:color-mix(in srgb,var(--glow) 22%,#141e30);border-color:var(--metal)}
+.premium-plans .membership-art{height:144px;min-height:144px;width:100%;display:grid;place-items:center;margin:0;background:radial-gradient(ellipse at center,color-mix(in srgb,var(--glow) 14%,transparent),transparent 70%);border-radius:12px}
+.premium-plans .membership-art img{width:144px;height:144px;max-width:100%;object-fit:contain;filter:drop-shadow(0 5px 9px color-mix(in srgb,var(--glow) 20%,transparent))}
+.premium-plans .membership-card h2{color:#f7f5fb;line-height:1.5;min-height:60px;margin:0;display:grid;place-items:center;overflow-wrap:anywhere}
+.premium-plans .plan-price{min-height:82px;display:grid;align-content:center;justify-items:center;gap:2px;line-height:1.3;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.premium-plans .plan-price small{margin:0}
+.premium-plans :is(.rank-quota,.rank-bitrate,.plan-output){display:grid;grid-template-columns:36px minmax(0,1fr);align-items:center;gap:10px;min-width:0;text-align:start;padding:10px;border:1px solid color-mix(in srgb,var(--edge) 42%,#34445c);border-radius:12px;background:linear-gradient(145deg,color-mix(in srgb,var(--glow) 6%,#15243a),#101b2e)}
+.premium-plans .rank-quota{min-height:84px}.premium-plans .rank-bitrate,.premium-plans .plan-output{min-height:64px}
+.premium-plans :is(.rank-quota,.plan-output) .ui-emblem,.premium-plans .rank-bitrate .rank-infinity{display:grid;place-items:center;width:36px;height:36px;border:1px solid color-mix(in srgb,var(--edge) 55%,transparent);border-radius:10px;background:color-mix(in srgb,var(--glow) 13%,#101a2b);color:var(--metal)}
+.premium-plans .rank-infinity{line-height:1}.premium-plans .ui-emblem .ui-icon{width:19px;height:19px}
+.premium-plans :is(.rank-quota,.plan-output)>div{min-width:0;display:grid;gap:2px}
+.premium-plans :is(.rank-quota,.plan-output) :is(strong,small){display:block;min-width:0;overflow-wrap:anywhere}
+.premium-plans :is(.rank-quota,.plan-output) strong{color:var(--metal);line-height:1.25;font-variant-numeric:tabular-nums}
+.premium-plans :is(.rank-quota,.plan-output) small,.premium-plans .rank-bitrate>small{color:#d9ddea;line-height:1.65}
 .premium-plans .membership-features{display:grid;text-align:start;gap:5px;padding:10px 0;border-top:1px solid color-mix(in srgb,var(--edge) 22%,transparent)}
-.premium-plans .membership-features span{display:grid;grid-template-columns:20px minmax(0,1fr);align-items:center;gap:8px;min-height:36px;font-size:12px;line-height:1.7}
+.premium-plans .membership-features span{display:grid;grid-template-columns:20px minmax(0,1fr);align-items:center;gap:8px;min-height:38px;line-height:1.7;overflow-wrap:anywhere}
 .premium-plans .membership-features i{font-style:normal;width:20px;height:20px;color:var(--metal);background:color-mix(in srgb,var(--glow) 13%,#172032);border-color:color-mix(in srgb,var(--edge) 65%,transparent)}
 .premium-plans .membership-actions{margin-top:auto;display:grid;gap:10px;align-content:end}
-.premium-plans .membership-actions form{margin:0}
+.premium-plans .membership-actions form{margin:0;min-width:0}
 .premium-plans .plan-action-detail{display:grid;align-content:center;min-width:0}
-.premium-plans.has-active-plan .plan-action-detail{min-height:112px}
-.premium-plans .plan-action-detail .upgrade-summary{padding:9px;min-height:100%;border-radius:10px;overflow-wrap:anywhere}
-.premium-plans .plan-action-detail .plan-locked{padding:9px;line-height:1.7;font-size:12px}
-.panel-ui main .premium-plans .membership-card .plan-buy{width:100%;min-height:48px;display:flex;align-items:center;justify-content:center;padding:8px 10px;border-radius:10px;color:#101827;font-weight:700;background:linear-gradient(125deg,var(--metal),color-mix(in srgb,var(--metal) 75%,#f3f6ff));border:1px solid var(--edge);box-shadow:inset 0 1px 0 #ffffff60;white-space:normal;text-shadow:none}
+.premium-plans.has-active-plan .plan-action-detail{min-height:120px}
+.premium-plans .plan-action-detail .upgrade-summary{padding:10px;min-height:100%;border-radius:10px;overflow-wrap:anywhere}
+.premium-plans .plan-action-detail .plan-locked{padding:10px;line-height:1.7;overflow-wrap:anywhere}
+.panel-ui main .premium-plans .membership-card .plan-buy{width:100%;min-height:48px;display:flex;align-items:center;justify-content:center;padding:8px 10px;border-radius:10px;color:#101827;background:linear-gradient(125deg,var(--metal),color-mix(in srgb,var(--metal) 75%,#f3f6ff));border:1px solid var(--edge);box-shadow:inset 0 1px 0 #ffffff60;white-space:normal;text-shadow:none}
 .panel-ui main .premium-plans .membership-card .plan-buy:disabled{opacity:.55;box-shadow:none}
-@media(max-width:750px){.panel-ui main .plan-intro.premium-store-header{grid-template-columns:44px minmax(0,1fr);gap:10px;padding:15px}.premium-store-header .velocity-hero-icon{width:44px;height:44px}.panel-ui main .premium-store-header .plan-current{grid-column:1/-1;min-height:64px}}
+.premium-plans .plan-buy:focus-visible,.plan-quota-card .quota-buy:focus-visible{outline:2px solid #a9ddff;outline-offset:3px}
+@media(max-width:750px){.panel-ui main .plan-intro.premium-store-header{grid-template-columns:44px minmax(0,1fr);gap:10px;padding:15px}.premium-store-header .velocity-hero-icon{width:44px;height:44px}.panel-ui main .premium-store-header .plan-current{grid-column:1/-1;min-height:68px}}
 .traffic-create{margin:14px 0;border:1px solid #536a8b;border-radius:16px;background:#17263d;padding:16px}
 .traffic-create summary{display:flex;align-items:center;gap:12px;cursor:pointer;font-weight:700;list-style:none}.traffic-create summary::-webkit-details-marker{display:none}.traffic-plus{display:grid;place-items:center;width:34px;height:34px;background:#514499;border:1px solid #9d8bdf;border-radius:10px;font-size:26px;line-height:1}.traffic-create[open] .traffic-plus{transform:rotate(45deg)}
 .traffic-package-form{display:grid;gap:14px;margin-top:16px}.package-fields,.package-node-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.traffic-package-form fieldset{margin:0;min-width:0;border:1px solid #435777;border-radius:12px;padding:12px}.traffic-package-form legend{padding:0 8px;color:#c5d5ef;font-size:13px}
@@ -54,4 +61,3 @@
 @media(max-width:650px){.package-fields,.package-node-grid{grid-template-columns:1fr}.panel-ui main .premium-store-header{padding:15px}}
 @media(prefers-reduced-motion:reduce){.traffic-plus{transition:none}}
 
-html[dir="rtl"] .premium-plans .rank-quota strong{text-align:right}

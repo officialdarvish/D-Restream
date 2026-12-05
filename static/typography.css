@@ -85,3 +85,16 @@ button .ui-icon,button svg{flex-shrink:0}
  .auth-card .date-grid select{padding-inline:6px}
 }
 @media(max-width:360px){.panel-ui .dash-network,.panel-ui .dash-kpis{grid-template-columns:1fr}}
+
+/* Subscription storefront and shared quota use the same type scale. */
+.panel-ui main .premium-store-header .store-heading h2{font-size:var(--type-h2);font-weight:var(--weight-semibold)}
+.panel-ui main .premium-store-header .plan-current strong,.panel-ui main .premium-plans .membership-card h2{font-size:var(--type-card);font-weight:var(--weight-semibold)}
+.panel-ui main .premium-plans .plan-price{font-size:var(--type-stat);font-weight:var(--weight-bold)}
+.panel-ui main .premium-plans .plan-price small,.panel-ui main .premium-plans :is(.plan-level,.current-label,.plan-locked,.membership-features span,.rank-quota small,.rank-bitrate>small,.plan-output small){font-size:var(--type-caption);font-weight:var(--weight-regular)}
+.panel-ui main .premium-plans .plan-level{font-weight:var(--weight-semibold)}
+.panel-ui main .premium-plans :is(.rank-quota strong,.plan-output strong,.rank-infinity){font-size:var(--type-h2);font-weight:var(--weight-semibold)}
+.panel-ui main .premium-plans .membership-card .plan-buy{font-size:var(--type-body);font-weight:var(--weight-medium)}
+.panel-ui main .plan-quota-card h3{font-size:var(--type-h3);font-weight:var(--weight-semibold)}
+.panel-ui main .plan-quota-card :is(.quota-heading p,.quota-footnote,.quota-metric-content>span,.quota-progress-label,.quota-warning,.quota-metric strong small){font-size:var(--type-caption);font-weight:var(--weight-regular)}
+.panel-ui main .plan-quota-card .quota-buy{font-size:var(--type-body);font-weight:var(--weight-medium)}
+.panel-ui main .plan-quota-card .quota-metric strong{font-size:var(--type-h2);font-weight:var(--weight-semibold)}

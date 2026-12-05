@@ -23,6 +23,12 @@ def main():
                         const issues=[],q=s=>document.querySelector(s),rect=e=>e.getBoundingClientRect(),css=e=>getComputedStyle(e);
                         const header=q('.premium-store-header'),active=q('.plan-current'),heading=q('.store-heading');
                         if(css(header).textAlign!=='start'||css(heading).textAlign!=='start'||css(active).textAlign!=='center')issues.push('header alignment');
+                        for(const el of heading.querySelectorAll('h2,p,.plan-intro-kicker')){
+                            if(css(el).textAlign!=='start')issues.push('heading text alignment');
+                        }
+                        for(const el of active.querySelectorAll('small,strong')){
+                            if(css(el).textAlign!=='center')issues.push('active text alignment');
+                        }
                         if(document.documentElement.dir!==(lang==='fa'?'rtl':'ltr'))issues.push('direction');
                         const cards=[...document.querySelectorAll('.premium-plans .membership-card')];
                         if(cards.length!==4)issues.push('card count');
@@ -43,7 +49,12 @@ def main():
                         const quota=q('[data-plan-quota]');
                         if(Boolean(quota)!==(tier!=='none'))issues.push('quota visibility');
                         if(quota){
-                            if(quota.querySelectorAll('.quota-metric').length!==3)issues.push('quota metrics');
+                            if(quota.querySelectorAll('.quota-metric').length!==3||quota.querySelectorAll('.quota-metric-icon svg').length!==3)issues.push('quota metrics');
+                            const qr=rect(quota);
+                            for(const el of quota.querySelectorAll('.quota-metric,.quota-metric-icon,.quota-metric-content,.quota-progress-wrap,.quota-buy')){
+                                const b=rect(el);if(b.left<qr.left-1||b.right>qr.right+1||b.top<qr.top-1||b.bottom>qr.bottom+1)issues.push('quota clipping '+el.className);
+                            }
+                            if(quota.querySelector('progress').max<=0)issues.push('invalid progress');
                             if(quota.querySelector('[data-quota-warning]').hidden!==(tier!=='gold'))issues.push('quota warning');
                             window.DRestreamQuota({total:200000000000,used:100000000000,remaining:100000000000});
                             if(quota.querySelector('progress').value!==100000000000||quota.dataset.exhausted!=='0'||!quota.querySelector('[data-quota-warning]').hidden)issues.push('quota live refresh');
@@ -57,6 +68,7 @@ def main():
                 page.set_viewport_size({"width":390,"height":1000})
                 page.goto(f"http://127.0.0.1:{server.server_port}/{view}-bronze-{lang}.html",wait_until="load")
                 assert page.locator("[data-plan-quota] .quota-metric").count()==3,(view,lang)
+                assert page.locator("[data-plan-quota] .quota-metric-icon svg").count()==3,(view,lang)
                 count+=1
         browser.close()
     server.shutdown()
