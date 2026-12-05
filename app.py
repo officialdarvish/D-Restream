@@ -2,6 +2,7 @@
 import base64
 import hmac
 import json
+import mimetypes
 import os
 import re
 import sqlite3
@@ -202,6 +203,21 @@ def supervise():
 @app.before_request
 def request_timer():
     g.request_start=time.monotonic()
+    # Only public build-time text assets, never private HTML, API or preview.
+    # Byte-range requests use the original file.
+    if request.endpoint=="static" and request.method in ("GET","HEAD"):
+        filename=(request.view_args or {}).get("filename","")
+        if (filename.endswith((".css",".js",".svg")) and not request.headers.get("Range")
+                and request.accept_encodings["gzip"]>0
+                and request.accept_encodings["gzip"]>=request.accept_encodings["identity"]):
+            from werkzeug.utils import safe_join
+            root=app.static_folder
+            compressed=safe_join(root,filename+".gz")
+            if compressed and Path(compressed).is_file():
+                response=send_from_directory(root,filename+".gz",
+                    mimetype=mimetypes.guess_type(filename)[0] or "application/octet-stream",conditional=True)
+                response.headers["Content-Encoding"]="gzip"
+                return response
 
 install_portal(app, connect, BOX, PASSWORD, CSRF)
 install_cluster(app, connect, BOX)
@@ -215,6 +231,8 @@ def headers(response):
     if request.endpoint=="static" and response.status_code in (200,304):
         response.headers["Cache-Control"]="public, max-age=86400" if not request.args.get("v") else "public, max-age=604800"
     else:response.headers["Cache-Control"]="no-store"
+    if request.endpoint=="static" and (request.view_args or {}).get("filename","").endswith((".css",".js",".svg")):
+        response.vary.add("Accept-Encoding")
     response.headers["Server-Timing"]="app;dur=%.1f"%((time.monotonic()-getattr(g,"request_start",time.monotonic()))*1000)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
