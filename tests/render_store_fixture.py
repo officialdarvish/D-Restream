@@ -40,6 +40,7 @@ def main():
         add_traffic_package(db,100,150000,node_ids)
         add_traffic_package(db,100000,100000000,node_ids[:1])
         add_traffic_package(db,50,80000,[],False)
+        add_traffic_package(db,250,300000,node_ids)
     t.client=app.test_client()
     assert t.sign_in("Darvish","test-admin-secret").status_code==303
     for lang in ("fa","en"):

@@ -128,14 +128,20 @@ def main():
                 page.set_viewport_size({"width":width,"height":1000})
                 page.goto(f"http://127.0.0.1:{server.server_port}/traffic-admin-{lang}.html",wait_until="load")
                 page.evaluate("document.fonts.ready")
-                assert page.locator(".tm-card").count()==3
-                assert page.locator(".tm-card .tm-status.tm-on").count()==2
+                assert page.locator(".tm-card").count()==4
+                assert page.locator(".tm-card .tm-status.tm-on").count()==3
                 assert page.locator(".tm-card .tm-status.tm-off").count()==1
-                assert page.locator(".tm-card").last.locator(".tm-card-actions form button").is_disabled()
+                assert page.locator(".tm-card[data-gb=50]").locator(".tm-card-actions form button").is_disabled()
                 assert page.locator(".tm-kpi").count()==4
-                assert page.locator("[data-edit-trigger]").first.is_visible()
-                page.locator("[data-edit-trigger]").first.click()
-                editor=page.locator(".tm-edit").first.locator("form")
+                assert page.locator(".tm-card[data-gb=100] [data-edit-trigger]").is_visible()
+                for tone in ("green","blue","gold","purple"):
+                    assert page.locator(".tm-card[data-tone="+tone+"]").count()==1
+                assert page.locator(".tm-create form").is_visible()
+                assert page.locator(".tm-card .tm-art-icon").count()==4
+                trigger=page.locator(".tm-card[data-gb=100] [data-edit-trigger]")
+                trigger.click()
+                editor=page.locator("[data-edit-host] form")
+                editor.locator("[data-node-picker] summary").click()
                 assert editor.locator("[name=gb]").input_value()=="100"
                 assert editor.locator("[name=price]").input_value()=="150000"
                 assert editor.locator("[data-selected-count]").inner_text()=="3"
@@ -145,6 +151,7 @@ def main():
                 assert editor.locator("[data-selected-count]").inner_text()=="3"
                 editor.locator("input[name=nodes]").first.uncheck()
                 assert editor.locator("[data-selected-count]").inner_text()=="2"
+                assert editor.locator("[data-selected-chips] > span").count()==2
                 errors=page.evaluate("""() => {
                     const problems=[],root=document.querySelector('.tm-admin'),r=root.getBoundingClientRect();
                     for(const e of root.querySelectorAll('.tm-kpi,.tm-card,.tm-record,.tm-card-head,.tm-facts,.tm-scope,.tm-card-actions,.tm-editor,.tm-fields,.tm-node,.tm-input,.tm-status,.tm-node-toolbar,.tm-form-footer')){
@@ -156,12 +163,14 @@ def main():
                     return problems;
                 }""")
                 assert not errors,(lang,width,errors)
-                assert page.locator(".tm-card").first.evaluate("(e)=>Math.abs(e.getBoundingClientRect().width-e.parentElement.getBoundingClientRect().width)<2")
+                assert page.locator("[data-edit-host]").is_visible()
+                assert page.locator(".tm-list").evaluate("(e)=>{const cards=[...e.children];return cards.every(a=>cards.every(b=>Math.abs(a.offsetTop-b.offsetTop)>2||Math.abs(a.offsetHeight-b.offsetHeight)<=2));}")
                 assert editor.locator("[name=gb]").evaluate("(e)=>getComputedStyle(e).backgroundImage==='none'")
                 editor.locator("[name=price]").fill("987654")
                 editor.locator("[data-cancel-edit]").click()
                 assert not editor.is_visible()
-                page.locator("[data-edit-trigger]").first.click()
+                trigger.click()
+                editor.locator("[data-node-picker] summary").click()
                 assert editor.locator("[name=price]").input_value()=="150000"
                 assert editor.locator("[data-selected-count]").inner_text()=="3"
                 editor.locator("[data-select=none]").click()

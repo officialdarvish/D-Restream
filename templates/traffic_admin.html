@@ -1,55 +1,86 @@
 {% extends "base.html" %}{% from "ui.html" import icon, emblem %}
 {% block heading %}{{ tr("مدیریت حجم","Traffic management") }}{% endblock %}
+{% macro art(name) -%}
+<svg class="tm-art-icon" viewBox="0 0 48 48" fill="currentColor" aria-hidden="true">
+{% if name=='green' %}<path d="M40 6C17 6 6 17 10 30c2 6 8 9 14 6 13-5 15-17 16-30Z"/><path d="M7 41C17 29 24 22 35 13" fill="none" stroke="#e1fff1" stroke-width="2.3" stroke-linecap="round"/>
+{% elif name=='blue' %}<path d="m24 3 21 11-21 11L3 14Z"/><path d="m3 22 21 11 21-11v7L24 40 3 29Z" opacity=".8"/><path d="m3 34 21 11 21-11v5L24 48 3 39Z" opacity=".55"/>
+{% elif name=='gold' %}<path d="M29 2 7 28h15l-4 18 23-28H26Z"/>
+{% else %}<path d="m4 12 11 8 9-14 9 14 11-8-6 24H10Z"/><rect x="10" y="39" width="28" height="5" rx="2"/><circle cx="4" cy="10" r="3"/><circle cx="24" cy="4" r="3"/><circle cx="44" cy="10" r="3"/>
+{% endif %}</svg>
+{%- endmacro %}
+{% macro glyph(name) -%}
+<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{% if name=='box' %}<path d="m3 7 9-5 9 5v10l-9 5-9-5ZM3 7l9 5 9-5m-9 5v10"/>
+{% elif name=='database' %}<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 4 18 4 18 0V5M3 12c0 4 18 4 18 0"/>
+{% elif name=='cart' %}<path d="M2 3h3l3 13h11l3-10H6"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/>
+{% elif name=='edit' %}<path d="m4 16 13-13 4 4L8 20l-5 1Z M14 6l4 4"/>
+{% elif name=='pause' %}<path d="M9 5v14M15 5v14" stroke-width="3"/>
+{% elif name=='play' %}<path d="m7 4 13 8-13 8Z"/>
+{% elif name=='tag' %}<path d="M3 3h9l9 9-9 9-9-9Z"/><circle cx="8" cy="8" r="1"/>
+{% elif name=='info' %}<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10h.01"/>
+{% elif name=='off' %}<circle cx="12" cy="12" r="9"/><path d="m6 18 12-12"/>
+{% else %}<path d="M12 5v14M5 12h14"/>{% endif %}</svg>
+{%- endmacro %}
 {% macro package_editor(pkg=None) %}
 {% set selected=pkg.nodes|map(attribute='id')|list if pkg else [] %}
 <form method="post" action="{{ url_for('traffic_admin') }}" class="tm-editor" data-package-editor>
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="{{ 'edit' if pkg else 'add' }}">
   {% if pkg %}<input type="hidden" name="id" value="{{ pkg.id }}"><input type="hidden" name="revision" value="{{ pkg.revision }}">{% endif %}
   <div class="tm-fields">
-    <div class="tm-field"><label for="tm-gb-{{ pkg.id if pkg else 'new' }}">{{ tr("حجم بسته","Package volume") }}</label><div class="tm-input"><input aria-label="{{ tr('حجم بسته','Package volume') }}" id="tm-gb-{{ pkg.id if pkg else 'new' }}" name="gb" type="number" inputmode="numeric" dir="ltr" min="1" max="100000" step="1" value="{{ pkg.gb if pkg else '' }}" placeholder="100" required><span dir="ltr">GB</span></div></div>
-    <div class="tm-field"><label for="tm-price-{{ pkg.id if pkg else 'new' }}">{{ tr("قیمت بسته","Package price") }}</label><div class="tm-input"><input aria-label="{{ tr('قیمت بسته','Package price') }}" id="tm-price-{{ pkg.id if pkg else 'new' }}" name="price" type="number" inputmode="numeric" dir="ltr" min="1000" max="100000000" step="1" value="{{ pkg.price if pkg else '' }}" placeholder="100000" required><span>{{ tr("تومان","Toman") }}</span></div></div>
+    <div class="tm-field"><label for="tm-gb-{{ pkg.id if pkg else 'new' }}">{{ glyph("database") }}{{ tr("حجم بسته (GB)","Package volume (GB)") }}</label><div class="tm-input"><input aria-label="{{ tr('حجم بسته','Package volume') }}" id="tm-gb-{{ pkg.id if pkg else 'new' }}" name="gb" type="number" inputmode="numeric" dir="ltr" min="1" max="100000" step="1" value="{{ pkg.gb if pkg else '' }}" placeholder="100" required><span dir="ltr">GB</span></div></div>
+    <div class="tm-field"><label for="tm-price-{{ pkg.id if pkg else 'new' }}">{{ glyph("tag") }}{{ tr("قیمت بسته (تومان)","Package price (Toman)") }}</label><div class="tm-input"><input aria-label="{{ tr('قیمت بسته','Package price') }}" id="tm-price-{{ pkg.id if pkg else 'new' }}" name="price" type="number" inputmode="numeric" dir="ltr" min="1000" max="100000000" step="1" value="{{ pkg.price if pkg else '' }}" placeholder="100000" required><span>{{ tr("تومان","Toman") }}</span></div></div>
   </div>
-  <fieldset class="tm-node-field">
-    <legend>{{ tr("سرورهای مجاز","Eligible servers") }}</legend>
+  <div class="tm-node-field"><span class="tm-field-label">{{ icon("server") }}{{ tr("سرورهای مجاز","Eligible servers") }}</span><details class="tm-picker" data-node-picker><summary aria-label="{{ tr('انتخاب سرورهای مجاز','Select eligible servers') }}"><span class="tm-selected" data-selected-chips><small>{{ tr("انتخاب سرورها","Select servers") }}</small></span><span class="tm-chevron" aria-hidden="true"></span></summary><div class="tm-picker-body">
     <div class="tm-node-toolbar"><small aria-live="polite"><bdi dir="ltr"><span data-selected-count>{{ selected|length }}</span> / {{ nodes|length }}</bdi> {{ tr("سرور انتخاب‌شده","servers selected") }}</small>
     {% if nodes %}<div class="tm-select-actions" hidden data-select-actions><button type="button" class="secondary" data-select="all">{{ tr("انتخاب همه","Select all") }}</button><button type="button" class="secondary" data-select="none">{{ tr("لغو انتخاب همه","Clear selection") }}</button></div>{% endif %}</div>
     <div class="tm-node-grid">
       {% for node in nodes %}<label class="tm-node"><input type="checkbox" name="nodes" value="{{ node.id }}" {% if node.id in selected %}checked{% endif %}><span class="tm-node-copy"><strong dir="auto">{{ node.name }}</strong><small class="tm-domain"><bdi dir="ltr">{{ node.domain }}</bdi></small><small class="tm-node-type">{{ tr("ایران","Iran") if node.traffic_mode=="iran" else tr("خارج","International") }}</small></span></label>
       {% else %}<p class="muted">{{ tr("هنوز سروری ثبت نشده است.","No servers are registered yet.") }} <a href="/servers">{{ tr("مدیریت سرورها","Manage servers") }}</a></p>{% endfor %}
     </div>
-  </fieldset>
-  <label class="tm-sale"><input type="checkbox" name="enabled" value="1" {% if (pkg and pkg.enabled) or (not pkg and nodes) %}checked{% endif %}><span><strong>{{ tr("فروش فعال","Enable sales") }}</strong><small>{{ tr("بسته فعال باید حداقل یک سرور داشته باشد. بسته غیرفعال می‌تواند بدون سرور ذخیره شود.","An active package needs at least one server. Inactive packages can be saved without servers.") }}</small></span></label>
-  <div class="tm-form-footer"><small>{{ tr("تغییرات فقط برای خریدهای بعدی اعمال می‌شوند.","Changes apply only to future purchases.") }}</small>{% if pkg %}<button type="button" class="secondary tm-cancel" data-cancel-edit hidden>{{ tr("لغو ویرایش","Cancel edit") }}</button>{% endif %}<button type="submit">{{ icon('check') }}{{ tr("ذخیره تغییرات","Save changes") if pkg else tr("ثبت بسته جدید","Create package") }}</button></div>
+  </div></details></div>
+  <label class="tm-sale"><span>{{ tr("فروش فعال","Enable sales") }}</span><input type="checkbox" role="switch" aria-label="{{ tr('فروش فعال','Enable sales') }}" name="enabled" value="1" {% if (pkg and pkg.enabled) or (not pkg and nodes) %}checked{% endif %}></label>
+  <div class="tm-form-footer">{% if pkg %}<button type="button" class="secondary tm-cancel" data-cancel-edit hidden>{{ tr("لغو ویرایش","Cancel edit") }}</button>{% endif %}<button type="submit">{{ icon('check') if pkg else glyph('plus') }}{{ tr("ذخیره تغییرات","Save changes") if pkg else tr("ثبت بسته جدید","Create package") }}</button></div>
 </form>
 {% endmacro %}
 {% block body %}
 <div class="tm-admin">
-  <div class="dash-hero tm-hero"><div class="tm-hero-icon">{{ emblem("traffic","cyan") }}</div><div class="tm-hero-copy"><span class="dash-eyebrow">D RESTREAM / TRAFFIC CONTROL</span><h2>{{ tr("مدیریت بسته‌های حجمی","Traffic package management") }}</h2><p>{{ tr("تعرفه‌ها، حجم بسته‌ها، سرورهای مجاز و وضعیت فروش را از یک بخش مدیریت کنید.","Manage prices, allowances, eligible servers and sales status in one place.") }}</p></div></div>
+  <div class="tm-hero"><div class="tm-hero-icon">{{ glyph("database") }}</div><div class="tm-hero-copy"><h2>{{ tr("مدیریت بسته‌های حجمی","Traffic package management") }}</h2><p>{{ tr("در این بخش می‌توانید قیمت، حجم ترافیک و سرورهای مجاز هر بسته را مدیریت کنید.","Manage the price, traffic allowance and eligible servers for each package.") }}</p></div></div>
   {% if saved in ('add','edit','enable','disable') %}<p class="notice good" role="status">{{ tr("تغییرات بسته حجمی ذخیره شد.","Traffic package changes saved.") }}</p>{% endif %}
   <div class="tm-overview">
-    <div class="tm-kpi">{{ emblem("traffic","blue") }}<div><small>{{ tr("کل بسته‌ها","Total packages") }}</small><strong>{{ packages|length }}</strong></div></div>
-    <div class="tm-kpi">{{ emblem("check","teal") }}<div><small>{{ tr("فروش فعال","Active sales") }}</small><strong>{{ packages|selectattr('enabled')|list|length }}</strong></div></div>
-    <div class="tm-kpi">{{ emblem("lock","violet") }}<div><small>{{ tr("فروش غیرفعال","Inactive sales") }}</small><strong>{{ packages|rejectattr('enabled')|list|length }}</strong></div></div>
-    <div class="tm-kpi">{{ emblem("server","cyan") }}<div><small>{{ tr("سرورهای ثبت‌شده","Registered servers") }}</small><strong>{{ nodes|length }}</strong></div></div>
+    <div class="tm-kpi tm-kpi-total"><span class="tm-kpi-icon">{{ glyph("box") }}</span><div><small>{{ tr("کل بسته‌ها","Total packages") }}</small><strong>{{ packages|length }}</strong></div></div>
+    <div class="tm-kpi tm-kpi-active"><span class="tm-kpi-icon">{{ glyph("cart") }}</span><div><small>{{ tr("فروش فعال","Active sales") }}</small><strong>{{ packages|selectattr('enabled')|list|length }}</strong></div></div>
+    <div class="tm-kpi tm-kpi-inactive"><span class="tm-kpi-icon">{{ glyph("off") }}</span><div><small>{{ tr("فروش غیرفعال","Inactive sales") }}</small><strong>{{ packages|rejectattr('enabled')|list|length }}</strong></div></div>
+    <div class="tm-kpi tm-kpi-servers"><span class="tm-kpi-icon">{{ icon("server") }}</span><div><small>{{ tr("سرورهای ثبت‌شده","Registered servers") }}</small><strong>{{ nodes|length }}</strong></div></div>
   </div>
-  <details class="tm-create" {% if not packages %}open{% endif %}><summary><span class="tm-plus" aria-hidden="true">+</span><span class="tm-summary-copy"><strong>{{ tr("افزودن بسته حجمی","Add traffic package") }}</strong><small>{{ tr("ساخت بسته با قیمت، حجم و سرورهای دلخواه","Create a package with custom price, volume and servers") }}</small></span><span class="tm-chevron" aria-hidden="true"></span></summary>{{ package_editor() }}</details>
-  <div class="tm-section-heading"><h2>{{ tr("بسته‌های ثبت‌شده","Existing packages") }}</h2><small>{{ tr("برای تغییر مشخصات، ویرایش بسته را انتخاب کنید.","Select Edit package to change its details.") }}</small></div>
-  <div class="tm-list">
-    {% for pkg in packages %}
-    <article class="tm-card" data-package-id="{{ pkg.id }}"><div class="tm-record">
-      <div class="tm-card-head">{{ emblem("traffic","blue") }}<div class="tm-card-identity"><h3><bdi>{{ '{:,}'.format(pkg.gb) }} GB</bdi></h3><small>{{ tr("شناسه بسته","Package ID") }} <bdi>#{{ pkg.id }}</bdi></small></div><span class="tm-status {{ 'tm-on' if pkg.enabled else 'tm-off' }}">{{ tr("فروش فعال","Sales active") if pkg.enabled else tr("فروش غیرفعال","Sales inactive") }}</span></div>
-      <div class="tm-facts"><div><small>{{ tr("قیمت فروش","Sale price") }}</small><strong><bdi dir="ltr">{{ '{:,}'.format(pkg.price) }}</bdi></strong><small>{{ tr("تومان","Toman") }}</small></div><div><small>{{ tr("سرورهای مجاز","Eligible servers") }}</small><strong>{{ pkg.nodes|length }}</strong><small>{{ tr("سرور","servers") }}</small></div></div>
-      <div class="tm-scope"><span>{{ tr("قابل استفاده در","Available on") }}</span><div class="tm-tags">{% for node in pkg.nodes %}<span dir="auto">{{ node.name }}</span>{% else %}<small>{{ tr("بدون سرور","No servers") }}</small>{% endfor %}</div></div>
-      
-      <div class="tm-card-actions">
-        <form method="post" action="{{ url_for('traffic_admin') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ pkg.id }}"><input type="hidden" name="revision" value="{{ pkg.revision }}"><input type="hidden" name="action" value="{{ 'disable' if pkg.enabled else 'enable' }}"><button class="secondary" {% if not pkg.enabled and not pkg.nodes %}disabled{% endif %}>{{ tr("توقف فروش","Disable sales") if pkg.enabled else tr("فعال‌سازی فروش","Enable sales") }}</button></form><button type="button" class="secondary tm-edit-trigger" data-edit-trigger aria-expanded="false" aria-controls="tm-edit-{{ pkg.id }}" hidden>{{ icon("settings") }}{{ tr("ویرایش بسته","Edit package") }}</button>
-      </div></div>
-      {% if pkg.enabled and not pkg.ready %}<p class="tm-availability">{{ tr("فروش فعال است، اما هیچ‌یک از سرورهای این بسته در حال حاضر آماده نیستند.","Sales are enabled, but none of the eligible servers are currently ready.") }}</p>{% endif %}
-      <details class="tm-edit" id="tm-edit-{{ pkg.id }}"><summary>{{ icon("settings") }}<span>{{ tr("ویرایش بسته","Edit package") }}</span><span class="tm-chevron" aria-hidden="true"></span></summary>{{ package_editor(pkg) }}</details>
-    </article>
-    {% else %}<div class="tm-empty">{{ emblem("traffic","blue") }}<h3>{{ tr("هنوز بسته‌ای ثبت نشده است","No packages yet") }}</h3><p>{{ tr("از فرم بالا اولین بسته حجمی را ایجاد کنید.","Use the form above to create your first traffic package.") }}</p></div>{% endfor %}
+  <div class="tm-create"><div class="tm-panel-title"><span class="tm-plus">{{ glyph("plus") }}</span><h3>{{ tr("افزودن بسته حجمی","Add traffic package") }}</h3></div>{{ package_editor() }}</div>
+  <div class="tm-catalog">
+    <div class="tm-panel-title">{{ glyph("box") }}<h3>{{ tr("بسته‌های ثبت‌شده","Existing packages") }}</h3></div>
+    <div class="tm-edit-host" data-edit-host hidden></div>
+    <div class="tm-list">
+      {% for pkg in packages|sort(attribute='gb') %}
+      {% set tone='green' if pkg.gb<=50 else 'blue' if pkg.gb<=100 else 'gold' if pkg.gb<=250 else 'purple' %}
+      <article class="tm-card" data-package-id="{{ pkg.id }}" data-gb="{{ pkg.gb }}" data-tone="{{ tone }}">
+        <div class="tm-record">
+          <div class="tm-card-head">
+            <svg class="tm-wave" viewBox="0 0 300 130" preserveAspectRatio="none" aria-hidden="true"><path d="M0 94Q75 53 150 100T300 88V130H0Z" fill="currentColor" opacity=".14"/><path d="M0 111Q62 65 134 109T300 96V130H0Z" fill="currentColor" opacity=".23"/><path d="M0 111Q62 65 134 109T300 96" stroke="currentColor" stroke-opacity=".48" fill="none"/></svg>
+            <div class="tm-card-top">{{ art(tone) }}<span class="tm-status {{ 'tm-on' if pkg.enabled else 'tm-off' }}">{{ icon("check") if pkg.enabled else glyph("off") }}{{ tr("فروش فعال","Sales active") if pkg.enabled else tr("فروش غیرفعال","Sales inactive") }}</span></div>
+            <h3 class="tm-volume"><bdi dir="ltr">{{ '{:,}'.format(pkg.gb) }} GB</bdi></h3>
+          </div>
+          <div class="tm-facts"><span>{{ tr("قیمت:","Price:") }}</span><strong><bdi dir="ltr">{{ '{:,}'.format(pkg.price) }}</bdi></strong><small>{{ tr("تومان","Toman") }}</small></div>
+          <div class="tm-scope"><span>{{ tr("سرورهای مجاز:","Eligible servers:") }}</span><div class="tm-tags">{% for node in pkg.nodes %}<span dir="auto">{{ node.name }}</span>{% else %}<small>{{ tr("بدون سرور","No servers") }}</small>{% endfor %}</div></div>
+          <div class="tm-count">{{ tr("تعداد سرورهای مجاز:","Eligible server count:") }} <strong>{{ pkg.nodes|length }}</strong></div>
+          <div class="tm-availability">{% if pkg.enabled and not pkg.ready %}{{ tr("هیچ سرور آماده‌ای وجود ندارد.","No eligible server is ready.") }}{% endif %}</div>
+          <div class="tm-card-actions">
+            <button type="button" class="secondary tm-edit-trigger" data-edit-trigger aria-expanded="false" aria-controls="tm-edit-{{ pkg.id }}" hidden>{{ glyph("edit") }}{{ tr("ویرایش بسته","Edit package") }}</button>
+            <form method="post" action="{{ url_for('traffic_admin') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ pkg.id }}"><input type="hidden" name="revision" value="{{ pkg.revision }}"><input type="hidden" name="action" value="{{ 'disable' if pkg.enabled else 'enable' }}"><button class="secondary {{ 'tm-stop' if pkg.enabled else 'tm-start' }}" {% if not pkg.enabled and not pkg.nodes %}disabled{% endif %}>{{ glyph("pause") if pkg.enabled else glyph("play") }}{{ tr("توقف فروش","Disable sales") if pkg.enabled else tr("فعال‌سازی فروش","Enable sales") }}</button></form>
+          </div>
+        </div>
+        <details class="tm-edit" id="tm-edit-{{ pkg.id }}"><summary>{{ glyph("edit") }}{{ tr("ویرایش بسته","Edit package") }}</summary><div class="tm-panel-title"><h3>{{ tr("ویرایش بسته","Edit package") }} <bdi dir="ltr">{{ '{:,}'.format(pkg.gb) }} GB</bdi></h3></div>{{ package_editor(pkg) }}</details>
+      </article>
+      {% else %}<div class="tm-empty">{{ emblem("traffic","blue") }}<h3>{{ tr("هنوز بسته‌ای ثبت نشده است","No packages yet") }}</h3><p>{{ tr("از فرم بالا اولین بسته حجمی را ایجاد کنید.","Use the form above to create your first traffic package.") }}</p></div>{% endfor %}
+    </div>
   </div>
-  <p class="tm-note">{{ icon("lock") }}<span>{{ tr("قیمت، حجم و سرورهای سفارش‌های قبلی حفظ می‌شوند. توقف فروش فقط از ثبت سفارش جدید جلوگیری می‌کند.","Existing order prices, allowances and eligible servers are retained. Disabling sales only prevents new orders.") }}</span></p>
+  <p class="tm-note">{{ glyph("info") }}<span><strong>{{ tr("توجه:","Note:") }}</strong> {{ tr("تغییرات قیمت، حجم و سرورهای مجاز فقط برای خریدهای جدید اعمال می‌شوند و بر سفارش‌های قبلی کاربران تأثیری ندارند.","Changes to price, allowance and eligible servers apply only to new purchases and do not affect existing orders.") }}</span></p>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/traffic-admin.js?v=0841" defer></script>{% endblock %}
+{% block scripts %}<script src="/static/traffic-admin.js?v=0843" defer></script>{% endblock %}
