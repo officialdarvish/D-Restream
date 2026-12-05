@@ -431,3 +431,19 @@ language selector and CSRF-protected sign-out remain unchanged. The card
 uses local SVG/CSS, logical RTL/LTR layout, keyboard focus styling and
 scrollable navigation on shorter displays; no remote avatar or new
 dependency is required. Account values are refreshed on page render.
+
+
+## v0.8.20 — Precision interface
+The approved dark navy/violet/cyan concept is implemented as a shared
+authenticated-page design layer: page headers, navigation, spacing,
+cards, controls, forms, tables, dialogs, status chips and responsive
+layouts. The home dashboard adds a graphical welcome surface, a live
+input/output summary, admin-only HLS preview, and per-destination cards.
+Existing traffic history, date filter and 10-minute refresh are retained.
+Live status uses the existing role-scoped APIs, not sample statistics.
+Customer dashboards do not expose the shared administrator preview or
+stream credentials. No fake activity feed or unsupported quota metrics
+are shown. Clock uses Tehran time and the panel language. The previous
+account card, navigation order and authorization rules are preserved.
+This is a common design layer and dashboard restructuring, not a rewrite
+of every individual workflow. Browser and Docker verification is required.
