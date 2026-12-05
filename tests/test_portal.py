@@ -49,7 +49,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
                     self.assertIn('portal.css?v=0828',html)
-                    self.assertIn('v0.8.29',html)
+                    self.assertIn('v0.8.30',html)
                     self.assertIn('auth.js?v=085',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
@@ -145,7 +145,7 @@ class PortalTest(unittest.TestCase):
             self.assertEqual(count,1)
             self.assertLess(after,before)
             self.assertEqual(gzip.decompress(Path(str(p)+".gz").read_bytes()),p.read_bytes())
-        url="/static/tiers/bronze.svg?v=0823"
+        url="/static/tiers/bronze.svg?v=0830"
         with self.client.get(url,base_url=self.base,headers={"Accept-Encoding":"identity"}) as plain:
             original=plain.data
             self.assertEqual(plain.status_code,200)
@@ -174,7 +174,7 @@ class PortalTest(unittest.TestCase):
                 self.assertIn("/static/velocity.css?v=0824",html)
                 self.assertNotIn("/static/media-usage.css",html)
                 for key in ("bronze","silver","gold","platinum"):
-                    self.assertIn("/static/tiers/"+key+".svg?v=0823",html)
+                    self.assertIn("/static/tiers/"+key+".svg?v=0830",html)
                     self.assertIn('name="product" value="'+key+'"',html)
                 self.assertIn('action="/card/order"',html)
             with self.client.get("/audience?lang="+lang,base_url=self.base) as response:
@@ -441,6 +441,8 @@ class PortalTest(unittest.TestCase):
         try:
             html=self.client.get("/manage/destinations?lang=en",base_url=self.base).get_data(as_text=True)
             self.assertIn(path,html)
+            self.assertNotIn('name="name"',html)
+            self.assertIn("/static/destination-form.css?v=0830",html)
             self.assertNotIn("old-secret-key",html)
             data={"csrf":csrf,"name":"Renamed","platform":"kick","server":"","key":""}
             self.assertEqual(self.client.post(path,base_url=self.base,data={**data,"csrf":"wrong"}).status_code,403)
@@ -451,7 +453,7 @@ class PortalTest(unittest.TestCase):
             self.assertIn(i,jobs)
             with connect() as db:
                 row=db.execute("SELECT * FROM destinations WHERE id=?",(i,)).fetchone()
-                self.assertEqual((row["name"],row["target"],row["enabled"]),("Renamed",target,1))
+                self.assertEqual((row["name"],row["target"],row["enabled"]),("Edit test",target,1))
             for invalid in ({"platform":"twitch"},{"server":"rtmps://example.com/app"},{"server":"https://example.com","key":"bad"},{"server":"rtmps://example.com/new","key":"replacement-secret"},{"server":"rtmps://new-ingest.global-contribute.live-video.net:443/wrong","key":"replacement-secret"}):
                 self.assertIn("edit_notice=invalid",self.client.post(path,base_url=self.base,data={**data,**invalid}).location)
             job.stop.assert_not_called()
@@ -469,6 +471,7 @@ class PortalTest(unittest.TestCase):
                 row=db.execute("SELECT * FROM destinations WHERE id=?",(i,)).fetchone()
                 self.assertEqual(BOX.decrypt(row["target"]),b"rtmps://new-ingest.global-contribute.live-video.net:443/app/replacement-secret")
                 self.assertEqual(row["enabled"],1)
+                self.assertEqual(row["name"],"Kick")
                 self.assertEqual(db.execute("SELECT bytes FROM media_usage_cursors WHERE scope=0 AND source='admin-output' AND session=?",(job.usage_id,)).fetchone()[0],12345)
         finally:
             jobs.pop(i,None);jobs.pop(other,None);retry.pop(i,None);retry.pop(other,None)
@@ -499,6 +502,9 @@ class PortalTest(unittest.TestCase):
         data={"csrf":csrf,"name":"My stream","platform":"youtube","server":"","key":""}
         html=self.client.get("/my-destinations?lang=en",base_url=self.base).get_data(as_text=True)
         self.assertIn(path,html);self.assertNotIn("old-secret",html)
+        self.assertNotIn('name="name"',html)
+        self.assertIn("/static/destination-form.css?v=0830",html)
+        self.assertIn('class="destination-fields"',html)
         self.assertNotIn("/my-stream/destinations/"+str(other_id)+"/edit",html)
         self.assertEqual(self.client.post("/my-stream/destinations/"+str(other_id)+"/edit",base_url=self.base,data=data).status_code,404)
         self.assertEqual(self.client.post("/destinations/1/edit",base_url=self.base,data=data).status_code,403)
@@ -508,7 +514,7 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(self.client.post(path,base_url=self.base,data=data,follow_redirects=True).status_code,200)
         with connect() as db:
             row=db.execute("SELECT * FROM cluster_destinations WHERE id=?",(i,)).fetchone()
-            self.assertEqual((row["name"],row["target"],row["enabled"]),("My stream",target,0))
+            self.assertEqual((row["name"],row["target"],row["enabled"]),("",target,0))
         data.update(platform="twitch",server="rtmp://live.twitch.tv/app",key="new-key")
         response=self.client.post(path,base_url=self.base,data=data,follow_redirects=True)
         self.assertEqual(response.status_code,200)
@@ -516,6 +522,14 @@ class PortalTest(unittest.TestCase):
         with connect() as db:
             row=db.execute("SELECT * FROM cluster_destinations WHERE id=?",(i,)).fetchone()
             self.assertEqual((row["platform"],BOX.decrypt(row["target"]),row["enabled"]),("twitch",b"rtmp://live.twitch.tv/app/new-key",0))
+            self.assertEqual(row["name"],"Twitch")
+        # A new destination needs only platform, URL and key.
+        r=self.client.post("/my-stream/destinations",base_url=self.base,data={"csrf":csrf,"platform":"youtube","server":"rtmps://a.rtmps.youtube.com/live2","key":"second-key"})
+        self.assertEqual(r.status_code,303)
+        with connect() as db:
+            added=db.execute("SELECT id,name FROM cluster_destinations WHERE user_id=? AND id!=?",(uid,i)).fetchone()
+            self.assertEqual(added["name"],"YouTube")
+            db.execute("DELETE FROM cluster_destinations WHERE id=?",(added["id"],))
             db.execute("UPDATE users SET subscription_end=? WHERE id=?",(now-1,uid))
         self.assertEqual(self.client.post(path,base_url=self.base,data=data).status_code,403)
         with connect() as db:db.execute("DELETE FROM cluster_destinations WHERE id IN (?,?)",(i,other_id))
