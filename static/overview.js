@@ -2,7 +2,7 @@
 (() => {
  const root=document.getElementById("overview-live");if(!root)return;
  const admin=root.dataset.admin==="1",fa=document.documentElement.lang==="fa",tr=(a,b)=>fa?a:b;
- const labels={sending:["ارسال فعال","Sending"],connecting:["در حال اتصال","Connecting"],retrying:["تلاش مجدد","Retrying"],waiting:["منتظر OBS","Waiting for OBS"],disabled:["غیرفعال","Disabled"],unknown:["وضعیت نامشخص","Status unknown"],online:["ورودی OBS فعال","OBS input active"]};
+ const labels={sending:["ارسال فعال","Sending"],connecting:["در حال اتصال","Connecting"],retrying:["تلاش مجدد","Retrying"],waiting:["منتظر OBS","Waiting for OBS"],disabled:["غیرفعال","Disabled"],unknown:["وضعیت نامشخص","Status unknown"],online:["ورودی OBS فعال","OBS input active"],idle:["بدون خروجی در حال ارسال","No sending outputs"]};
  const adminStates={"ارسال فعال":"sending","در حال اتصال":"connecting","در انتظار اتصال":"connecting","در حال تلاش مجدد":"retrying","انتظار ورودی":"waiting","خاموش":"disabled"};
  const video=document.getElementById("overview-preview"),empty=document.getElementById("overview-preview-empty");
  let player=null,current=null,busy=false,timer=null;
@@ -28,10 +28,10 @@
    const list=Object.values(data.destinations||{}).map(d=>({...d,state:admin?(adminStates[d.status]||"unknown"):d.state}));
    const sending=list.filter(d=>d.state==="sending");
    const hasUnknown=list.some(d=>d.state==="unknown");
-   const overall=admin?(data.online===true?"online":data.online===false?"waiting":"unknown"):(sending.length?"sending":list.some(d=>d.state==="retrying")?"retrying":list.some(d=>d.state==="connecting")?"connecting":hasUnknown?"unknown":"waiting");
+   const overall=admin?(data.online===true?"online":data.online===false?"waiting":"unknown"):(sending.length?"sending":list.some(d=>d.state==="retrying")?"retrying":list.some(d=>d.state==="connecting")?"connecting":hasUnknown?"unknown":list.some(d=>d.state==="waiting")?"waiting":"idle");
    state(document.getElementById("overview-state"),overall);
-   document.getElementById("overview-count").textContent=num(sending.length);
-   const bitrate=sending.every(d=>Number.isFinite(d.kbps))?sending.reduce((n,d)=>n+d.kbps,0):null;
+   document.getElementById("overview-count").textContent=hasUnknown?(sending.length?num(sending.length)+"+":"—"):num(sending.length);
+   const bitrate=!hasUnknown&&sending.every(d=>Number.isFinite(d.kbps))?sending.reduce((n,d)=>n+d.kbps,0):null;
    document.getElementById("overview-bitrate").textContent=Number.isFinite(bitrate)?num(bitrate)+" kbps":"—";
    for(const card of document.querySelectorAll("[data-overview-output]")){
      const d=(data.destinations||{})[card.dataset.overviewOutput];
@@ -40,7 +40,7 @@
      card.querySelector(".precision-output-metrics").textContent=(d?num(d.fps):"—")+" FPS · "+(d?num(d.kbps):"—")+" kbps";
    }
    document.getElementById("overview-updated").textContent=tr("آخرین دریافت: ","Updated: ")+clock.format(new Date());
-   if(admin){if(data.preview)attach(data.preview);else if(current)reset();}
+   if(admin&&!document.hidden){if(data.preview)attach(data.preview);else if(current)reset();}
  }
  async function refresh(){
    if(busy||document.hidden)return;busy=true;
