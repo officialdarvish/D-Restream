@@ -25,4 +25,10 @@ def main():
                 r=t.client.get(route+"?lang="+lang,base_url=t.base)
                 assert r.status_code==200,(name,tier,lang,r.status_code)
                 (out/(name+"-"+tier+"-"+lang+".html")).write_text(r.get_data(as_text=True),encoding="utf-8")
+    for lang in ("fa","en"):
+        guest=app.test_client()
+        guest.get("/login?lang="+lang,base_url=t.base)
+        r=guest.post("/login?lang="+lang,base_url=t.base,data={"username":"qa-invalid","password":"invalid-password","csrf":guest.get_cookie("dr_guest").value})
+        assert r.status_code==401
+        (out/("auth-error-"+lang+".html")).write_text(r.get_data(as_text=True),encoding="utf-8")
 if __name__=="__main__":main()

@@ -11,7 +11,7 @@
     try{
       const response=await fetch("/api/my-stream/outputs",{cache:"no-store",signal:AbortSignal.timeout(6000)});
       if(!response.ok)throw Error();
-      const payload=await response.json();
+      const payload=await response.json();window.DRestreamRecovered?.("stream_status");
       if(payload.quota)window.DRestreamQuota?.(payload.quota);
       const data=payload.destinations;
       for(const field of fields){
@@ -20,10 +20,11 @@
         if(Object.hasOwn(errors,d.error)){
           parts.push(text(errors[d.error]));
           if(lastErrors.get(field.dataset.customerOutput)!==d.error){
+            if(lastErrors.has(field.dataset.customerOutput))window.DRestreamRecovered?.("relay:"+field.dataset.customerOutput+":"+lastErrors.get(field.dataset.customerOutput));
             lastErrors.set(field.dataset.customerOutput,d.error);
-            window.DRestreamNotice?.(text(errors[d.error]),"relay:"+field.dataset.customerOutput+":"+d.error);
+            window.DRestreamIncident?.("relay:"+field.dataset.customerOutput+":"+d.error,text(errors[d.error]));
           }
-        }else lastErrors.delete(field.dataset.customerOutput);
+        }else {if(lastErrors.has(field.dataset.customerOutput))window.DRestreamRecovered?.("relay:"+field.dataset.customerOutput+":"+lastErrors.get(field.dataset.customerOutput));lastErrors.delete(field.dataset.customerOutput);}
         if(d.state==="sending"&&d.profile==="copy")parts.push(tr("بدون تبدیل","Stream copy"));
         if(d.state==="sending"&&["kick-720","kick-480"].includes(d.profile))parts.push(tr("نود قدیمی؛ نیازمند به‌روزرسانی","Legacy encoding node; update required"));
         if(d.state==="sending"&&Number.isFinite(d.fps))parts.push(d.fps+" FPS");
@@ -31,7 +32,7 @@
         field.textContent=parts.join(" · ");
         field.className="state-chip "+(d.state==="sending"?"is-success":"is-muted");
       }
-    }catch{for(const field of fields){field.textContent=tr("گزارش در دسترس نیست","Status unavailable");field.className="state-chip is-muted"}}
+    }catch{window.DRestreamIncident?.("stream_status",tr("دریافت وضعیت مقصدهای پخش ناموفق بود.","Could not refresh streaming destinations."));for(const field of fields){field.textContent=tr("گزارش در دسترس نیست","Status unavailable");field.className="state-chip is-muted"}}
     finally{setTimeout(refresh,5000)}
   }
   refresh();

@@ -18,6 +18,7 @@ MESSAGES={
     504:("زمان انتظار پاسخ سرویس پایان یافت.","The service response timed out."),
 }
 DETAILS={
+    "bot_token_invalid":(400,"توکن ربات تلگرام تأیید نشد. توکن و اتصال را بررسی کنید.","The Telegram bot token could not be verified. Check the token and connection.","/admin/telegram"),
     "server_assigned":(409,"سرور دیگری به حساب شما اختصاص دارد. ابتدا پخش را متوقف و در اطلاعات ری‌استریم سرور قبلی را آزاد کنید.","A different server is assigned to your account. Stop streaming and release it from Restream information first.","/my-stream"),
     "assigned_unavailable":(409,"سرور اختصاص‌یافته در دسترس نیست یا شرایط پلن و حجم را ندارد. پخش را متوقف کنید و سرور را آزاد کنید.","Your assigned server is unavailable or does not meet your plan or traffic requirements. Stop streaming and release it.","/my-stream"),
     "node_unavailable":(409,"سرور انتخاب‌شده ظرفیت یا شرایط لازم را ندارد. وضعیت سرورها، حجم و اشتراک را بررسی کنید.","The selected server lacks capacity or is not eligible. Check server status, traffic and subscription.","/servers"),

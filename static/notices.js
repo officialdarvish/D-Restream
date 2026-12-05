@@ -2,7 +2,7 @@
 (() => {
  const fa=document.documentElement.lang==="fa",tr=(a,b)=>fa?a:b;
  let stack;
- const active=new Map();
+ const active=new Map(),incidents=new Set();
  function glyph(kind){
    const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");
    svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.8");svg.setAttribute("stroke-linecap","round");svg.setAttribute("aria-hidden","true");svg.setAttribute("focusable","false");
@@ -12,7 +12,8 @@
    svg.append(path);return svg;
  }
  function show(message,key="error",action=null){
-   if(typeof message!=="string"||!message.trim()||active.has(key))return;
+   if(typeof message!=="string"||!message.trim())return false;
+   if(active.has(key))return true;
    if(!stack){stack=document.createElement("div");stack.className="dr-notice-stack";stack.setAttribute("aria-label",tr("اعلان‌ها","Notifications"));document.body.append(stack);}
    if(active.size>=4){const first=active.keys().next().value;active.get(first).remove();active.delete(first);}
    const box=document.createElement("div");box.className="dr-notice dr-notice-error";box.setAttribute("role","alert");
@@ -20,14 +21,28 @@
    const title=document.createElement("strong");title.className="dr-notice-title";title.textContent=tr("خطا در انجام عملیات","Unable to complete operation");
    const body=document.createElement("div");body.className="dr-notice-text";
    const p=document.createElement("p");p.textContent=message;body.append(p);
-   if(typeof action==="string"&&/^\/(?:servers|my-stream|my-destinations|manage\/destinations|subscriptions|traffic|admin\/traffic|transactions|login)?$/.test(action)&&action!==location.pathname){
+   if(typeof action==="string"&&/^\/(?:servers|my-stream|my-destinations|manage\/destinations|subscriptions|traffic|admin\/traffic|admin\/telegram|admin\/subscriptions|admin\/billing|transactions|login|register|audience|telegram|profile)?$/.test(action)&&action!==location.pathname){
      const a=document.createElement("a");a.className="dr-notice-action";a.href=action;a.textContent=tr("رفتن به بخش مربوطه","Open relevant page");body.append(a);
    }
    const close=document.createElement("button");close.type="button";close.className="dr-notice-close";close.append(glyph("close"));close.setAttribute("aria-label",tr("بستن اعلان","Dismiss notification"));
    close.addEventListener("click",()=>{box.remove();active.delete(key)});
-   box.append(icon,title,close,body);stack.append(box);active.set(key,box);
+   box.append(icon,title,close,body);stack.append(box);active.set(key,box);return true;
  }
  window.DRestreamNotice=show;
+ // One alert per uninterrupted failure episode, even if dismissed.
+ window.DRestreamIncident=(key,message,action=null)=>{
+   if(incidents.has(key))return;
+   incidents.add(key);show(message,key,action);
+ };
+ window.DRestreamRecovered=key=>{incidents.delete(key);active.get(key)?.remove();active.delete(key);};
+ const incident=window.DRestreamIncident,recovered=window.DRestreamRecovered;
+ // Only first-party runtime failures; never display exception text or secrets.
+ window.addEventListener("error",event=>{
+   if(event.target!==window||!event.filename)return;
+   try{const source=new URL(event.filename,location.href);if(source.origin===location.origin&&source.pathname.startsWith("/static/")&&!source.pathname.includes("hls.min.js"))incident("runtime",tr("بخشی از رابط کاربری دچار خطا شد. صفحه را تازه‌سازی کنید.","A part of the interface failed. Refresh the page."));}catch{}
+ });
+ window.addEventListener("offline",()=>incident("offline",tr("اتصال اینترنت قطع شده است. اتصال خود را بررسی کنید.","Internet connection lost. Check your connection.")));
+ window.addEventListener("online",()=>recovered("offline"));
  const quotaCards=[...document.querySelectorAll("[data-plan-quota]")];
  const fmt=new Intl.NumberFormat(fa?"fa-IR-u-nu-latn":"en-US",{minimumFractionDigits:3,maximumFractionDigits:3});
  let warned=false;
@@ -40,13 +55,14 @@
      card.querySelector("[data-quota-total]").textContent=new Intl.NumberFormat(fa?"fa-IR-u-nu-latn":"en-US",{maximumFractionDigits:0}).format(q.total/1e9);
      const progress=card.querySelector("[data-quota-progress]");progress.max=Math.max(1,q.total);progress.value=Math.min(q.total,q.used);
      card.dataset.exhausted=String(Number(q.total>0&&!q.remaining));
-     card.querySelector("[data-quota-warning]").hidden=!(q.total>0&&!q.remaining);
+     const warning=card.querySelector("[data-quota-warning]");warning.hidden=!(q.total>0&&!q.remaining);warning.dataset.noticeEnhanced="1";
    }
    if(q.total>0&&!q.remaining&&!warned){
       warned=true;show(tr("سهمیه پایه اشتراک به پایان رسیده است. حجم خریداری‌شده مجاز را بررسی کنید یا بسته جدیدی بخرید.","Your base subscription quota is exhausted. Check eligible purchased traffic or buy a package."),"quota_exhausted","/traffic");
-   }else if(q.remaining>0)warned=false;
+   }else if(q.remaining>0){warned=false;recovered("quota_exhausted");}
  }
  window.DRestreamQuota=updateQuota;
+ for(const card of quotaCards)card.querySelector("[data-quota-warning]").dataset.noticeEnhanced="1";
  if(quotaCards.some(c=>c.dataset.exhausted==="1")){
    warned=true;show(tr("سهمیه پایه اشتراک به پایان رسیده است. حجم خریداری‌شده مجاز را بررسی کنید یا بسته جدیدی بخرید.","Your base subscription quota is exhausted. Check eligible purchased traffic or buy a package."),"quota_exhausted","/traffic");
  }
@@ -54,23 +70,48 @@
  // refresh on the stream, profile and subscription pages only.
  if(quotaCards.length&&["my_stream","profile","subscriptions"].includes(document.body.dataset.page)){
    async function refreshQuota(){
-     try{if(!document.hidden){const r=await fetch("/api/my-stream/outputs",{cache:"no-store",signal:AbortSignal.timeout(6000)});if(r.ok)updateQuota((await r.json()).quota);}}catch{}
+     try{if(!document.hidden){const r=await fetch("/api/my-stream/outputs",{cache:"no-store",signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error();updateQuota((await r.json()).quota);recovered("quota_refresh");}}catch{incident("quota_refresh",tr("دریافت سهمیه ترافیک ناموفق بود. اطلاعات قبلی ممکن است قدیمی باشد.","Traffic quota could not be refreshed. Previous values may be stale."));}
      setTimeout(refreshQuota,10000);
    }
    setTimeout(refreshQuota,10000);
  }
 
- // Preserve existing inline alerts and add a single toast for each failure.
- for(const item of document.querySelectorAll('.notice.bad,.notice.error,.auth-alert-error,.auth-alert.error,.auth-alert.bad,.auth-error,[role="alert"]')){
-   if(item.closest("template,.dr-notice-stack")||!item.textContent.trim())continue;
-   show(item.textContent.trim(),"inline:"+item.textContent.trim());
+ // Upgrade only actual failure banners; retain native HTML fallback without JS.
+ function enhance(root){
+   const selector='.notice.bad,.notice.error,.auth-alert-error,.auth-alert.error,.auth-alert.bad,.auth-error,[data-error-notice]';
+   const items=[...(root instanceof Element&&root.matches(selector)?[root]:[]),...root.querySelectorAll(selector)];
+   for(const item of items){
+     if(item.closest("template,.dr-notice-stack")||item.dataset.noticeEnhanced||!item.textContent.trim())continue;
+     if(show(item.textContent.trim(),"inline:"+item.textContent.trim())){item.dataset.noticeEnhanced="1";item.removeAttribute("role");}
+   }
+   const forms=[...(root instanceof HTMLFormElement?[root]:[]),...root.querySelectorAll("form")];
+   for(const form of forms){
+     if(form.noValidate||form.target||managed.has(form))continue;
+     managed.add(form);form.noValidate=true;
+   }
  }
- // Only redirect-on-success operations are enhanced. Direct HTML/token/receipt
- // responses keep native navigation. Server errors still have a localized page.
+ // Validate at submission only, not during the auth form's live checks.
+ // Native constraints and the no-JavaScript fallback remain intact.
+ const managed=new WeakSet();
+ document.addEventListener("submit",e=>{
+   const form=e.target;if(!(form instanceof HTMLFormElement)||!managed.has(form)||e.submitter?.formNoValidate||form.checkValidity())return;
+   e.preventDefault();e.stopImmediatePropagation();
+   const field=Array.from(form.elements).find(el=>el.willValidate&&!el.validity.valid);
+   const v=field?.validity;
+   const label=field?.getAttribute("aria-label")||Array.from(field?.labels?.[0]?.childNodes||[]).filter(n=>n.nodeType===Node.TEXT_NODE).map(n=>n.textContent).join(" ").trim();
+   const message=v?.valueMissing?tr("این فیلد الزامی است.","This field is required."):v?.typeMismatch?tr("قالب اطلاعات واردشده معتبر نیست.","The entered format is invalid."):v?.rangeUnderflow||v?.rangeOverflow?tr("مقدار واردشده خارج از محدوده مجاز است.","The value is outside the permitted range."):v?.tooShort||v?.tooLong?tr("طول مقدار واردشده معتبر نیست.","The entered length is invalid."):tr("مقدار واردشده را بررسی کنید.","Check the entered value.");
+   active.get("validation")?.remove();active.delete("validation");
+   show((label?label+": ":"")+message,"validation");
+   field?.focus();
+ },true);
+ enhance(document);
+ new MutationObserver(records=>{for(const r of records)for(const n of r.addedNodes)if(n instanceof Element&&!n.closest(".dr-notice-stack"))enhance(n);}).observe(document.body,{childList:true,subtree:true});
+ // Enhance only known redirect-on-success forms; native navigation is preserved
+ // for enrollment codes, Telegram link generation and auth pages.
  document.addEventListener("submit",async e=>{
    const form=e.target;if(e.defaultPrevented||!(form instanceof HTMLFormElement)||form.method.toLowerCase()!=="post"||form.target||!document.body.classList.contains("panel-ui"))return;
    const url=new URL(form.action,location.href);
-   if(url.origin!==location.origin||!/^\/(?:my-stream(?:\/.*)?|destinations(?:\/\d+\/(?:edit|enable|disable|delete))?|servers\/preference|admin\/traffic|card\/order|card\/\d+\/cancel|admin\/card\/\d+\/(?:approve|reject))$/.test(url.pathname))return;
+   if(url.origin!==location.origin||!/^\/(?:my-stream(?:\/.*)?|destinations(?:\/\d+\/(?:edit|enable|disable|delete))?|servers\/preference|admin\/nodes\/\d+\/[a-z_]+|admin\/traffic|admin\/subscriptions|admin\/telegram|admin\/prices|audience\/(?:add|credentials|\d+\/(?:remove|overlay|dock))|telegram\/unlink|logout|card\/order|card\/\d+\/cancel|admin\/card\/\d+\/(?:approve|reject))$/.test(url.pathname))return;
    if(form.dataset.noticeBusy==="1"){e.preventDefault();return;}
    const submitter=e.submitter;
    let data;
@@ -82,7 +123,7 @@
      if(response.redirected){location.assign(response.url);return;}
      if(!response.ok){
        const result=await response.json().catch(()=>({}));
-       show(result.message||tr("درخواست انجام نشد. صفحه را تازه‌سازی کنید.","Request failed. Refresh the page."),result.error||"request:"+response.status,result.action);
+       show(result.message||tr("درخواست انجام نشد. صفحه را تازه‌سازی کنید.","Request failed. Refresh the page.")+" ("+response.status+")",result.error||"request:"+response.status,result.action);
        if(result.error==="aparat_server"||result.error==="aparat_key"){form.elements.namedItem(result.error==="aparat_server"?"server":"key")?.focus();}
        return;
      }

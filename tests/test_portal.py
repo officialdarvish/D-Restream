@@ -25,6 +25,24 @@ class PortalTest(unittest.TestCase):
         self.client.get("/login",base_url=self.base)
         token=self.client.get_cookie("dr_guest").value
         return self.client.post("/login",base_url=self.base,data={"username":username,"password":password,"csrf":token})
+    def test_notification_contract_for_session_and_bot_errors(self):
+        from unittest.mock import patch
+        headers={"Accept":"application/json"}
+        r=self.client.post("/admin/prices?lang=en",base_url=self.base,headers=headers)
+        self.assertEqual(r.status_code,401)
+        self.assertEqual(r.json["error"],"http_401")
+        self.assertEqual(r.json["action"],"/login")
+        self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
+        with connect() as db:
+            csrf=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
+        with patch("telegram_payments.api",side_effect=RuntimeError("secret-token-example")):
+            for lang in ("fa","en"):
+                r=self.client.post("/admin/telegram?lang="+lang,base_url=self.base,headers=headers,data={"csrf":csrf,"token":"example","site":"https://example.com"})
+                self.assertEqual(r.status_code,400)
+                self.assertEqual(r.json["error"],"bot_token_invalid")
+                self.assertEqual(r.json["action"],"/admin/telegram")
+                self.assertNotIn("secret-token-example",r.get_data(as_text=True))
+                self.assertIn("توکن" if lang=="fa" else "token",r.json["message"])
     def test_login_rate_limit_is_enforced(self):
         # The limiter must still count requests across browser sessions and
         # case variants of the same username within one test.
@@ -50,7 +68,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('viewBox="0 0 360 374"',html)
                     self.assertIn('portal.css?v=0828',html)
                     self.assertIn('v0.8.36',html)
-                    self.assertIn('auth.js?v=085',html)
+                    self.assertIn('auth.js?v=0839',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
                     self.assertIn('aria-current="page"',html)
@@ -95,7 +113,7 @@ class PortalTest(unittest.TestCase):
         for lang in ("fa","en"):
             html=self.client.get("/?lang="+lang,base_url=self.base).get_data(as_text=True)
             self.assertIn('id="media-usage"',html)
-            self.assertIn("/static/media-usage.js?v=0838",html)
+            self.assertIn("/static/media-usage.js?v=0839",html)
         self.client=app.test_client()
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         self.assertEqual(self.client.get("/api/media-usage",base_url=self.base).get_json()["scope"],"shared_admin")
@@ -357,7 +375,7 @@ class PortalTest(unittest.TestCase):
             self.assertNotIn("Precision other destination",html)
             self.assertNotIn("hidden-test-key",html)
             self.assertNotIn('id="overview-preview"',html)
-            self.assertIn('/static/overview.js?v=0838',html)
+            self.assertIn('/static/overview.js?v=0839',html)
         self.client=app.test_client()
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         html=self.client.get("/",base_url=self.base).get_data(as_text=True)
@@ -581,7 +599,7 @@ class PortalTest(unittest.TestCase):
             self.assertEqual(result.status_code,400)
             html=result.get_data(as_text=True)
             self.assertIn('class="dr-notice-title"',html)
-            self.assertIn("notices.css?v=0836",html)
+            self.assertIn("notices.css?v=0839",html)
             self.assertIn("آپارات" if lang=="fa" else "Aparat",html)
         result=self.client.post(endpoint,base_url=self.base,data=aparat)
         self.assertEqual(result.status_code,303)

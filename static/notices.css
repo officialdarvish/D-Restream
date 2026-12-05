@@ -14,6 +14,10 @@
 .error-notice-page{margin:0;min-height:100vh;display:grid;place-items:center;background:#090f21;color:#edf2ff;font-family:system-ui,sans-serif}.error-notice-wrap{width:min(520px,calc(100% - 32px));margin:0;padding:0}
 .error-notice-wrap .dr-notice{grid-template-columns:36px minmax(0,1fr);grid-template-areas:"icon title" "body body"}
 @media(max-width:520px){.dr-notice-stack{inset-block-start:12px;inset-inline-end:12px;width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}.dr-notice-stack .dr-notice,.error-notice-wrap .dr-notice{padding:12px;gap:10px}}
+/* Suppress upgraded duplicate banners only after the notification is created. */
+[data-notice-enhanced="1"]{display:none!important}
+.dr-notice-stack:empty{display:none}
+.error-notice-page{font-family:var(--ui-font,system-ui,sans-serif)}
 /* Shared ingress quota: graphic metrics, logical alignment and native progress. */
 .panel-ui main .plan-quota-card{display:grid;gap:16px;min-width:0;box-sizing:border-box;margin:14px 0;padding:18px;border:1px solid #4a6083;border-radius:16px;background:radial-gradient(ellipse at 90% 0%,#384d7545,transparent 65%),linear-gradient(145deg,#1b2b46,#122035);color:#e8f2ff;box-shadow:0 5px 14px #05091733;text-align:start}
 .plan-quota-card .quota-heading{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:12px}

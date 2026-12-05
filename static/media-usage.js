@@ -77,8 +77,8 @@
       const url="/api/media-usage"+(!followToday&&input.value?"?day="+encodeURIComponent(input.value):"");
       const response=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(10000)});
       if(!response.ok)throw Error("usage");
-      const data=await response.json();if(token===seq)render(data);
-    }catch{if(token===seq)text("usage-status",tr("دریافت آمار ناموفق؛ اطلاعات قبلی حفظ شده است.","Refresh failed; previous values retained."))}
+      const data=await response.json();if(token===seq){render(data);window.DRestreamRecovered?.("media_usage");}
+    }catch{if(token===seq){const message=tr("دریافت آمار ناموفق؛ اطلاعات قبلی حفظ شده است.","Refresh failed; previous values retained.");text("usage-status",message);window.DRestreamIncident?.("media_usage",message);}}
   }
   input.addEventListener("change",()=>{followToday=!input.value||input.value===input.max;refresh()});
   by("usage-today").addEventListener("click",()=>{followToday=true;refresh()});

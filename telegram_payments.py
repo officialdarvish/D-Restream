@@ -239,7 +239,8 @@ def install_telegram(app,connect,box):
             meta=None
             if token:
                 try:meta=api(token,"getMe",{})
-                except Exception:error="Bot token could not be verified."
+                except Exception:
+                    abort(400,description="bot_token_invalid")
             if not error:
                 with connect() as db:
                     db.execute("BEGIN IMMEDIATE")

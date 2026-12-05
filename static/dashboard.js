@@ -15,7 +15,7 @@ function attach(url) {
   if (window.Hls && Hls.isSupported()) {
     player = new Hls({enableWorker:false, liveSyncDurationCount:3, maxBufferLength:12});
     player.on(Hls.Events.ERROR, (_, data) => {
-      if (data.fatal) { reset(); retryAfter = Date.now()+3000; state.textContent=local("اتصال مجدد پیش‌نمایش…","Reconnecting preview…"); }
+      if (data.fatal) { window.DRestreamIncident?.("preview_error",local("ارتباط پیش‌نمایش قطع شد.","Preview connection failed."));reset(); retryAfter = Date.now()+3000; state.textContent=local("اتصال مجدد پیش‌نمایش…","Reconnecting preview…"); }
     });
     player.loadSource(url); player.attachMedia(video);
     player.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(()=>{}));
@@ -25,13 +25,14 @@ function attach(url) {
     if(state) state.textContent=local("مرورگر از HLS پشتیبانی نمی‌کند.","HLS is not supported by this browser.");
   }
 }
+if(video)video.addEventListener("playing",()=>window.DRestreamRecovered?.("preview_error"));
 if(video) video.addEventListener("error", () => { if(current){ reset(); retryAfter=Date.now()+3000; } });
 const number = n => Number.isFinite(n) ? String(n) : "—";
 async function tick() {
   try {
     const response = await fetch("/api/status", {cache:"no-store", signal:AbortSignal.timeout(6000)});
     if (!response.ok) throw Error("status");
-    const s = await response.json();
+    const s = await response.json();window.DRestreamRecovered?.("stream_status");
     const live=document.getElementById("live-state");
     if(live) live.textContent=s.online===true?local("آنلاین","Online"):s.online===false?local("آفلاین","Offline"):local("نامشخص","Unknown");
     if(live) live.className=s.online===true?"good":"bad";
@@ -44,6 +45,9 @@ async function tick() {
         const labels={"tls":["خطای گواهی یا TLS","TLS/certificate error"],"closed":["قطع ارتباط با مقصد؛ آدرس و کلید استریم را بررسی کنید","Connection closed; verify destination URL and stream key"],"dns":["خطای DNS","DNS resolution error"],"timeout":["پایان مهلت اتصال","Connection timeout"],"authentication":["رد احراز هویت مقصد","Destination rejected authentication"],"codec":["کدک ناسازگار","Unsupported media codec"],"connection":["خطای شبکه","Network connection error"],"input":["خطای ورودی","Input stream error"],"unknown":["توقف FFmpeg","FFmpeg exited"],"stalled":["عدم پیشرفت ارسال","No media progress"],"start":["خطای اجرای FFmpeg","FFmpeg could not start"],"policy":["مقصد نامعتبر","Destination validation failed"]};
         const label=faUI?d.status:({"خاموش":"Disabled","انتظار ورودی":"Waiting for input","در انتظار اتصال":"Waiting to connect","ارسال فعال":"Sending","در حال اتصال":"Connecting","در حال تلاش مجدد":"Retrying"}[d.status]||d.status);
         const reason=Object.hasOwn(labels,d.error)?local(...labels[d.error]):"";
+        if(reason){window.DRestreamIncident?.("admin_relay:"+id+":"+d.error,reason);}else if(status.dataset.lastError){window.DRestreamRecovered?.("admin_relay:"+id+":"+status.dataset.lastError);}
+        if(status.dataset.lastError&&status.dataset.lastError!==d.error)window.DRestreamRecovered?.("admin_relay:"+id+":"+status.dataset.lastError);
+        status.dataset.lastError=reason?d.error:"";
         const profile=d.profile==="copy"?local("بدون تبدیل","Stream copy"):"";
         status.textContent=(reason?label+" · "+reason:label)+(profile?" · "+profile:"");
       }
@@ -52,6 +56,7 @@ async function tick() {
     if(state) state.textContent=s.preview?(Date.now()<retryAfter?local("اتصال مجدد پیش‌نمایش…","Reconnecting preview…"):local("پیش‌نمایش آماده است","Preview ready")):s.online?local("در حال آماده‌سازی تصویر…","Preparing preview…"):local("در انتظار ورودی OBS","Waiting for OBS input");
     if(video){ if(!s.preview) { if(current) reset(); } else attach(s.preview); }
   } catch {
+    window.DRestreamIncident?.("stream_status",local("دریافت وضعیت پخش ناموفق بود. اتصال را بررسی کنید.","Could not refresh stream status. Check your connection."));
     if(state) state.textContent=local("ارتباط با پنل قطع شده؛ تلاش مجدد…","Connection lost; retrying…");
     if(document.getElementById("fps")) document.getElementById("fps").textContent="— FPS";
     if(document.getElementById("kbps")) document.getElementById("kbps").textContent="— kbps";
@@ -79,7 +84,7 @@ document.querySelectorAll("[data-copy]").forEach(button => button.addEventListen
  const field=document.getElementById(button.dataset.copy);
  const status=document.getElementById("copy-state");
  try { await navigator.clipboard.writeText(field.value); status.textContent=local("کپی شد.","Copied."); }
- catch { status.textContent=local("کپی خودکار ممکن نیست؛ مقدار را دستی کپی کنید.","Copy manually."); }
+ catch { status.textContent=local("کپی خودکار ممکن نیست؛ مقدار را دستی کپی کنید.","Copy manually.");window.DRestreamNotice?.(status.textContent,"clipboard"); }
 }));
 document.getElementById("toggle-key")?.addEventListener("click", e => {
  const key=document.getElementById("ingest-key");

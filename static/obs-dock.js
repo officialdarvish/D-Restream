@@ -7,7 +7,7 @@
  const fmt=new Intl.NumberFormat(fa?"fa-IR-u-nu-latn":"en-US"),clock=new Intl.DateTimeFormat(fa?"fa-IR-u-nu-latn":"en-GB",{timeStyle:"short"});
  let revoked=false,lastSignature="";
  function setState(value){if(!Object.hasOwn(labels,value))value="unavailable";state.dataset.state=value;state.textContent=tr(...labels[value]);}
- function revoke(){revoked=true;out.textContent="—";setState("revoked");updated.textContent=tr("لینک جدید را از پنل بگیرید","Get a new link from the panel");if(frame)frame.remove();if(chat)chat.replaceChildren();if(chatState)chatState.textContent=updated.textContent;}
+ function revoke(){revoked=true;window.DRestreamIncident?.("dock_revoked",tr("لینک اختصاصی لغو شده است. لینک جدیدی بسازید.","The private link was revoked. Create a new link."));out.textContent="—";setState("revoked");updated.textContent=tr("لینک جدید را از پنل بگیرید","Get a new link from the panel");if(frame)frame.remove();if(chat)chat.replaceChildren();if(chatState)chatState.textContent=updated.textContent;}
  async function viewers(){
    if(revoked)return;
    let next=60000;
@@ -15,8 +15,8 @@
       if(r.status===404){revoke();return;}if(!r.ok)throw Error();
       const d=await r.json();if(revoked)return;
       out.textContent=Number.isSafeInteger(d.viewers)&&d.viewers>=0?fmt.format(d.viewers):"—";
-      setState(d.state);updated.textContent=d.updated?tr("آخرین دریافت: ","Updated: ")+clock.format(new Date(d.updated*1000)):tr("در انتظار آمار","Waiting for counts");if(d.state==="busy")next=10000;
-   }catch{if(!revoked){out.textContent="—";setState("unavailable");updated.textContent=tr("ارتباط ناموفق","Connection unavailable");}}
+      setState(d.state);if(["auth_error","rate_limit","unavailable"].includes(d.state))window.DRestreamIncident?.("dock_status",tr(...labels[d.state]));else window.DRestreamRecovered?.("dock_status");updated.textContent=d.updated?tr("آخرین دریافت: ","Updated: ")+clock.format(new Date(d.updated*1000)):tr("در انتظار آمار","Waiting for counts");if(d.state==="busy")next=10000;
+   }catch{if(!revoked){window.DRestreamIncident?.("dock_status",tr("دریافت آمار بینندگان ناموفق بود.","Could not refresh viewer counts."));out.textContent="—";setState("unavailable");updated.textContent=tr("ارتباط ناموفق","Connection unavailable");}}
    if(!revoked)setTimeout(viewers,next);
  }
  async function messages(){
@@ -24,7 +24,7 @@
    try{const r=await fetch(root.dataset.messagesUrl,{cache:"no-store",signal:AbortSignal.timeout(6000)});
      if(r.status===404){revoke();return;}if(!r.ok)throw Error();
      const data=await r.json();if(revoked)return;
-     const list=Array.isArray(data.messages)?data.messages:[];
+     window.DRestreamRecovered?.("dock_chat");const list=Array.isArray(data.messages)?data.messages:[];
      const sig=JSON.stringify(list.map(m=>m.event_id));
      if(sig!==lastSignature){
        const nearBottom=chat.scrollHeight-chat.scrollTop-chat.clientHeight<60,previousTop=chat.scrollTop;
@@ -39,7 +39,7 @@
        chat.replaceChildren(fragment);chat.scrollTop=nearBottom?chat.scrollHeight:previousTop;lastSignature=sig;
      }
      chatState.textContent=list.length?tr("دریافت پیام هر 3 ثانیه","Chat refreshes every 3 seconds"):tr("منتظر پیام جدید از Webhook؛ تنظیمات Kick را بررسی کنید.","Waiting for new webhook messages; check Kick settings.");
-   }catch{if(!revoked)chatState.textContent=tr("دریافت پیام ناموفق؛ تلاش مجدد","Chat unavailable; retrying");}
+   }catch{if(!revoked){chatState.textContent=tr("دریافت پیام ناموفق؛ تلاش مجدد","Chat unavailable; retrying");window.DRestreamIncident?.("dock_chat",chatState.textContent);}}
    if(!revoked)setTimeout(messages,3000);
  }
  viewers();messages();

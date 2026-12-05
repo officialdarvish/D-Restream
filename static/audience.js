@@ -15,7 +15,8 @@ async function refresh(){
      const card=cards[cursor++];let d;
      try{const r=await fetch("/api/audience/"+card.dataset.audience,{cache:"no-store",signal:AbortSignal.timeout(16000)});if(!r.ok)throw Error();d=await r.json();}catch{d={state:"unavailable",viewers:null};}
      const status=card.querySelector("[data-state]");status.textContent=labels[d.state]||labels.unavailable;status.dataset.state=d.state;
-     if(["auth_error","rate_limit","unavailable"].includes(d.state)&&card.dataset.lastError!==d.state){card.dataset.lastError=d.state;window.DRestreamNotice?.(labels[d.state],"audience:"+card.dataset.audience+":"+d.state);}else if(!["auth_error","rate_limit","unavailable"].includes(d.state)){delete card.dataset.lastError;}
+     if(card.dataset.lastError&&card.dataset.lastError!==d.state)window.DRestreamRecovered?.("audience:"+card.dataset.audience+":"+card.dataset.lastError);
+     if(["auth_error","rate_limit","unavailable"].includes(d.state)){card.dataset.lastError=d.state;window.DRestreamIncident?.("audience:"+card.dataset.audience+":"+d.state,labels[d.state]);}else delete card.dataset.lastError;
      const valid=Number.isSafeInteger(d.viewers)&&d.viewers>=0;
      card.querySelector("[data-viewers]").textContent=valid?num.format(d.viewers):"—";
      card.querySelector("[data-updated]").textContent=d.updated?tr("آخرین دریافت: ","Updated: ")+new Date(d.updated*1000).toLocaleTimeString(fa?"fa-IR-u-nu-latn":"en-GB"):"—";

@@ -165,9 +165,9 @@ def install_portal(app, connect, box, password, csrf_secret):
         if request.endpoint in public:
             return
         if not (g.admin or g.user):
-            if request.path.startswith("/api/") or request.path.startswith("/preview/"):
+            if request.path.startswith(("/api/","/preview/")) or request.accept_mimetypes.best=="application/json":
                 abort(401)
-            return redirect(url_for("login"))
+            return redirect(url_for("login",notice="session_expired") if sid else url_for("login"))
         if not g.admin and request.endpoint not in user_routes:
             abort(403)
         if request.method == "POST" and not hmac.compare_digest(request.form.get("csrf",""),g.csrf):

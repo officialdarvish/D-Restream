@@ -26,3 +26,6 @@ All application text uses local Noto Sans Arabic for fa and Noto Sans for en, wi
 
 ## Numeric display
 Use ASCII digits 0–9 in all first-party visible strings, prices, statistics, dates and live refreshes in both languages. Use `local_digits` for server-formatted values and `fa-IR-u-nu-latn` or `fa-IR-u-ca-persian-nu-latn` for Persian Intl formatting. Retain the Persian calendar, language, RTL and support for Persian/Arabic digits in user input. Do not rewrite user-generated chat, credentials, or third-party frames. Native browser date controls may use the browser/OS locale.
+
+## Unified errors
+All application failures use the localized shared `DRestreamNotice` component. Use `DRestreamIncident` and `DRestreamRecovered` for recurring polling and streaming failures; do not alert repeatedly during one incident. Error banners remain a no-JavaScript fallback and are suppressed after conversion to a notification. Keep field validation guidance and ordinary state indicators, never show raw exception messages or secrets. Preserve status codes, CSRF, native responses that reveal one-time tokens, and direct-navigation error fallback. Do not overlay errors on broadcast-only OBS viewer graphics or third-party frames.

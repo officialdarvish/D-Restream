@@ -89,6 +89,40 @@ def main():
                     assert page.locator("#usage-selected").inner_text()!="—"
                 assert not any(0x660<=ord(c)<=0x669 or 0x6f0<=ord(c)<=0x6f9 for c in page.locator("main").inner_text()),(view,lang)
                 count+=1
+        # Actual auth failures, dynamic form validation and JSON failure rendering.
+        for lang in ("fa","en"):
+            page.goto(f"http://127.0.0.1:{server.server_port}/auth-error-{lang}.html",wait_until="load")
+            assert page.locator(".dr-notice-stack .dr-notice").count()==1
+            assert not page.locator(".auth-card .auth-alert-error").is_visible()
+            page.locator(".dr-notice-close").click()
+            assert page.locator(".dr-notice-stack .dr-notice").count()==0
+            page.goto(f"http://127.0.0.1:{server.server_port}/store-none-{lang}.html",wait_until="load")
+            page.evaluate("""() => {
+                const f=document.createElement('form'); f.id='qa-notice-form'; f.method='post'; f.action='/admin/prices';
+                const i=document.createElement('input');i.name='test';i.required=true;f.append(i);
+                const b=document.createElement('button');b.textContent='Submit';f.append(b);document.querySelector('main').append(f);
+            }""")
+            page.wait_for_function("document.querySelector('#qa-notice-form').noValidate")
+            page.locator("#qa-notice-form button").click()
+            assert page.locator(".dr-notice-stack .dr-notice").count()==1
+            assert page.locator("#qa-notice-form input").evaluate("(el)=>document.activeElement===el")
+            page.locator(".dr-notice-close").click()
+            page.route("**/admin/prices",lambda route:route.fulfill(status=400,json={"error":"qa_error","message":"QA validation error","action":"/profile"}))
+            page.locator("#qa-notice-form input").fill("valid")
+            previous=page.url
+            page.locator("#qa-notice-form button").click()
+            page.locator(".dr-notice-stack .dr-notice-text p").filter(has_text="QA validation error").wait_for()
+            assert page.url==previous
+            assert page.locator(".dr-notice-action").get_attribute("href")=="/profile"
+            page.locator(".dr-notice-close").click()
+            page.unroute("**/admin/prices")
+            page.evaluate("window.DRestreamIncident('qa-incident','QA incident')")
+            page.locator(".dr-notice-close").click()
+            page.evaluate("window.DRestreamIncident('qa-incident','QA incident')")
+            assert page.locator(".dr-notice-stack .dr-notice").count()==0
+            page.evaluate("window.DRestreamRecovered('qa-incident');window.DRestreamIncident('qa-incident','QA incident')")
+            assert page.locator(".dr-notice-stack .dr-notice").count()==1
+        print("PASS: localized auth, form validation, AJAX error, dismissal and incident deduplication")
         browser.close()
     server.shutdown()
     print(f"PASS: {count} Chromium layouts, all plan states and both languages")

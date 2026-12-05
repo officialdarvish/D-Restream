@@ -16,22 +16,22 @@
  const num=n=>Number.isFinite(n)?format.format(n):"—";
  function state(el,value){if(!Object.hasOwn(labels,value))value="unknown";el.dataset.state=value;el.querySelector("span").textContent=tr(...labels[value]);}
  function reset(){if(!video)return;epoch++;if(player){player.destroy();player=null;}video.pause();video.removeAttribute("src");video.load();current=null;empty.hidden=false;}
- if(video){video.addEventListener("playing",()=>{empty.hidden=true});video.addEventListener("loadeddata",()=>{empty.hidden=true});video.addEventListener("error",reset);}
+ if(video){video.addEventListener("playing",()=>{empty.hidden=true;window.DRestreamRecovered?.("preview_error")});video.addEventListener("loadeddata",()=>{empty.hidden=true});video.addEventListener("error",reset);}
  async function attach(url){
    if(!video||current===url)return;
    reset();if(!url)return;
    current=url;const ticket=epoch;
    if(!window.Hls&&!video.canPlayType("application/vnd.apple.mpegurl")){
-     try{await loadHls()}catch{if(current===url&&ticket===epoch){current=null;empty.querySelector("span").textContent=tr("بارگذاری پلیر ناموفق؛ تلاش مجدد","Player load failed; retrying");}return;}
+     try{await loadHls()}catch{if(current===url&&ticket===epoch){current=null;empty.querySelector("span").textContent=tr("بارگذاری پلیر ناموفق؛ تلاش مجدد","Player load failed; retrying");window.DRestreamIncident?.("preview_error",tr("بارگذاری پیش‌نمایش ناموفق بود.","Could not load preview."));}return;}
      if(current!==url||ticket!==epoch||document.hidden)return;
    }
    if(window.Hls&&Hls.isSupported()){
      player=new Hls({enableWorker:false,liveSyncDurationCount:3,maxBufferLength:12});
-     player.on(Hls.Events.ERROR,(_,data)=>{if(data.fatal)reset()});
+     player.on(Hls.Events.ERROR,(_,data)=>{if(data.fatal){window.DRestreamIncident?.("preview_error",tr("ارتباط پیش‌نمایش قطع شد.","Preview connection failed."));reset()}});
      player.loadSource(url);player.attachMedia(video);
      player.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>{}));
    }else if(video.canPlayType("application/vnd.apple.mpegurl")){video.src=url;video.play().catch(()=>{});}
-   else{current=null;empty.querySelector("span").textContent=tr("مرورگر از HLS پشتیبانی نمی‌کند","Browser does not support HLS");}
+   else{current=null;empty.querySelector("span").textContent=tr("مرورگر از HLS پشتیبانی نمی‌کند","Browser does not support HLS");window.DRestreamIncident?.("preview_error",tr("مرورگر از HLS پشتیبانی نمی‌کند.","Browser does not support HLS."));}
  }
  function render(data){
    if(!admin&&data.quota)window.DRestreamQuota?.(data.quota);
@@ -54,8 +54,8 @@
  }
  async function refresh(){
    if(busy||document.hidden)return;busy=true;
-   try{const r=await fetch(admin?"/api/status":"/api/my-stream/outputs",{cache:"no-store",signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error();render(await r.json());}
-   catch{state(document.getElementById("overview-state"),"unknown");document.getElementById("overview-count").textContent="—";document.getElementById("overview-bitrate").textContent="—";for(const card of document.querySelectorAll("[data-overview-output]")){state(card.querySelector(".precision-output-state"),"unknown");card.querySelector(".precision-output-metrics").textContent="— FPS · — kbps";}document.getElementById("overview-updated").textContent=tr("ارتباط قطع شده","Connection unavailable");}
+   try{const r=await fetch(admin?"/api/status":"/api/my-stream/outputs",{cache:"no-store",signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error();render(await r.json());window.DRestreamRecovered?.("stream_status");}
+   catch{window.DRestreamIncident?.("stream_status",tr("دریافت وضعیت پخش ناموفق بود. اتصال را بررسی کنید.","Could not refresh stream status. Check your connection."));state(document.getElementById("overview-state"),"unknown");document.getElementById("overview-count").textContent="—";document.getElementById("overview-bitrate").textContent="—";for(const card of document.querySelectorAll("[data-overview-output]")){state(card.querySelector(".precision-output-state"),"unknown");card.querySelector(".precision-output-metrics").textContent="— FPS · — kbps";}document.getElementById("overview-updated").textContent=tr("ارتباط قطع شده","Connection unavailable");}
    finally{busy=false;clearTimeout(timer);if(!document.hidden)timer=setTimeout(refresh,5000)}
  }
  document.addEventListener("visibilitychange",()=>{clearTimeout(timer);if(document.hidden){if(current)reset();}else refresh()});
