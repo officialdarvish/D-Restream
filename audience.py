@@ -145,7 +145,7 @@ def init_audience(db):
         event_id TEXT NOT NULL, sender TEXT NOT NULL, content TEXT NOT NULL, received INTEGER NOT NULL,
         PRIMARY KEY(channel_id,event_id))""")
     db.execute("""CREATE TABLE IF NOT EXISTS audience_dock_attempts(
-        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, attempted INTEGER NOT NULL)""")
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, attempted INTEGER NOT NULL, nonce TEXT NOT NULL)""")
 
 def parse_channel(raw):
     if not isinstance(raw,str) or len(raw)>500 or any(ord(c)<33 for c in raw):raise ValueError("invalid URL")
@@ -307,13 +307,15 @@ def install_audience(app,connect,box):
             row=db.execute("SELECT platform,channel FROM audience_channels WHERE id=? AND user_id=?",(cid,uid)).fetchone()
             if not row:abort(404)
             if request.form.get("action")=="revoke":
+                db.execute("DELETE FROM audience_dock_attempts WHERE user_id=?",(uid,))
                 db.execute("DELETE FROM audience_docks WHERE channel_id=?",(cid,))
                 return redirect(url_for("audience",notice="dock_revoked"),303)
             if request.form.get("action")!="verify" or row["platform"] not in ("kick","twitch","youtube"):abort(400)
             now=int(time.time())
             old=db.execute("SELECT attempted FROM audience_dock_attempts WHERE user_id=?",(uid,)).fetchone()
             if old and now-old[0]<10:return redirect(url_for("audience",notice="dock_busy"),303)
-            db.execute("INSERT INTO audience_dock_attempts VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET attempted=excluded.attempted",(uid,now))
+            nonce=secrets.token_urlsafe(24)
+            db.execute("INSERT INTO audience_dock_attempts VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET attempted=excluded.attempted,nonce=excluded.nonce",(uid,now,nonce))
             prefix=row["platform"]+"_"
             encrypted={r["name"]:bytes(r["value"]) for r in db.execute("SELECT name,value FROM audience_credentials WHERE user_id=?",(uid,)) if r["name"].startswith(prefix)}
         if not SLOTS.acquire(blocking=False):return redirect(url_for("audience",notice="dock_busy"),303)
@@ -326,7 +328,8 @@ def install_audience(app,connect,box):
         with connect() as db:
             db.execute("BEGIN IMMEDIATE")
             latest={r["name"]:bytes(r["value"]) for r in db.execute("SELECT name,value FROM audience_credentials WHERE user_id=?",(uid,)) if r["name"].startswith(prefix)}
-            if latest!=encrypted or not db.execute("SELECT 1 FROM audience_channels WHERE id=? AND user_id=? AND platform=? AND channel=?",(cid,uid,row["platform"],row["channel"])).fetchone():
+            attempt=db.execute("SELECT nonce FROM audience_dock_attempts WHERE user_id=?",(uid,)).fetchone()
+            if not attempt or attempt[0]!=nonce or latest!=encrypted or not db.execute("SELECT 1 FROM audience_channels WHERE id=? AND user_id=? AND platform=? AND channel=?",(cid,uid,row["platform"],row["channel"])).fetchone():
                 return redirect(url_for("audience",notice="dock_failed"),303)
             token=secrets.token_urlsafe(32)
             db.execute("DELETE FROM audience_docks WHERE channel_id=?",(cid,))
