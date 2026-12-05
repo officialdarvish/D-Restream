@@ -101,3 +101,27 @@ class BillingTests(unittest.TestCase):
         self.assertEqual(history(db,1)[0]["upgrade_from"],"silver")
         with self.assertRaises(ValueError):new_order(db,1,"plan","bronze",0,"downgrade_order_nonce_123")
         db.close()
+
+
+    def test_ingress_quota_lifecycle(self):
+        from billing import quota_state,charge_plan_usage,activate_upgrade,activate_plan,GB
+        db=sqlite3.connect(":memory:");db.row_factory=sqlite3.Row
+        db.execute("CREATE TABLE users(id INTEGER PRIMARY KEY,subscription_start INTEGER,subscription_end INTEGER)")
+        init_billing(db)
+        db.execute("CREATE TABLE cluster_streams(user_id INTEGER)")
+        db.execute("CREATE TABLE cluster_destinations(id INTEGER,user_id INTEGER,enabled INTEGER)")
+        self.assertEqual([p["ingress_gb"] for p in PLANS.values()],[200,250,300,350])
+        db.execute("INSERT INTO users(id,plan,subscription_start,subscription_end) VALUES (1,'bronze',100,1000)")
+        self.assertEqual(quota_state(db,1),dict(total=200*GB,used=0,remaining=200*GB))
+        charge_plan_usage(db,1,160*GB,200)
+        self.assertEqual(quota_state(db,1)["remaining"],40*GB)
+        activate_upgrade(db,1,"gold","bronze",100,1000,200)
+        self.assertEqual(quota_state(db,1),dict(total=300*GB,used=160*GB,remaining=140*GB))
+        charge_plan_usage(db,1,141*GB,300)
+        self.assertEqual(quota_state(db,1)["remaining"],0)
+        activate_plan(db,1,"gold",300)
+        self.assertEqual(quota_state(db,1),dict(total=600*GB,used=301*GB,remaining=299*GB))
+        end=entitlement(db,1,300)[0]["subscription_end"]
+        activate_plan(db,1,"silver",end+1)
+        self.assertEqual(quota_state(db,1),dict(total=250*GB,used=0,remaining=250*GB))
+        db.close()
