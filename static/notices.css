@@ -44,3 +44,6 @@
 .plan-quota-card .quota-warning[hidden]{display:none!important}
 @media(max-width:650px){.panel-ui main .plan-quota-card{padding:12px;gap:12px}.plan-quota-card .quota-heading{grid-template-columns:36px minmax(0,1fr)}.plan-quota-card .quota-icon{width:36px;height:36px}.plan-quota-card .quota-buy{grid-column:1/-1;justify-self:start}.plan-quota-card .quota-values{gap:7px}.plan-quota-card .quota-metric{padding:8px;min-height:72px}.plan-quota-card .quota-metric strong{font-size:16px}}
 @media(max-width:390px){.plan-quota-card .quota-values{grid-template-columns:1fr}.plan-quota-card .quota-metric{min-height:0;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}.plan-quota-card .quota-metric strong{text-align:end}}
+
+html[dir="rtl"] .plan-quota-card .quota-metric strong{text-align:right}
+@media(max-width:390px){html[dir="rtl"] .plan-quota-card .quota-metric strong{text-align:left}}

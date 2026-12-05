@@ -22,7 +22,7 @@
 .premium-plans .current-label.is-current{background:color-mix(in srgb,var(--glow) 23%,#141e30);border-color:var(--edge)}
 .premium-plans .membership-art{height:144px;min-height:144px;width:100%;display:grid;place-items:center;margin:0}
 .premium-plans .membership-art img{width:144px;height:144px;max-width:100%;object-fit:contain;filter:drop-shadow(0 5px 9px color-mix(in srgb,var(--glow) 22%,transparent))}
-.premium-plans .membership-card h2{color:#f7f5fb;font-size:clamp(17px,1.35vw,22px);line-height:1.55;min-height:36px;margin:0;display:grid;place-items:center}
+.premium-plans .membership-card h2{color:#f7f5fb;font-size:clamp(17px,1.35vw,22px);line-height:1.55;min-height:70px;margin:0;display:grid;place-items:center}
 .premium-plans .plan-price{min-height:65px;display:grid;align-content:center;justify-items:center;gap:2px;font-size:clamp(21px,1.8vw,27px);line-height:1.35;font-variant-numeric:tabular-nums}
 .premium-plans .plan-price small{font-size:12px;margin:0}
 .premium-plans .rank-quota,.premium-plans .rank-bitrate,.premium-plans .plan-output{display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;gap:8px;min-width:0;text-align:start;padding:9px 10px;border:1px solid color-mix(in srgb,var(--edge) 42%,#34445c);border-radius:11px;background:#101b2e}
@@ -53,3 +53,5 @@
 .scope-nodes{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;min-height:28px}.scope-nodes span{padding:5px 8px;border:1px solid #506583;border-radius:7px;background:#1a2c46;font-size:12px;overflow-wrap:anywhere}.scoped-package{text-align:center}.scoped-package .traffic-symbol{margin-inline:auto}.traffic-empty{grid-column:1/-1;text-align:center;padding:36px 16px}.traffic-empty .traffic-symbol{margin:0 auto 12px}.scoped-grants{margin-bottom:16px}
 @media(max-width:650px){.package-fields,.package-node-grid{grid-template-columns:1fr}.panel-ui main .premium-store-header{padding:15px}}
 @media(prefers-reduced-motion:reduce){.traffic-plus{transition:none}}
+
+html[dir="rtl"] .premium-plans .rank-quota strong{text-align:right}
