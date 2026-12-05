@@ -212,7 +212,7 @@ def main():
                     ready.discard(path);kick(row)
             reconcile(desired,ready)
             with LOCK:
-                status=dict(metrics,ready=media_ready,master_connected=time.monotonic()-last_contact<20,capacity=conf["capacity"],users=[{"id":s["id"],"username":s["username"]} for k,s in desired.items() if k in ready],outputs=len(jobs))
+                status=dict(metrics,ready=media_ready,master_connected=bool(last_contact and time.monotonic()-last_contact<20),admission_open=admission_open,capacity=conf["capacity"],users=[{"id":s["id"],"username":s["username"]} for k,s in desired.items() if k in ready],outputs=len(jobs))
         except Exception:
             with LOCK:
                 allowed={};last_contact=0;admission_open=False;status={"ready":False,"users":[]}
