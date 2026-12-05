@@ -227,4 +227,4 @@
 /* Velocity: reduce unnecessary rendering cost; preserve visual hierarchy. */
 .panel-ui .sidebar-modern,.panel-ui main :is(section,.glass,.audience-card,.membership-card){backdrop-filter:none;-webkit-backdrop-filter:none}
 .panel-ui .precision-welcome-art svg,.panel-ui .usage-line-chart{filter:none}
-@supports(content-visibility:auto){.panel-ui main :is(.transaction-record,.user-record,.destination-record){content-visibility:auto;contain-intrinsic-size:auto 90px}}
+@supports(content-visibility:auto){.panel-ui main :is(.transaction-record){content-visibility:auto;contain-intrinsic-size:auto 90px}}
