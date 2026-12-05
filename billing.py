@@ -9,6 +9,7 @@ PLANS={
  "platinum":dict(fa="پلاتینیوم",en="Platinum",outputs=5,price=550000)}
 TRAFFIC={10:60000,20:100000,30:150000,40:190000,50:230000,60:270000,80:360000,100:450000,150:675000,200:900000}
 PERIOD=30*86400
+UPGRADE_GIFT=2*86400
 def init_billing(db):
     cols={r["name"] for r in db.execute("PRAGMA table_info(users)")}
     for name,decl in (("plan","TEXT"),("traffic_gb","INTEGER NOT NULL DEFAULT 0"),("traffic_bytes","INTEGER NOT NULL DEFAULT 0 CHECK(traffic_bytes>=0)")):
@@ -65,6 +66,33 @@ def catalog(db):
     prices={r["product"]:r["price"] for r in db.execute("SELECT product,price FROM billing_prices")}
     return {k:dict(v,price=prices.get(k,v["price"])) for k,v in PLANS.items()}, {k:prices.get("gb:"+str(k),v) for k,v in TRAFFIC.items()}
 
+def plan_quote(row,limit,plans,target):
+    """Full catalog price difference; no proration or downgrade credit."""
+    if target not in plans:raise ValueError("unknown plan")
+    price=plans[target]["price"]
+    if not limit:return dict(action="buy",amount=price,gift=0)
+    current=row["plan"]
+    if current==target:return dict(action="renew",amount=price,gift=0)
+    if plans[target]["outputs"]<=plans[current]["outputs"]:
+        return dict(action="downgrade",amount=None,gift=0)
+    difference=price-plans[current]["price"]
+    if difference<=0:return dict(action="unavailable",amount=None,gift=0)
+    return dict(action="upgrade",amount=difference,gift=2)
+
+def activate_upgrade(db,uid,target,source,start,end,now):
+    row,_=entitlement(db,uid,now)
+    if (not row or source not in PLANS or target not in PLANS
+            or PLANS[target]["outputs"]<=PLANS[source]["outputs"]
+            or row["plan"]!=source or row["subscription_start"]!=start
+            or row["subscription_end"] is None or row["subscription_end"]<end):
+        raise ValueError("upgrade account changed")
+    # Honor the paid quote even if manual review happens after expiry.
+    # An admin extension to the same subscription is preserved.
+    new_end=max(now,row["subscription_end"])+UPGRADE_GIFT
+    db.execute("UPDATE users SET plan=?,subscription_start=?,subscription_end=? WHERE id=?",
+        (target,start if row["subscription_end"]>now else now,new_end,uid))
+    return new_end
+
 def activate_plan(db,uid,plan,now):
     row,limit=entitlement(db,uid,now)
     if limit and row["plan"]!=plan:raise ValueError("active_plan")
@@ -91,7 +119,9 @@ def install_billing(app,connect):
             row,limit=entitlement(db,uid)
             plans,traffic=catalog(db)
             ready=traffic_ready(db)
-        return render_template("billing.html",page=kind,account=row,limit=limit,plans=plans,traffic=traffic,traffic_ready=ready,nonce=secrets.token_urlsafe(24),notice=request.args.get("notice",""))
+            quotes={k:plan_quote(row,limit,plans,k) for k in plans}
+            pending=db.execute("SELECT id FROM payment_orders WHERE user_id=? AND kind='plan' AND status IN ('awaiting','pending') ORDER BY id LIMIT 1",(uid,)).fetchone()
+        return render_template("billing.html",quotes=quotes,pending_plan=pending,page=kind,account=row,limit=limit,plans=plans,traffic=traffic,traffic_ready=ready,nonce=secrets.token_urlsafe(24),notice=request.args.get("notice",""))
     @app.get("/subscriptions")
     def subscriptions():return page("subscriptions")
     @app.get("/traffic")
