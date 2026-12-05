@@ -722,13 +722,35 @@ class PortalTest(unittest.TestCase):
             self.assertFalse(node["selectable"])
             self.assertFalse(node["full"])
             self.assertTrue(node["bandwidth_limited"])
-            self.assertEqual(self.client.post("/my-stream/allocate",base_url=self.base,data={"csrf":csrf,"node":str(node_id)}).status_code,409)
+            for lang in ("fa","en"):
+                result=self.client.post("/my-stream/allocate?lang="+lang,base_url=self.base,data={"csrf":csrf,"node":str(node_id)},headers={"Accept":"application/json"})
+                self.assertEqual(result.status_code,409)
+                self.assertEqual(result.json["error"],"node_unavailable")
+                self.assertIn("سرور" if lang=="fa" else "server",result.json["message"])
+            result=self.client.post("/my-stream/allocate?lang=fa",base_url=self.base,data={"csrf":csrf,"node":str(node_id)})
+            self.assertEqual(result.status_code,409)
+            self.assertIn('role="alert"',result.get_data(as_text=True))
+            self.assertNotIn("A conflict happened",result.get_data(as_text=True))
             self.assertEqual(self.client.post("/api/cluster/poll",base_url=self.base,headers=headers,json={"rx":10,"tx":10,"cpu":52,"ram":10,"ready":True,"active":[],"max_outputs":5,"meter_version":1}).status_code,200)
             self.assertEqual(self.client.post("/my-stream/allocate",base_url=self.base,data={"csrf":csrf,"node":str(node_id)}).status_code,303)
             self.assertEqual(self.client.get("/my-stream",base_url=self.base).status_code,200)
             r=self.client.post("/api/cluster/poll",base_url=self.base,headers=headers,json={"rx":10,"tx":10,"cpu":52,"ram":10,"ready":True,"active":[],"max_outputs":5,"meter_version":1})
             self.assertEqual(len(r.get_json()["streams"]),1)
             self.assertEqual(r.get_json()["streams"][0]["username"],"allocuser")
+            self.assertEqual(r.json["streams"][0]["remaining_bytes"],350*10**9)
+            self.assertTrue(r.json["streams"][0]["metered"])
+            uid=r.json["streams"][0]["id"]
+            payload={"rx":10,"tx":10,"cpu":52,"ram":10,"ready":True,"active":[uid],"max_outputs":5,"meter_version":1,
+                     "usage":[{"uid":uid,"session":"c"*36,"bytes":350*10**9}]}
+            r=self.client.post("/api/cluster/poll",base_url=self.base,headers=headers,json=payload)
+            self.assertEqual(r.status_code,200)
+            self.assertEqual(r.json["streams"],[])
+            result=self.client.get("/api/my-stream/outputs",base_url=self.base).json
+            self.assertTrue(result["quota_exhausted"])
+            self.assertEqual(result["quota"]["remaining"],0)
+            r=self.client.post("/my-stream/allocate?lang=en",base_url=self.base,data={"csrf":csrf,"node":str(node_id)},headers={"Accept":"application/json"})
+            self.assertEqual(r.status_code,409)
+            self.assertEqual(r.json["error"],"quota_exhausted")
         finally:
             self.client.post("/api/cluster/remove",base_url=self.base,headers=headers,json={})
         self.assertEqual(self.client.post("/api/cluster/poll",base_url=self.base,headers=headers,json={}).status_code,401)
