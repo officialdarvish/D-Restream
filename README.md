@@ -439,7 +439,8 @@ authenticated-page design layer: page headers, navigation, spacing,
 cards, controls, forms, tables, dialogs, status chips and responsive
 layouts. The home dashboard adds a graphical welcome surface, a live
 input/output summary, admin-only HLS preview, and per-destination cards.
-Existing traffic history, date filter and 10-minute refresh are retained.
+Existing traffic history, date filter and 10-minute refresh are retained;
+the chart uses two measured line series with gaps for unavailable dates.
 Live status uses the existing role-scoped APIs, not sample statistics.
 Customer dashboards do not expose the shared administrator preview or
 stream credentials. No fake activity feed or unsupported quota metrics
