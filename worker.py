@@ -1,5 +1,5 @@
 """Authorized relay worker. No inbound management socket beyond loopback."""
-import json, os, re, secrets, time, threading, subprocess, urllib.request, urllib.error, ipaddress, socket, hashlib, hmac, base64
+import json, os, re, secrets, time, threading, subprocess, urllib.request, urllib.error, ipaddress, socket, hashlib, hmac, base64, ssl
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
@@ -20,6 +20,17 @@ output_pending={}
 output_errors={}
 api_secret=""
 reader_secret=""
+
+def poll_error_category(exc):
+    # Never log exception strings, URLs, credentials or response bodies.
+    if isinstance(exc,urllib.error.HTTPError):return "http_"+str(exc.code)
+    cause=exc.reason if isinstance(exc,urllib.error.URLError) else exc
+    if isinstance(cause,ssl.SSLError):return "tls"
+    if isinstance(cause,socket.gaierror):return "dns"
+    if isinstance(cause,TimeoutError):return "timeout"
+    if isinstance(cause,ConnectionError):return "connection"
+    if isinstance(exc,(ValueError,KeyError,TypeError)):return "invalid_response"
+    return "transport"
 
 def call(url, data=None, token=None, timeout=4):
     headers={"Content-Type":"application/json"}
@@ -164,6 +175,7 @@ def main():
     server=ThreadingHTTPServer(("127.0.0.1",19090),Handler)
     threading.Thread(target=server.serve_forever,daemon=True).start()
     prev=sample(iface)
+    poll_error=None
     while True:
         time.sleep(5)
         try:
@@ -193,7 +205,12 @@ def main():
                     allowed=desired;last_contact=time.monotonic()
                     admission_open=result.get("admission_open",True) is True
                 metrics["load"]=result.get("load")
-            except Exception:
+                if poll_error:print("Master poll recovered",flush=True)
+                poll_error=None
+            except Exception as exc:
+                category=poll_error_category(exc)
+                if poll_error!=category:print("Master poll failed: "+category,flush=True)
+                poll_error=category
                 with LOCK:
                     admission_open=False
                     if time.monotonic()-last_contact>=20: allowed={}
@@ -212,7 +229,7 @@ def main():
                     ready.discard(path);kick(row)
             reconcile(desired,ready)
             with LOCK:
-                status=dict(metrics,ready=media_ready,master_connected=bool(last_contact and time.monotonic()-last_contact<20),admission_open=admission_open,capacity=conf["capacity"],users=[{"id":s["id"],"username":s["username"]} for k,s in desired.items() if k in ready],outputs=len(jobs))
+                status=dict(metrics,ready=media_ready,master_error=poll_error,master_connected=bool(last_contact and time.monotonic()-last_contact<20),admission_open=admission_open,capacity=conf["capacity"],users=[{"id":s["id"],"username":s["username"]} for k,s in desired.items() if k in ready],outputs=len(jobs))
         except Exception:
             with LOCK:
                 allowed={};last_contact=0;admission_open=False;status={"ready":False,"users":[]}

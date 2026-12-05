@@ -6,8 +6,6 @@ import re
 import secrets
 import time
 from urllib.parse import urlsplit
-from flask import abort, g, jsonify, redirect, render_template, request, url_for
-from error_notices import form_failure
 
 MAX_OUTPUTS=5
 LOAD_LIMIT=80
@@ -200,6 +198,10 @@ def customer_health(db,uid,now):
     return result
 
 def install_cluster(app, connect, box):
+    # The host worker imports this module for URL validation only. Keep web-only
+    # dependencies inside the panel route registration, not the native runtime.
+    from flask import abort, g, jsonify, redirect, render_template, request, url_for
+    from error_notices import form_failure
     from billing import entitlement
     def node_auth(db):
         match=re.fullmatch(r"Bearer ([0-9]{1,12})\.([A-Za-z0-9_-]{40,100})",request.headers.get("Authorization",""))

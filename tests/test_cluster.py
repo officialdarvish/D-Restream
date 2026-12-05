@@ -134,3 +134,27 @@ class ClusterTest(unittest.TestCase):
             self.assertFalse(safe_output(url,"twitch"))
         with patch("worker.socket.getaddrinfo",return_value=[(2,1,6,"",("127.0.0.1",0))]):
             self.assertFalse(safe_output(url,"aparat"))
+
+    def test_native_worker_bundle_imports_without_panel_dependencies(self):
+        import pathlib,shutil,subprocess,sys,tempfile
+        root=pathlib.Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as directory:
+            for name in ("worker.py","node_agent.py","cluster.py","relay_engine.py"):
+                shutil.copyfile(root/name,pathlib.Path(directory)/name)
+            result=subprocess.run([sys.executable,"-B","-S","-c","import worker; from cluster import domain_ok; assert domain_ok('node.example.com')"],cwd=directory,capture_output=True,text=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stderr)
+
+    def test_worker_master_poll_diagnostics_are_sanitized(self):
+        import socket,ssl,urllib.error
+        from worker import poll_error_category
+        for exc,expected in (
+            (urllib.error.HTTPError("https://secret.example.com",401,"secret",{},None),"http_401"),
+            (urllib.error.HTTPError("https://secret.example.com",500,"secret",{},None),"http_500"),
+            (urllib.error.URLError(socket.gaierror("secret")),"dns"),
+            (urllib.error.URLError(ssl.SSLError("secret")),"tls"),
+            (TimeoutError("secret"),"timeout"),
+            (ConnectionRefusedError("secret"),"connection"),
+            (ValueError("secret"),"invalid_response"),
+            (RuntimeError("secret"),"transport"),
+        ):
+            self.assertEqual(poll_error_category(exc),expected)
