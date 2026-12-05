@@ -24,6 +24,8 @@ DETAILS={
     "quota_exhausted":(409,"سهمیه ترافیک ورودی اشتراک تمام شده است. برای ادامه پخش اشتراک را تمدید یا ارتقا دهید.","Your subscription ingress quota is exhausted. Renew or upgrade your subscription to continue.","/subscriptions"),
     "subscription_required":(403,"برای این عملیات اشتراک فعال لازم است.","An active subscription is required for this operation.","/subscriptions"),
     "destination_limit":(409,"تعداد مقصدهای مجاز پلن شما تکمیل است. یک مقصد را حذف یا اشتراک را ارتقا دهید.","Your plan's destination limit has been reached. Remove a destination or upgrade your subscription.","/my-destinations"),
+    "aparat_server":(400,"آدرس سرور آپارات معتبر نیست. آدرس RTMP را از داشبورد آپارات کپی کنید؛ نمونه: rtmp://rtmp.cdn.asset.aparat.com:443/event","Invalid Aparat server URL. Copy the RTMP address from Aparat; example: rtmp://rtmp.cdn.asset.aparat.com:443/event","/my-destinations"),
+    "aparat_key":(400,"کلید استریم آپارات خالی یا دارای نویسه نامعتبر است. فقط Stream Key را کپی کنید، نه آدرس کامل سرور.","The Aparat stream key is empty or contains an unsupported character. Copy only the Stream Key, not the full server URL.","/my-destinations"),
     "destination_invalid":(400,"پلتفرم، آدرس سرور یا کلید استریم معتبر نیست. اطلاعات رسمی مقصد را بررسی کنید.","The platform, server URL or stream key is invalid. Check the official destination details.","/my-destinations"),
     "order_conflict":(409,"وضعیت سفارش تغییر کرده یا قبلاً بررسی شده است. فهرست تراکنش‌ها را تازه‌سازی کنید.","The order has changed or was already reviewed. Refresh the transaction list.","/transactions"),
 }
@@ -39,6 +41,7 @@ def install_errors(app):
         detail=DETAILS.get(error.description) if isinstance(error.description,str) else None
         if detail and detail[0]==status:
             _,fa,en,back=detail;code=error.description
+        if back=="/my-destinations" and getattr(g,"admin",False):back="/manage/destinations"
         message=en if lang=="en" else fa
         response=error.get_response()
         if request.path.startswith(("/api/","/preview/")) or request.accept_mimetypes.best=="application/json":
