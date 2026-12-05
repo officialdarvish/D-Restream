@@ -141,7 +141,7 @@ def handle(connect,box,token,update):
             p=plans[plan_choice];quote=plan_quote(acct,limit,plans,plan_choice)
             if quote["amount"] is None:return render(token,tid,"این پلن در حال حاضر قابل خرید نیست.",[[link("پنل اشتراک",site+"/subscriptions")]],mid,back="plans")
             term="حفظ اعتبار باقی‌مانده + ۲ روز هدیه" if quote["action"]=="upgrade" else "۳۰ روز"
-            text=f"{TIER_ICONS[plan_choice]} اشتراک {p['fa']}\n\nاعتبار: {term}\nمقصد هم‌زمان: {p['outputs']}\nمبلغ: {money(quote['amount'])}\n\n🌍 سهمیه ورودی پلن: {p['ingress_gb']} GB"
+            text=f"{TIER_ICONS[plan_choice]} اشتراک {p['fa']}\n\nاعتبار: {term}\nمقصد هم‌زمان: {p['outputs']}\nمبلغ: {money(quote['amount'])}\n\n🌍 سهمیه ورودی پلن: {p['ingress_gb']} GB\nبیت‌ریت بدون سقف ثابت"
             path="/subscriptions";buy="buy:"+plan_choice+":"+str(quote["amount"]);back="plans"
         else:
             gb=int(volume_choice);text=f"📦 بسته ترافیک ایران\n\nحجم: {gb} GB\nمبلغ: {money(traffic[gb])}"
