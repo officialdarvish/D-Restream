@@ -95,7 +95,7 @@ def node_pressure(db,row,now,reserved=None):
     if used is None:return None
     return max(row["cpu"],row["ram"],100*used/row["capacity"])
 def traffic_allowed(row,balance):
-    return row["traffic_mode"]!="iran" or (row["meter_version"]>=1 and balance>0)
+    return row["meter_version"]>=1 and (row["traffic_mode"]!="iran" or balance>0)
 def candidates(db,now,outputs=2,balance=0,rows=None,reserved=None):
     if rows is None:rows=db.execute("SELECT * FROM nodes WHERE domain IS NOT NULL AND relay_ready=1 AND maintenance=0 AND last_seen>?",(now-20,)).fetchall()
     reserved=reservations(db,now) if reserved is None else reserved
@@ -228,12 +228,15 @@ def install_cluster(app, connect, box):
             streams=[]
             for row in db.execute("SELECT s.*,u.username FROM cluster_streams s JOIN users u ON u.id=s.user_id WHERE s.node_id=? AND s.expires>?",(nid,now)):
                 account,limit=entitlement(db,row["user_id"],now)
-                if node["traffic_mode"]=="iran" and (data.get("meter_version")!=1 or account["traffic_bytes"]<=0):
-                    db.execute("DELETE FROM cluster_streams WHERE user_id=?",(row["user_id"],))
-                    continue
                 if not limit or limit>(5 if data.get("max_outputs")==5 else 3):continue
+                from billing import quota_state
+                remaining=quota_state(db,row["user_id"],account)["remaining"]
+                if node["traffic_mode"]=="iran":remaining=min(remaining,account["traffic_bytes"])
+                if data.get("meter_version")!=1 or remaining<=0:
+                    db.execute("UPDATE cluster_streams SET active=0 WHERE user_id=?",(row["user_id"],))
+                    continue
                 targets=[{"id":r["id"],"url":box.decrypt(r["target"]).decode(),"platform":r["platform"]} for r in db.execute("SELECT id,target,platform FROM cluster_destinations WHERE user_id=? AND enabled=1 ORDER BY id LIMIT ?",(row["user_id"],limit))]
-                streams.append(dict(id=row["user_id"],username=row["username"],key=box.decrypt(row["secret"]).decode(),targets=targets,metered=node["traffic_mode"]=="iran",remaining_bytes=account["traffic_bytes"] if node["traffic_mode"]=="iran" else None))
+                streams.append(dict(id=row["user_id"],username=row["username"],key=box.decrypt(row["secret"]).decode(),targets=targets,metered=True,remaining_bytes=remaining))
         return jsonify(streams=streams,media_usage_version=1)
 
     @app.post("/api/cluster/domain")
@@ -260,7 +263,11 @@ def install_cluster(app, connect, box):
     def customer_output_status():
         if not g.user or g.admin:abort(403)
         with connect() as db:
-            return jsonify(destinations=customer_health(db,g.user["id"],int(time.time())))
+            from billing import quota_state
+            uid=g.user["id"];now=int(time.time())
+            account,limit=entitlement(db,uid,now)
+            quota=quota_state(db,uid,account) if limit else dict(total=0,used=0,remaining=0)
+            return jsonify(destinations=customer_health(db,uid,now),quota=quota,quota_exhausted=bool(limit and not quota["remaining"]))
 
     @app.get("/my-stream")
     def my_stream():
@@ -274,10 +281,12 @@ def install_cluster(app, connect, box):
         if not g.user or g.admin: abort(403)
         with connect() as db:
             row=db.execute("SELECT s.*,n.domain,n.name AS node_name,n.traffic_mode,n.relay_ready,n.maintenance,n.ingest_port,COALESCE(n.last_seen,0) AS last_seen FROM cluster_streams s JOIN nodes n ON n.id=s.node_id WHERE user_id=? AND expires>?",(g.user["id"],int(time.time()))).fetchone()
-            _,limit=entitlement(db,g.user["id"])
+            from billing import quota_state
+            account,limit=entitlement(db,g.user["id"])
+            quota=quota_state(db,g.user["id"],account) if limit else dict(total=0,used=0,remaining=0)
             if not limit:row=None
             outputs=db.execute("SELECT id,platform,enabled,name FROM cluster_destinations WHERE user_id=? ORDER BY id",(g.user["id"],)).fetchall()
-        return render_template("cluster.html",page=page,assignment=row,key=box.decrypt(row["secret"]).decode() if row and page=="my_stream" else "",outputs=outputs,limit=limit,now=int(time.time()),customer_platforms=CUSTOMER_PLATFORMS)
+        return render_template("cluster.html",quota=quota,page=page,assignment=row,key=box.decrypt(row["secret"]).decode() if row and page=="my_stream" else "",outputs=outputs,limit=limit,now=int(time.time()),customer_platforms=CUSTOMER_PLATFORMS)
 
     @app.post("/my-stream/allocate")
     def allocate_stream():
@@ -289,19 +298,22 @@ def install_cluster(app, connect, box):
             db.execute("BEGIN IMMEDIATE")
             db.execute("DELETE FROM cluster_streams WHERE expires<=?",(now,))
             account,limit=entitlement(db,uid,now)
-            if not limit:return redirect(url_for("subscriptions"),303)
+            if not limit:abort(403,description="subscription_required")
+            from billing import quota_state
+            if not quota_state(db,uid,account)["remaining"]:abort(409,description="quota_exhausted")
             old=db.execute("SELECT * FROM cluster_streams WHERE user_id=?",(uid,)).fetchone()
             if old:
                 # A lease is sticky; never silently move a broadcast.
                 node=db.execute("SELECT * FROM nodes WHERE id=?",(old["node_id"],)).fetchone()
-                if not node or node["maintenance"] or not node["relay_ready"] or not node["last_seen"] or now-node["last_seen"]>=20 or node["worker_outputs"]<limit or not traffic_allowed(node,account["traffic_bytes"]):abort(409)
+                if desired not in ("auto",str(old["node_id"])):abort(409,description="server_assigned")
+                if not node or node["maintenance"] or not node["relay_ready"] or not node["last_seen"] or now-node["last_seen"]>=20 or node["worker_outputs"]<limit or not traffic_allowed(node,account["traffic_bytes"]):abort(409,description="assigned_unavailable")
                 if desired in ("auto",str(old["node_id"])):
                     db.execute("UPDATE cluster_streams SET expires=? WHERE user_id=?",(now+LEASE,uid))
                     return redirect(url_for("my_stream"),303)
-                abort(409)
+                abort(409,description="server_assigned")
             rows=candidates(db,now,limit,account["traffic_bytes"])
             if desired!="auto": rows=[r for r in rows if str(r["id"])==desired]
-            if not rows: abort(409)
+            if not rows: abort(409,description="node_unavailable")
             nid=rows[0]["id"]
             db.execute("INSERT INTO cluster_streams(user_id,node_id,secret,expires) VALUES (?,?,?,?)",(uid,nid,box.encrypt(secrets.token_urlsafe(32).encode()),now+LEASE))
             db.execute("UPDATE users SET preferred_node=? WHERE id=?",(nid,uid))
@@ -319,14 +331,14 @@ def install_cluster(app, connect, box):
         if not g.user or g.admin: abort(403)
         platform=request.form.get("platform","")
         name=request.form.get("name","").strip()
-        if len(name)>80 or any(ord(c)<32 or ord(c)==127 for c in name):abort(400)
+        if len(name)>80 or any(ord(c)<32 or ord(c)==127 for c in name):abort(400,description="destination_invalid")
         try: target=output_url(platform,request.form.get("server",""),request.form.get("key",""))
-        except (ValueError,TypeError): abort(400)
+        except (ValueError,TypeError): abort(400,description="destination_invalid")
         with connect() as db:
             db.execute("BEGIN IMMEDIATE")
             _,limit=entitlement(db,g.user["id"])
-            if not limit:abort(403)
-            if db.execute("SELECT count(*) FROM cluster_destinations WHERE user_id=?",(g.user["id"],)).fetchone()[0]>=limit: abort(409)
+            if not limit:abort(403,description="subscription_required")
+            if db.execute("SELECT count(*) FROM cluster_destinations WHERE user_id=?",(g.user["id"],)).fetchone()[0]>=limit: abort(409,description="destination_limit")
             db.execute("INSERT INTO cluster_destinations(user_id,platform,target,name) VALUES (?,?,?,?)",(g.user["id"],platform,box.encrypt(target.encode()),name))
         return redirect(url_for("user_destinations"),303)
 
@@ -362,7 +374,7 @@ def install_cluster(app, connect, box):
             if action=="enable":
                 _,limit=entitlement(db,g.user["id"])
                 if not limit:abort(403)
-                if db.execute("SELECT count(*) FROM cluster_destinations WHERE user_id=? AND enabled=1 AND id!=?",(g.user["id"],i)).fetchone()[0]>=limit:abort(409)
+                if db.execute("SELECT count(*) FROM cluster_destinations WHERE user_id=? AND enabled=1 AND id!=?",(g.user["id"],i)).fetchone()[0]>=limit:abort(409,description="destination_limit")
             if action=="delete": result=db.execute("DELETE FROM cluster_destinations WHERE id=? AND user_id=?",(i,g.user["id"]))
             elif action in ("enable","disable"): result=db.execute("UPDATE cluster_destinations SET enabled=? WHERE id=? AND user_id=?",(int(action=="enable"),i,g.user["id"]))
             else: abort(404)
