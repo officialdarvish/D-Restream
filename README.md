@@ -499,3 +499,16 @@ chart CSS is loaded only on home; the new visual CSS only on the two pages.
 Expensive backdrop blur is removed from common panel surfaces. No new
 third-party dependency. Browser speed improvements are not measured yet;
 verify in DevTools on the deployed server.
+
+
+## v0.8.24 — subscription upgrades
+Active members can upgrade to a higher output tier for the full current
+catalog price difference (not prorated). The quote is stored on the order;
+prices are determined server-side. On owner approval, remaining time is
+preserved and exactly two bonus days are granted once. If approval occurs
+after expiry and the original subscription is unchanged, the two bonus days
+start at approval. A changed source subscription requires manual review.
+Renewals retain their 30-day term. Lower tiers can be purchased after expiry;
+no automatic downgrade or refund. Only one open plan order per customer is
+allowed; existing historical orders remain available. Orders and journal
+entries retain their existing plan classification for financial reports.
