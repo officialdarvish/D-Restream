@@ -124,7 +124,23 @@ def install_portal(app, connect, box, password, csrf_secret):
 
     @app.context_processor
     def portal_context():
-        return dict(tr=tr, lang=getattr(g,"lang","fa"), admin=getattr(g,"admin",False),
+        # Use the same entitlement rules as the account dashboard. Admin
+        # destinations are shared, so do not present a fictitious paid plan.
+        sidebar_account = None
+        user = getattr(g,"user",None)
+        if user is not None:
+            if getattr(g,"admin",False):
+                sidebar_account=dict(management=True,active=True,days=None,
+                                     limit=app.config["ADMIN_MAX_DESTINATIONS"],plan=None)
+            else:
+                from billing import entitlement, PLANS
+                now=int(time.time())
+                with connect() as db:
+                    row,limit=entitlement(db,user["id"],now)
+                sidebar_account=dict(management=False,active=bool(limit),
+                    days=math.ceil(max(0,row["subscription_end"]-now)/86400) if limit else 0,
+                    limit=limit,plan=PLANS.get(row["plan"]) if limit else None)
+        return dict(sidebar_account=sidebar_account,tr=tr, lang=getattr(g,"lang","fa"), admin=getattr(g,"admin",False),
                     nav=(admin_nav+[("stream","◉","اطلاعات ری استریم مدیر","Admin restream"),("audience","◉","چت و بینندگان","Chat & viewers"),("subscription_admin","◇","مدیریت اشتراک‌ها","Manage subscriptions")]+(owner_extra if g.user["role"]=="owner" else []) if getattr(g,"admin",False) else user_nav), csrf=getattr(g,"csrf",""), display_birth=display_birth, local_digits=local_digits)
 
     @app.before_request
