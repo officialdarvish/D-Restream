@@ -1,0 +1,53 @@
+"use strict";
+(() => {
+ const root=document.getElementById("overview-live");if(!root)return;
+ const admin=root.dataset.admin==="1",fa=document.documentElement.lang==="fa",tr=(a,b)=>fa?a:b;
+ const labels={sending:["ارسال فعال","Sending"],connecting:["در حال اتصال","Connecting"],retrying:["تلاش مجدد","Retrying"],waiting:["منتظر OBS","Waiting for OBS"],disabled:["غیرفعال","Disabled"],unknown:["وضعیت نامشخص","Status unknown"],online:["ورودی OBS فعال","OBS input active"]};
+ const adminStates={"ارسال فعال":"sending","در حال اتصال":"connecting","در انتظار اتصال":"connecting","در حال تلاش مجدد":"retrying","انتظار ورودی":"waiting","خاموش":"disabled"};
+ const video=document.getElementById("overview-preview"),empty=document.getElementById("overview-preview-empty");
+ let player=null,current=null,busy=false,timer=null;
+ const format=new Intl.NumberFormat(fa?"fa-IR":"en-US",{maximumFractionDigits:1});
+ const clock=new Intl.DateTimeFormat(fa?"fa-IR":"en-GB",{timeStyle:"short",timeZone:"Asia/Tehran"});
+ const num=n=>Number.isFinite(n)?format.format(n):"—";
+ function state(el,value){if(!Object.hasOwn(labels,value))value="unknown";el.dataset.state=value;el.querySelector("span").textContent=tr(...labels[value]);}
+ function reset(){if(!video)return;if(player){player.destroy();player=null;}video.pause();video.removeAttribute("src");video.load();current=null;empty.hidden=false;}
+ if(video){video.addEventListener("playing",()=>{empty.hidden=true});video.addEventListener("loadeddata",()=>{empty.hidden=true});video.addEventListener("error",reset);}
+ function attach(url){
+   if(!video||current===url)return;
+   reset();if(!url)return;
+   current=url;
+   if(window.Hls&&Hls.isSupported()){
+     player=new Hls({enableWorker:false,liveSyncDurationCount:3,maxBufferLength:12});
+     player.on(Hls.Events.ERROR,(_,data)=>{if(data.fatal)reset()});
+     player.loadSource(url);player.attachMedia(video);
+     player.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>{}));
+   }else if(video.canPlayType("application/vnd.apple.mpegurl")){video.src=url;video.play().catch(()=>{});}
+   else{current=null;empty.querySelector("span").textContent=tr("مرورگر از HLS پشتیبانی نمی‌کند","Browser does not support HLS");}
+ }
+ function render(data){
+   const list=Object.values(data.destinations||{}).map(d=>({...d,state:admin?(adminStates[d.status]||"unknown"):d.state}));
+   const sending=list.filter(d=>d.state==="sending");
+   const hasUnknown=list.some(d=>d.state==="unknown");
+   const overall=admin?(data.online===true?"online":data.online===false?"waiting":"unknown"):(sending.length?"sending":list.some(d=>d.state==="retrying")?"retrying":list.some(d=>d.state==="connecting")?"connecting":hasUnknown?"unknown":"waiting");
+   state(document.getElementById("overview-state"),overall);
+   document.getElementById("overview-count").textContent=num(sending.length);
+   const bitrate=sending.every(d=>Number.isFinite(d.kbps))?sending.reduce((n,d)=>n+d.kbps,0):null;
+   document.getElementById("overview-bitrate").textContent=Number.isFinite(bitrate)?num(bitrate)+" kbps":"—";
+   for(const card of document.querySelectorAll("[data-overview-output]")){
+     const d=(data.destinations||{})[card.dataset.overviewOutput];
+     const s=d?(admin?(adminStates[d.status]||"unknown"):d.state):"unknown";
+     state(card.querySelector(".precision-output-state"),s);
+     card.querySelector(".precision-output-metrics").textContent=(d?num(d.fps):"—")+" FPS · "+(d?num(d.kbps):"—")+" kbps";
+   }
+   document.getElementById("overview-updated").textContent=tr("آخرین دریافت: ","Updated: ")+clock.format(new Date());
+   if(admin){if(data.preview)attach(data.preview);else if(current)reset();}
+ }
+ async function refresh(){
+   if(busy||document.hidden)return;busy=true;
+   try{const r=await fetch(admin?"/api/status":"/api/my-stream/outputs",{cache:"no-store",signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error();render(await r.json());}
+   catch{state(document.getElementById("overview-state"),"unknown");document.getElementById("overview-count").textContent="—";document.getElementById("overview-bitrate").textContent="—";for(const card of document.querySelectorAll("[data-overview-output]")){state(card.querySelector(".precision-output-state"),"unknown");card.querySelector(".precision-output-metrics").textContent="— FPS · — kbps";}document.getElementById("overview-updated").textContent=tr("ارتباط قطع شده","Connection unavailable");}
+   finally{busy=false;clearTimeout(timer);if(!document.hidden)timer=setTimeout(refresh,5000)}
+ }
+ document.addEventListener("visibilitychange",()=>{clearTimeout(timer);if(document.hidden){if(current)reset();}else refresh()});
+ refresh();
+})();
