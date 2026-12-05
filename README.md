@@ -627,3 +627,20 @@ are ignored. Existing stored names and encrypted targets are preserved on
 no-op edits; lists distinguish repeated platforms by destination ID.
 Connection validation, permissions, CSRF, capacity and relay isolation
 remain unchanged. Existing secrets are never rendered into edit forms.
+
+
+## v0.8.31 — precision notifications and Aparat ingest validation
+Notifications share an isolated logical-direction grid with equal 36px icon
+and close controls, a full-width message row, and mobile overflow handling.
+Both AJAX and fallback error pages use the same visual hierarchy; the
+administrator destination form also receives localized validation messages.
+Aparat accepts the documented RTMP /event address on port 443, with optional
+trailing slash, omitted port (normalized to 443), surrounding pasted spaces,
+and the legacy exact rtmp.asset.aparat.com hostname. Safe single-segment
+stream names accept additional URI punctuation, including token separators;
+controls, path separators, fragments and unsafe percent escapes are rejected.
+Only these exact hosts and RTMP port 443 are authorized; worker global-IP
+validation remains enabled. Distinct server/key errors do not expose secrets.
+See https://support.aparat.com/kb/articles/pdf/nginx for the documented URL.
+The legacy hostname and expanded key syntax are compatibility allowances,
+not verified live credentials. Update master and every worker.
