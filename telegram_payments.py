@@ -3,7 +3,7 @@ import hashlib,hmac,re,secrets,time,json
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from flask import abort,g,render_template,request,redirect,url_for,make_response,Response
-from billing import PLANS,TRAFFIC,catalog,entitlement,activate_plan,activate_upgrade,plan_quote,traffic_ready
+from billing import PLANS,TRAFFIC,catalog,entitlement,activate_plan,activate_upgrade,plan_quote,traffic_ready,charge_plan_usage
 from traffic_stats import init_traffic_stats, add_daily
 
 def init_telegram(db):
@@ -129,6 +129,7 @@ def record_usage(db,nid,items,now,metered=False):
         delta=max(0,count-(old[0] if old else 0))
         db.execute("INSERT INTO usage_samples VALUES (?,?,?,?) ON CONFLICT(node_id,user_id,session) DO UPDATE SET bytes=max(bytes,excluded.bytes)",(nid,uid,session,count))
         add_daily(db,uid,now,ingress=delta)
+        charge_plan_usage(db,uid,delta,now)
         if metered and delta:db.execute("UPDATE users SET traffic_bytes=max(0,traffic_bytes-?) WHERE id=?",(delta,uid))
         db.execute("INSERT INTO usage_totals(user_id,ingress_bytes,updated,iran_bytes) VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET ingress_bytes=ingress_bytes+excluded.ingress_bytes,iran_bytes=iran_bytes+excluded.iran_bytes,updated=excluded.updated",(uid,delta,now,delta if metered else 0))
 def usage(db,uid):
@@ -269,7 +270,7 @@ def install_telegram(app,connect,box):
         try:
             with connect() as db:
                 db.execute("BEGIN IMMEDIATE");review(db,uid,oid,action=="approve")
-        except ValueError:abort(409)
+        except ValueError:abort(409,description="order_conflict")
         return redirect(url_for("transactions"),303)
     @app.post("/card/order")
     def card_order():
