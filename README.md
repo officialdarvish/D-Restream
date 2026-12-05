@@ -578,3 +578,30 @@ stream allocation/destinations and payment actions show in-page toasts.
 Other HTTP navigation failures show a localized notification page.
 Existing inline error notices also surface as toasts. External reverse
 proxy errors are outside Flask's control.
+
+
+## v0.8.28 — live node pressure and resilient startup
+Node readiness waits for a successful, valid JSON response from the local
+worker; connection refusal or empty JSON during systemd startup is not
+reported as a Python traceback. The CLI uses the same safe status reader.
+No enrollment reset is required for a node that has already joined.
+
+New and idle relay nodes calibrate CPU, RAM, RX and TX baselines on valid
+idle polls. For active broadcasts, each resource's pressure is its increase
+above baseline divided by the remaining capacity at baseline, clamped to
+0–100%. The node's pressure is the maximum of these four values. No fixed
+8 Mbps reservation or allocation-only load is added. Real resource
+saturation at 100% is still full, even when idle. Existing active nodes
+without a baseline use measured raw load until they become idle. Host
+CPU/RAM remain visible only to management. The baseline uses host-wide
+measurements, not per-process attribution; other workloads during a
+broadcast can also affect the pressure. Network capacity is the configured
+node capacity, not an automatically measured internet speed.
+
+A ready node is full at pressure >=80% and becomes available below 80%,
+subject to normal online, maintenance, subscription, metering and assignment
+requirements. The same metric drives API, allocation, and worker permission
+for new publishers. Running streams are not revoked solely because of load.
+Existing leases and quota rules remain intact. Polling means there is a
+short reaction delay; simultaneous starts can temporarily exceed the limit.
+Update master first, then all nodes. No reinstall or new token is required.
