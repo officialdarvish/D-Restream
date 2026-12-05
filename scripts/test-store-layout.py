@@ -87,7 +87,7 @@ def main():
                     assert page.locator("#usage-life-in").inner_text()=="1.23 GB",(lang,view)
                     assert page.locator("#overview-bitrate").inner_text()=="1,234.5 kbps",(lang,view)
                     assert page.locator("#usage-selected").inner_text()!="—"
-                assert not any("\\u0660"<=c<="\\u0669" or "\\u06f0"<=c<="\\u06f9" for c in page.locator("main").inner_text()),(view,lang)
+                assert not any(0x660<=ord(c)<=0x669 or 0x6f0<=ord(c)<=0x6f9 for c in page.locator("main").inner_text()),(view,lang)
                 count+=1
         browser.close()
     server.shutdown()
