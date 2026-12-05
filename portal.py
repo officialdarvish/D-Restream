@@ -297,7 +297,7 @@ def install_portal(app, connect, box, password, csrf_secret):
         return response
 
     def node_rows():
-        from cluster import candidates, node_pressure, reservations, traffic_allowed
+        from cluster import candidates, node_pressure, node_free_bandwidth, reservations, traffic_allowed, RESERVE
         from billing import entitlement
         now=int(time.time())
         with connect() as db:
@@ -317,10 +317,12 @@ def install_portal(app, connect, box, password, csrf_secret):
                 if not d["online"]:
                     for k in ("rx","tx","cpu","ram","active_users"):d[k]=None
                     d["load"]=None
-                d["free_mbps"]=round(max(0,r["capacity"]*(.8-pressure/100)),2) if d["online"] and pressure is not None else None
+                free=node_free_bandwidth(db,r,now,reserved)
+                d["free_mbps"]=round(free,2) if d["online"] and pressure is not None and free is not None else None
                 d["selectable"]=r["id"] in eligible
                 d["traffic_blocked"]=not traffic_allowed(r,balance)
-                d["full"]=bool(d["online"] and r["relay_ready"] and not r["maintenance"] and pressure is not None and (pressure>=80 or (r["worker_outputs"]>= (limit or 2) and r["id"] not in eligible and not d["traffic_blocked"])))
+                d["full"]=bool(d["online"] and r["relay_ready"] and not r["maintenance"] and pressure is not None and pressure>=80)
+                d["bandwidth_limited"]=bool(d["online"] and r["relay_ready"] and not r["maintenance"] and pressure is not None and pressure<80 and free is not None and free<(limit or 2)*RESERVE*1.1)
                 d["upgrade_required"]=bool(d["online"] and r["relay_ready"] and r["worker_outputs"]<(limit or 2))
                 result.append(d)
             return result,ranked[0]["id"] if ranked else None,limit
