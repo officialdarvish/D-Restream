@@ -34,6 +34,7 @@
    else{current=null;empty.querySelector("span").textContent=tr("مرورگر از HLS پشتیبانی نمی‌کند","Browser does not support HLS");}
  }
  function render(data){
+   if(!admin&&data.quota)window.DRestreamQuota?.(data.quota);
    const list=Object.values(data.destinations||{}).map(d=>({...d,state:admin?(adminStates[d.status]||"unknown"):d.state}));
    const sending=list.filter(d=>d.state==="sending");
    const hasUnknown=list.some(d=>d.state==="unknown");
