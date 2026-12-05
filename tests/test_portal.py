@@ -133,6 +133,65 @@ class PortalTest(unittest.TestCase):
         for path in ("/wallet/request","/subscriptions/buy/bronze","/traffic/buy/10"):
             self.assertIn(self.client.post(path,base_url=self.base,data={"csrf":csrf,"nonce":secrets.token_urlsafe(24)}).status_code,(403,404,405))
         self.assertEqual(self.client.post("/card/order",base_url=self.base,data={"csrf":csrf,"kind":"wallet","amount":"100000","nonce":secrets.token_urlsafe(24)}).status_code,303)
+    def test_velocity_static_compression(self):
+        import gzip
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from prepare_assets import prepare
+        with TemporaryDirectory() as folder:
+            p=Path(folder)/"test.css"
+            p.write_text(".sample{color:#fff}"*200)
+            count,before,after=prepare(folder)
+            self.assertEqual(count,1)
+            self.assertLess(after,before)
+            self.assertEqual(gzip.decompress(Path(str(p)+".gz").read_bytes()),p.read_bytes())
+        url="/static/tiers/bronze.svg?v=0823"
+        with self.client.get(url,base_url=self.base,headers={"Accept-Encoding":"identity"}) as plain:
+            original=plain.data
+            self.assertEqual(plain.status_code,200)
+            self.assertIn("Accept-Encoding",plain.headers["Vary"])
+            self.assertNotIn("Content-Encoding",plain.headers)
+            self.assertLess(len(original),2048)
+        if (Path(app.static_folder)/"tiers/bronze.svg.gz").is_file():
+            with self.client.get(url,base_url=self.base,headers={"Accept-Encoding":"gzip"}) as packed:
+                self.assertEqual(packed.status_code,200)
+                self.assertEqual(packed.headers["Content-Encoding"],"gzip")
+                self.assertEqual(packed.mimetype,"image/svg+xml")
+                self.assertEqual(gzip.decompress(packed.data),original)
+                self.assertLess(len(packed.data),len(original))
+        with self.client.get("/login",base_url=self.base,headers={"Accept-Encoding":"gzip"}) as page:
+            self.assertEqual(page.headers["Cache-Control"],"no-store")
+            self.assertNotIn("Content-Encoding",page.headers)
+
+    def test_velocity_membership_and_guides(self):
+        with connect() as db:
+            db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",("velocityuser","A","B","2000-01-01","velocity@example.com",PH.hash("test-user-password"),1))
+        self.assertEqual(self.sign_in("velocityuser","test-user-password").status_code,303)
+        for lang in ("fa","en"):
+            with self.client.get("/subscriptions?lang="+lang,base_url=self.base) as response:
+                self.assertEqual(response.status_code,200)
+                html=response.get_data(as_text=True)
+                self.assertIn("/static/velocity.css?v=0823",html)
+                self.assertNotIn("/static/media-usage.css",html)
+                for key in ("bronze","silver","gold","platinum"):
+                    self.assertIn("/static/tiers/"+key+".svg?v=0823",html)
+                    self.assertIn('name="product" value="'+key+'"',html)
+                self.assertIn('action="/card/order"',html)
+            with self.client.get("/audience?lang="+lang,base_url=self.base) as response:
+                self.assertEqual(response.status_code,200)
+                html=response.get_data(as_text=True)
+                for value in ("https://kick.com/settings/developer","https://dev.twitch.tv/console/apps/create","https://console.cloud.google.com/apis/library/youtube.googleapis.com","https://console.cloud.google.com/apis/credentials","https://obsproject.com/download"):
+                    self.assertIn(value,html)
+                self.assertLess(html.index('id="audience-setup"'),html.index('id="audience-add"'))
+                self.assertIn('name="kick_secret" type="password"',html)
+                self.assertIn("Custom Browser Docks",html)
+                self.assertIn("/api/audience/kick-webhook",html)
+            with self.client.get("/?lang="+lang,base_url=self.base) as response:
+                html=response.get_data(as_text=True)
+                self.assertIn("/static/media-usage.css",html)
+                self.assertNotIn("/static/velocity.css",html)
+                self.assertNotIn("/static/hls.min.js",html)
+
     def test_static_cache_only(self):
         with self.client.get("/static/portal.css?v=088",base_url=self.base) as r:
             self.assertEqual(r.status_code,200)
