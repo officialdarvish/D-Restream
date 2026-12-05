@@ -460,6 +460,68 @@ class PortalTest(unittest.TestCase):
             db.execute("UPDATE users SET subscription_end=? WHERE id=?",(now-1,uid))
         self.assertEqual(self.client.post(path,base_url=self.base,data=data).status_code,403)
         with connect() as db:db.execute("DELETE FROM cluster_destinations WHERE id IN (?,?)",(i,other_id))
+    def test_verified_combined_obs_dock(self):
+        from unittest.mock import patch
+        from app import BOX
+        import time
+        with connect() as db:
+            for username in ("dockone","docktwo"):
+                db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",(username,"A","B","2000-01-01",username+"@example.com",PH.hash("test-user-password"),1))
+            uid,other=[db.execute("SELECT id FROM users WHERE username=?",(u,)).fetchone()[0] for u in ("dockone","docktwo")]
+            cid=db.execute("INSERT INTO audience_channels(user_id,platform,channel) VALUES (?,'kick','dock-test')",(uid,)).lastrowid
+            other_cid=db.execute("INSERT INTO audience_channels(user_id,platform,channel) VALUES (?,'kick','other-dock')",(other,)).lastrowid
+        self.assertEqual(self.sign_in("dockone","test-user-password").status_code,303)
+        with connect() as db:
+            csrf=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
+        path="/audience/"+str(cid)+"/dock"
+        self.assertEqual(self.client.post(path,base_url=self.base,data={"csrf":"wrong","action":"verify"}).status_code,403)
+        self.assertEqual(self.client.post("/audience/"+str(other_cid)+"/dock",base_url=self.base,data={"csrf":csrf,"action":"verify"}).status_code,404)
+        failure=self.client.post(path,base_url=self.base,data={"csrf":csrf,"action":"verify"})
+        self.assertIn("dock_failed",failure.location)
+        with connect() as db:
+            self.assertIsNone(db.execute("SELECT 1 FROM audience_docks WHERE channel_id=?",(cid,)).fetchone())
+            db.execute("DELETE FROM audience_dock_attempts WHERE user_id=?",(uid,))
+            for k,v in (("kick_client","test-client"),("kick_secret","hidden-test-secret")):
+                db.execute("INSERT INTO audience_credentials VALUES (?,?,?)",(uid,k,BOX.encrypt(v.encode())))
+        with patch("audience.verify_dock_channel",return_value=(123,"subscription-test")) as verify:
+            result=self.client.post(path,base_url=self.base,data={"csrf":csrf,"action":"verify"})
+            self.assertIn("dock_ready",result.location)
+            verify.assert_called_once_with("kick","dock-test",{"kick_client":"test-client","kick_secret":"hidden-test-secret"})
+        with connect() as db:
+            token=BOX.decrypt(db.execute("SELECT token FROM audience_docks WHERE channel_id=?",(cid,)).fetchone()[0]).decode()
+        guest=app.test_client()
+        dock="/obs/dock/"+token
+        status="/api/obs/dock/"+token
+        messages=status+"/messages"
+        response=guest.get(dock,base_url=self.base)
+        self.assertEqual(response.status_code,200)
+        self.assertIn("no-store",response.headers["Cache-Control"])
+        html=response.get_data(as_text=True)
+        self.assertIn('id="dock-chat"',html)
+        self.assertNotIn("hidden-test-secret",html)
+        self.assertEqual(guest.get("/api/status",base_url=self.base).status_code,401)
+        with patch("audience.measure",return_value={"state":"live","viewers":23}):
+            self.assertEqual(guest.get(status,base_url=self.base).json["viewers"],23)
+        hook="/api/audience/kick-webhook"
+        headers={"Kick-Event-Type":"chat.message.sent","Kick-Event-Version":"1","Kick-Event-Subscription-Id":"subscription-test"}
+        event={"broadcaster":{"user_id":123,"channel_slug":"dock-test"},"message_id":"message-test","sender":{"username":"viewer"},"content":"<script>test</script>"}
+        with patch("audience.verify_kick_event",return_value=False):
+            self.assertEqual(guest.post(hook,base_url=self.base,headers=headers,json=event).status_code,403)
+        self.assertEqual(guest.get(messages,base_url=self.base).json["messages"],[])
+        with patch("audience.verify_kick_event",return_value=True):
+            for _ in range(2):
+                self.assertEqual(guest.post(hook,base_url=self.base,headers=headers,json=event).status_code,204)
+            wrong={**event,"message_id":"wrong-message","broadcaster":{"user_id":124,"channel_slug":"dock-test"}}
+            self.assertEqual(guest.post(hook,base_url=self.base,headers=headers,json=wrong).status_code,204)
+        result=guest.get(messages,base_url=self.base).json["messages"]
+        self.assertEqual(len(result),1)
+        self.assertEqual(result[0]["content"],"<script>test</script>")
+        self.assertEqual(self.client.post(path,base_url=self.base,data={"csrf":csrf,"action":"revoke"}).status_code,303)
+        for url in (dock,status,messages):
+            self.assertEqual(guest.get(url,base_url=self.base).status_code,404)
+        with connect() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM audience_dock_messages WHERE channel_id=?",(cid,)).fetchone()[0],0)
+
     def test_obs_viewer_link(self):
         from unittest.mock import patch
         from app import BOX
