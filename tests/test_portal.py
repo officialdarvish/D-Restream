@@ -49,7 +49,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
                     self.assertIn('portal.css?v=0828',html)
-                    self.assertIn('v0.8.32',html)
+                    self.assertIn('v0.8.33',html)
                     self.assertIn('auth.js?v=085',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
@@ -171,12 +171,19 @@ class PortalTest(unittest.TestCase):
             with self.client.get("/subscriptions?lang="+lang,base_url=self.base) as response:
                 self.assertEqual(response.status_code,200)
                 html=response.get_data(as_text=True)
-                self.assertIn("/static/velocity.css?v=0824",html)
+                self.assertIn("/static/velocity.css?v=0833",html)
                 self.assertNotIn("/static/media-usage.css",html)
                 for key in ("bronze","silver","gold","platinum"):
-                    self.assertIn("/static/tiers/"+key+".svg?v=0830",html)
+                    self.assertIn("/static/tiers/"+key+".webp?v=0833",html)
                     self.assertIn('name="product" value="'+key+'"',html)
                 self.assertIn('action="/card/order"',html)
+                for key in ("bronze","silver","gold","platinum"):
+                    with self.client.get("/static/tiers/"+key+".webp?v=0833",base_url=self.base) as asset:
+                        self.assertEqual(asset.status_code,200)
+                        self.assertEqual(asset.mimetype,"image/webp")
+                        self.assertEqual(asset.data[:4],b"RIFF")
+                        self.assertEqual(asset.data[8:12],b"WEBP")
+                        self.assertLess(len(asset.data),6000)
             with self.client.get("/audience?lang="+lang,base_url=self.base) as response:
                 self.assertEqual(response.status_code,200)
                 html=response.get_data(as_text=True)

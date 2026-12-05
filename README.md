@@ -652,3 +652,12 @@ Aparat worker-policy regression test imports the actual worker code.
 Neither module starts its service on import; the panel entrypoint is
 unchanged. All existing tests remain mandatory before deployment.
 No database, relay, validation, or UI behavior changes in this hotfix.
+
+
+## v0.8.33 — premium subscription rank artwork
+The four approved military rank illustrations replace the SVGs on the
+subscription cards. The original artwork is resized to centered 160px
+transparent WebP assets (14,590 bytes total), preserving aspect ratio.
+The artwork row has equal height and the URLs are cache-busted. Existing
+SVGs remain available for compatibility. Prices, quotas, checkout and
+relay services are unchanged. Only the master panel needs this update.
