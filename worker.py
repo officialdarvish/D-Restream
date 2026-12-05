@@ -11,6 +11,7 @@ API="http://127.0.0.1:19997/v3"
 OPENER=urllib.request.build_opener(NoRedirect())
 LOCK=threading.Lock()
 allowed={}
+admission_open=False
 last_contact=0
 status={"ready":False,"users":[]}
 jobs={}
@@ -45,10 +46,11 @@ class Handler(BaseHTTPRequestHandler):
             d=json.loads(self.rfile.read(n))
             with LOCK:
                 valid=time.monotonic()-last_contact<20 and d.get("path") in allowed
+                can_publish=admission_open
             local=d.get("ip") in ("127.0.0.1","::1")
             if local and d.get("action")=="api" and d.get("user")=="api" and hmac.compare_digest(str(d.get("password","")),api_secret):
                 return self.reply(200)
-            if valid and (d.get("action")=="publish" and d.get("protocol") in ("rtmp","rtmps") or d.get("action")=="read" and d.get("protocol")=="rtsp" and local and d.get("user")=="reader" and hmac.compare_digest(str(d.get("password","")),reader_secret)):
+            if valid and (can_publish and d.get("action")=="publish" and d.get("protocol") in ("rtmp","rtmps") or d.get("action")=="read" and d.get("protocol")=="rtsp" and local and d.get("user")=="reader" and hmac.compare_digest(str(d.get("password","")),reader_secret)):
                 return self.reply(200)
         except Exception: pass
         self.reply(403)
@@ -150,7 +152,7 @@ def health_report(current,ready):
     return result
 
 def main():
-    global allowed,last_contact,status,api_secret,reader_secret
+    global allowed,last_contact,status,api_secret,reader_secret,admission_open
     conf=json.loads((Path(os.environ["CREDENTIALS_DIRECTORY"])/"node.json").read_text())
     api_secret=hmac.new(conf["token"].encode(),b"local-api",hashlib.sha256).hexdigest()
     reader_secret=hmac.new(conf["token"].encode(),b"local-reader",hashlib.sha256).hexdigest()
@@ -187,9 +189,13 @@ def main():
                     for item in batch:
                         output_pending.pop(item["session"],None)
                 desired={"live/"+s["key"]:s for s in result["streams"] if re.fullmatch(r"[A-Za-z0-9_-]{43}",s["key"])}
-                with LOCK: allowed=desired;last_contact=time.monotonic()
+                with LOCK:
+                    allowed=desired;last_contact=time.monotonic()
+                    admission_open=result.get("admission_open",True) is True
+                metrics["load"]=result.get("load")
             except Exception:
                 with LOCK:
+                    admission_open=False
                     if time.monotonic()-last_contact>=20: allowed={}
                     desired={k:v for k,v in allowed.items() if not v.get("metered",False)}
                     allowed=desired
@@ -209,7 +215,7 @@ def main():
                 status=dict(metrics,ready=media_ready,master_connected=time.monotonic()-last_contact<20,capacity=conf["capacity"],users=[{"id":s["id"],"username":s["username"]} for k,s in desired.items() if k in ready],outputs=len(jobs))
         except Exception:
             with LOCK:
-                allowed={};last_contact=0;status={"ready":False,"users":[]}
+                allowed={};last_contact=0;admission_open=False;status={"ready":False,"users":[]}
             for key,job in list(jobs.items()): stop(job,key)
             jobs.clear()
             print("Worker cycle failed; retrying",flush=True)
