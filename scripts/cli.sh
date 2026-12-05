@@ -10,7 +10,11 @@ update() {
     GIT_TERMINAL_PROMPT=0 git pull --ff-only origin main
     if [[ "$role" == node ]]; then
         domain=$(python3 -c 'import json;print(json.load(open("/etc/d-restream-node/node.json"))["domain"])')
-        python3 -m py_compile worker.py cluster.py node_agent.py
+        if ! command -v ffmpeg >/dev/null || ! /usr/bin/python3 -B -c 'import flask' >/dev/null 2>&1; then
+            apt-get update -qq
+            apt-get install -y --no-install-recommends ffmpeg python3-flask ca-certificates
+        fi
+        bash scripts/check-host.sh relay
         bash scripts/node-media.sh "$domain"
         bash scripts/worker-service.sh
         install -m 0700 scripts/node-renew.sh /etc/letsencrypt/renewal-hooks/deploy/d-restream-node
