@@ -380,7 +380,7 @@ def install_portal(app, connect, box, password, csrf_secret):
     @app.get("/api/nodes")
     def node_status():
         rows,recommended,limit=node_rows()
-        measured=[n for n in rows if n["selectable"]]
+        measured=[n for n in rows if n["selectable"] and n["tx"] is not None and n["free_mbps"] is not None]
         summary={"tx":round(sum(n["tx"] for n in measured)*1000/len(measured)) if measured else None,
                  "free":round(sum(n["free_mbps"] for n in measured)*1000/len(measured)) if measured else None}
         return jsonify(nodes=rows,recommended=recommended,can_allocate=bool(limit and not g.admin),preferred=g.user["preferred_node"] if g.user else None,summary=summary)
