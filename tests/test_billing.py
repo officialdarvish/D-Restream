@@ -62,3 +62,42 @@ class BillingTests(unittest.TestCase):
         with self.assertRaises(ValueError):review(db,2,order["id"],True)
         self.assertEqual(entitlement(db,1,now)[0]["subscription_end"],end+172800)
         db.close()
+
+
+    def test_expired_upgrade_and_changed_subscription(self):
+        from billing import activate_upgrade,plan_quote
+        db=sqlite3.connect(":memory:");db.row_factory=sqlite3.Row
+        db.execute("CREATE TABLE users(id INTEGER PRIMARY KEY,subscription_start INTEGER,subscription_end INTEGER)")
+        init_billing(db)
+        db.execute("INSERT INTO users(id,plan,subscription_start,subscription_end) VALUES (1,'silver',100,200)")
+        with self.assertRaises(ValueError):activate_upgrade(db,1,"gold","bronze",100,200,150)
+        with self.assertRaises(ValueError):activate_upgrade(db,1,"bronze","silver",100,200,150)
+        self.assertEqual(activate_upgrade(db,1,"gold","silver",100,200,300),300+172800)
+        row,limit=entitlement(db,1,300)
+        self.assertEqual((row["subscription_start"],limit),(300,4))
+        row,limit=entitlement(db,1,300+172800)
+        self.assertEqual(plan_quote(row,limit,PLANS,"bronze"),dict(action="buy",amount=250000,gift=0))
+        db.close()
+
+    def test_upgrade_rejection_and_custom_prices(self):
+        import time
+        from telegram_payments import init_telegram,new_order,review,put,history
+        from billing import catalog
+        db=sqlite3.connect(":memory:");db.row_factory=sqlite3.Row
+        db.execute("CREATE TABLE users(id INTEGER PRIMARY KEY,role TEXT,subscription_start INTEGER,subscription_end INTEGER)")
+        init_billing(db);init_telegram(db)
+        now=int(time.time());end=now+86400*12
+        db.execute("INSERT INTO users(id,role,plan,subscription_start,subscription_end) VALUES (1,'user','silver',?,?),(2,'owner',NULL,NULL,NULL)",(now-86400,end))
+        db.execute("INSERT INTO tg_links VALUES (2,123)")
+        for k,v in (("card","1234567890123456"),("enabled","1"),("bot_name","testbot")):put(db,k,v)
+        db.execute("INSERT INTO billing_prices VALUES ('silver',380000),('platinum',620000)")
+        order=new_order(db,1,"plan","platinum",240000,"reject_upgrade_nonce_123")
+        self.assertEqual(order["amount"],240000)
+        db.execute("UPDATE payment_orders SET status='pending' WHERE id=?",(order["id"],))
+        review(db,2,order["id"],False)
+        row,limit=entitlement(db,1,now)
+        self.assertEqual((row["plan"],row["subscription_end"],limit),("silver",end,3))
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM wallet_entries").fetchone()[0],0)
+        self.assertEqual(history(db,1)[0]["upgrade_from"],"silver")
+        with self.assertRaises(ValueError):new_order(db,1,"plan","bronze",0,"downgrade_order_nonce_123")
+        db.close()
