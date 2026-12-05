@@ -298,15 +298,21 @@ def install_portal(app, connect, box, password, csrf_secret):
 
     def node_rows():
         from cluster import candidates, node_pressure, node_free_bandwidth, reservations, traffic_allowed, RESERVE
-        from billing import entitlement
+        from billing import entitlement, quota_state
         now=int(time.time())
         with connect() as db:
             rows=db.execute("SELECT id,name,region,capacity,last_seen,rx,tx,cpu,ram,maintenance,domain,relay_ready,active_users,ingest_port,is_master,worker_outputs,traffic_mode,meter_version FROM nodes ORDER BY is_master DESC,id").fetchall()
             account,limit=entitlement(db,g.user["id"],now)
             if g.admin:limit=2
+            exhausted=bool(not g.admin and limit and not quota_state(db,g.user["id"],account)["remaining"])
+            assigned=db.execute("SELECT node_id FROM cluster_streams WHERE user_id=? AND expires>?",(g.user["id"],now)).fetchone() if not g.admin and limit else None
             balance=10**18 if g.admin else account["traffic_bytes"]
             reserved=reservations(db,now)
             ranked=candidates(db,now,limit or 2,balance,rows,reserved)
+            if assigned:
+                # Match allocate_stream: an existing lease stays on its node.
+                ranked=[r for r in rows if r["id"]==assigned[0] and r["domain"] and r["relay_ready"] and not r["maintenance"] and r["last_seen"] and now-r["last_seen"]<20 and r["worker_outputs"]>=limit and traffic_allowed(r,balance)]
+            if exhausted:ranked=[]
             eligible={r["id"] for r in ranked}
             result=[]
             for r in rows:
@@ -321,18 +327,21 @@ def install_portal(app, connect, box, password, csrf_secret):
                 d["free_mbps"]=round(free,2) if d["online"] and pressure is not None and free is not None else None
                 d["selectable"]=r["id"] in eligible
                 d["traffic_blocked"]=not traffic_allowed(r,balance)
+                d["quota_exhausted"]=exhausted
+                d["assigned_elsewhere"]=bool(assigned and r["id"]!=assigned[0])
                 d["full"]=bool(d["online"] and r["relay_ready"] and not r["maintenance"] and pressure is not None and pressure>=80)
                 d["bandwidth_limited"]=bool(d["online"] and r["relay_ready"] and not r["maintenance"] and pressure is not None and pressure<80 and free is not None and free<(limit or 2)*RESERVE*1.1)
                 d["upgrade_required"]=bool(d["online"] and r["relay_ready"] and r["worker_outputs"]<(limit or 2))
                 result.append(d)
             return result,ranked[0]["id"] if ranked else None,limit
     def account_summary(db):
-        from billing import entitlement, PLANS
+        from billing import entitlement, PLANS, quota_state
         now=int(time.time())
         row,limit=entitlement(db,g.user["id"],now)
         used=db.execute("SELECT count(*) FROM cluster_destinations WHERE user_id=?",(g.user["id"],)).fetchone()[0]
         left=max(0,row["subscription_end"]-now) if limit else 0
-        return dict(username=g.user["username"],
+        quota=quota_state(db,g.user["id"],row) if limit else dict(total=0,used=0,remaining=0)
+        return dict(quota=quota,username=g.user["username"],
                     expiry=row["subscription_end"] if limit else None,traffic=round(row["traffic_bytes"]/1e9,3),plan=PLANS.get(row["plan"]) if limit else None,days=math.ceil(left/86400),limit=limit,used=used,available=max(0,limit-used))
     @app.get("/")
     def home():
@@ -388,7 +397,7 @@ def install_portal(app, connect, box, password, csrf_secret):
         except ValueError:
             abort(400)
         if not any(n["id"]==chosen and n["selectable"] for n in rows):
-            abort(409)
+            abort(409,description="node_unavailable")
         with connect() as db:
             db.execute("UPDATE users SET preferred_node=? WHERE id=?",(chosen,g.user["id"]))
         return redirect(url_for("servers"),303)
