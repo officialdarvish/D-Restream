@@ -49,7 +49,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
                     self.assertIn('portal.css?v=088',html)
-                    self.assertIn('v0.8.23',html)
+                    self.assertIn('v0.8.24',html)
                     self.assertIn('auth.js?v=085',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
@@ -171,7 +171,7 @@ class PortalTest(unittest.TestCase):
             with self.client.get("/subscriptions?lang="+lang,base_url=self.base) as response:
                 self.assertEqual(response.status_code,200)
                 html=response.get_data(as_text=True)
-                self.assertIn("/static/velocity.css?v=0823",html)
+                self.assertIn("/static/velocity.css?v=0824",html)
                 self.assertNotIn("/static/media-usage.css",html)
                 for key in ("bronze","silver","gold","platinum"):
                     self.assertIn("/static/tiers/"+key+".svg?v=0823",html)
