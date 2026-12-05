@@ -10,7 +10,7 @@ from flask import abort, g, jsonify, redirect, render_template, request, url_for
 
 RESERVE=8.0
 MAX_OUTPUTS=5
-# Conservative per-user reservation: ingress plus up to three outputs.
+# Conservative per-user reservation: up to five outputs with 10% margin.
 BUDGET=RESERVE*MAX_OUTPUTS*1.1
 LEASE=1800
 CUSTOMER_PLATFORMS={"aparat":"Aparat","kick":"Kick","youtube":"YouTube","telelive":"TeleLive","twitch":"Twitch"}
@@ -80,10 +80,20 @@ def output_url(platform, server, key):
 def reservations(db,now):
     return {r[0]:r[1] for r in db.execute("""SELECT s.node_id,SUM(CASE u.plan WHEN 'bronze' THEN 2 WHEN 'silver' THEN 3 WHEN 'gold' THEN 4 WHEN 'platinum' THEN 5 ELSE 0 END)
         FROM cluster_streams s JOIN users u ON u.id=s.user_id WHERE s.expires>? AND u.subscription_start<=? AND u.subscription_end>? GROUP BY s.node_id""",(now,now,now))}
-def node_pressure(db,row,now,reserved=None):
-    if any(row[k] is None for k in ("rx","tx","cpu","ram")):return None
+def node_network_used(db,row,now,reserved=None):
+    if any(row[k] is None for k in ("rx","tx")) or not row["capacity"] or row["capacity"]<=0:return None
     reserved=reservations(db,now) if reserved is None else reserved
-    return max(row["cpu"],row["ram"],100*(max(row["rx"],row["tx"])+reserved.get(row["id"],0)*RESERVE*1.1)/row["capacity"])
+    return max(row["rx"],row["tx"])+reserved.get(row["id"],0)*RESERVE*1.1
+
+def node_free_bandwidth(db,row,now,reserved=None):
+    used=node_network_used(db,row,now,reserved)
+    return max(0,row["capacity"]*.8-used) if used is not None else None
+
+def node_pressure(db,row,now,reserved=None):
+    if any(row[k] is None for k in ("cpu","ram")):return None
+    used=node_network_used(db,row,now,reserved)
+    if used is None:return None
+    return max(row["cpu"],row["ram"],100*used/row["capacity"])
 def traffic_allowed(row,balance):
     return row["traffic_mode"]!="iran" or (row["meter_version"]>=1 and balance>0)
 def candidates(db,now,outputs=2,balance=0,rows=None,reserved=None):
@@ -94,7 +104,10 @@ def candidates(db,now,outputs=2,balance=0,rows=None,reserved=None):
         if not row["domain"] or not row["relay_ready"] or row["maintenance"] or not row["last_seen"] or row["last_seen"]<=now-20:continue
         if not traffic_allowed(row,balance):continue
         pressure=node_pressure(db,row,now,reserved)
-        if pressure is not None and pressure<80 and row["worker_outputs"]>=outputs and pressure+100*outputs*RESERVE*1.1/row["capacity"]<=80:eligible.append((pressure,row))
+        free=node_free_bandwidth(db,row,now,reserved)
+        # CPU/RAM are percentages, not bandwidth. Only compare the new
+        # reservation to network headroom, never to the maximum CPU/RAM load.
+        if pressure is not None and pressure<80 and row["worker_outputs"]>=outputs and free is not None and free>=outputs*RESERVE*1.1:eligible.append((pressure,row))
     return [r for _,r in sorted(eligible,key=lambda v:(v[0],v[1]["id"]))]
 
 def provision_master(connect,domain,capacity):
