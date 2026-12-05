@@ -343,8 +343,13 @@ def install_portal(app, connect, box, password, csrf_secret):
                     streams=db.execute("SELECT count(*) FROM cluster_streams WHERE active=1 AND expires>?",(now,)).fetchone()[0])
                 if g.user["role"]=="owner":
                     stats["sales"]=db.execute("SELECT COALESCE(-sum(amount),0) FROM wallet_entries WHERE kind IN ('subscription','traffic','card_plan','card_traffic')").fetchone()[0]
-                return render_template("portal.html",page="home",stats=stats)
-            return render_template("portal.html",page="home",account=account_summary(db))
+                outputs=db.execute("SELECT id,name,platform,enabled FROM destinations ORDER BY id").fetchall()
+                return render_template("portal.html",page="home",stats=stats,dash_outputs=outputs,dash_assignment=None)
+            outputs=db.execute("SELECT id,name,platform,enabled FROM cluster_destinations WHERE user_id=? ORDER BY id",(g.user["id"],)).fetchall()
+            assignment=db.execute("""SELECT n.name,n.domain,n.traffic_mode,n.last_seen,n.relay_ready,n.maintenance,s.active
+                FROM cluster_streams s JOIN nodes n ON n.id=s.node_id
+                WHERE s.user_id=? AND s.expires>?""",(g.user["id"],int(time.time()))).fetchone()
+            return render_template("portal.html",page="home",account=account_summary(db),dash_outputs=outputs,dash_assignment=assignment)
     @app.get("/api/media-usage")
     def media_usage():
         from traffic_stats import report, ADMIN_SCOPE
