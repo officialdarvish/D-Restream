@@ -17,5 +17,8 @@ for release in "$@"; do
         bash scripts/check-host.sh runtime
         python3 -B -m unittest discover -s tests -p test_cluster.py -v
         python3 -B -m unittest discover -s tests -p test_relay_engine.py -v
+        ffmpeg -nostdin -v error -f lavfi -i color=size=160x90:rate=25 -f lavfi -i anullsrc=r=48000:cl=stereo -t 1 -c:v libx264 -pix_fmt yuv420p -c:a aac /tmp/input.mp4
+        ffmpeg -nostdin -v error -i /tmp/input.mp4 -map 0:v:0 -map 0:a:0 -c copy -f flv /tmp/output.flv
+        ffprobe -v error -show_entries stream=codec_name -of csv=p=0 /tmp/output.flv
       '
 done
