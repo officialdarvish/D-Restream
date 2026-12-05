@@ -32,7 +32,7 @@ status() {
     if [[ "$role" == node ]]; then
         systemctl --no-pager is-active d-restream-worker.service || true
         docker compose -p d-restream-node -f runtime/node/compose.yaml ps
-        curl -fsS http://127.0.0.1:19090/status | python3 -m json.tool
+        bash scripts/node-status.sh status || true
     else docker compose -p d-restream ps; fi
 }
 change_domain() {
@@ -103,8 +103,8 @@ menu)
             read -rp 'Select: ' choice
             case "$choice" in
                 1) update;; 2) change_domain;; 3) status;;
-                4) curl -fsS http://127.0.0.1:19090/status | python3 -c 'import json,sys;d=json.load(sys.stdin);print(json.dumps(dict({k:v for k,v in d.items() if k!="users"}, utilization_percent=round(max(d["rx"],d["tx"])/d["capacity"]*100,1) if d.get("capacity") and "rx" in d and "tx" in d else None),indent=2))';;
-                5) curl -fsS http://127.0.0.1:19090/status | python3 -c 'import json,sys;print(json.dumps(json.load(sys.stdin).get("users",[]),indent=2))';;
+                4) bash scripts/node-status.sh load || true;;
+                5) bash scripts/node-status.sh users || true;;
                 6) remove_node;; 0) exit 0;; *) echo "Invalid selection";;
             esac
         else
