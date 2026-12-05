@@ -20,6 +20,36 @@
    box.append(icon,text,close);stack.append(box);active.set(key,box);
  }
  window.DRestreamNotice=show;
+ const quotaCards=[...document.querySelectorAll("[data-plan-quota]")];
+ const fmt=new Intl.NumberFormat(fa?"fa-IR":"en-US",{minimumFractionDigits:3,maximumFractionDigits:3});
+ let warned=false;
+ function updateQuota(q){
+   if(!q||!Number.isSafeInteger(q.total)||!Number.isSafeInteger(q.used)||!Number.isSafeInteger(q.remaining)||q.total<0||q.used<0||q.remaining<0)return;
+   for(const card of quotaCards){
+     card.querySelector("[data-quota-remaining]").textContent=fmt.format(q.remaining/1e9);
+     card.querySelector("[data-quota-total]").textContent=new Intl.NumberFormat(fa?"fa-IR":"en-US",{maximumFractionDigits:0}).format(q.total/1e9);
+     const progress=card.querySelector("[data-quota-progress]");progress.max=Math.max(1,q.total);progress.value=Math.min(q.total,q.used);
+     card.dataset.exhausted=String(Number(q.total>0&&!q.remaining));
+     card.querySelector("[data-quota-warning]").hidden=!(q.total>0&&!q.remaining);
+   }
+   if(q.total>0&&!q.remaining&&!warned){
+      warned=true;show(tr("سهمیه ترافیک ورودی اشتراک تمام شده است. برای ادامه پخش اشتراک را تمدید یا ارتقا دهید.","Your subscription ingress quota is exhausted. Renew or upgrade to continue streaming."),"quota_exhausted","/subscriptions");
+   }else if(q.remaining>0)warned=false;
+ }
+ window.DRestreamQuota=updateQuota;
+ if(quotaCards.some(c=>c.dataset.exhausted==="1")){
+   warned=true;show(tr("سهمیه ترافیک ورودی اشتراک تمام شده است. برای ادامه پخش اشتراک را تمدید یا ارتقا دهید.","Your subscription ingress quota is exhausted. Renew or upgrade to continue streaming."),"quota_exhausted","/subscriptions");
+ }
+ // Other pages use their existing status poll; use a lightweight account
+ // refresh on the stream, profile and subscription pages only.
+ if(quotaCards.length&&["my_stream","profile","subscriptions"].includes(document.body.dataset.page)){
+   async function refreshQuota(){
+     try{if(!document.hidden){const r=await fetch("/api/my-stream/outputs",{cache:"no-store",signal:AbortSignal.timeout(6000)});if(r.ok)updateQuota((await r.json()).quota);}}catch{}
+     setTimeout(refreshQuota,10000);
+   }
+   setTimeout(refreshQuota,10000);
+ }
+
  // Preserve existing inline alerts and add a single toast for each failure.
  for(const item of document.querySelectorAll(".notice.bad,.notice.error,.auth-alert-error,.auth-alert.error,.auth-alert.bad,.auth-error")){
    if(item.closest("template")||!item.textContent.trim())continue;
