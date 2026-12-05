@@ -343,8 +343,7 @@ def install_cluster(app, connect, box):
     def stream_destination():
         if not g.user or g.admin: abort(403)
         platform=request.form.get("platform","")
-        name=request.form.get("name","").strip()
-        if len(name)>80 or any(ord(c)<32 or ord(c)==127 for c in name):abort(400,description="destination_invalid")
+        name=CUSTOMER_PLATFORMS.get(platform,"")
         try: target=output_url(platform,request.form.get("server",""),request.form.get("key",""))
         except (ValueError,TypeError): abort(400,description="destination_invalid")
         with connect() as db:
@@ -361,10 +360,10 @@ def install_cluster(app, connect, box):
         if action=="edit":
             uid=g.user["id"]
             platform=request.form.get("platform","")
-            name=request.form.get("name","").strip()
+            name=CUSTOMER_PLATFORMS.get(platform,"")
             server=request.form.get("server","").strip()
             key=request.form.get("key","").strip()
-            if platform not in CUSTOMER_PLATFORMS or len(name)>80 or any(ord(c)<32 or ord(c)==127 for c in name) or bool(server)!=bool(key):
+            if platform not in CUSTOMER_PLATFORMS or bool(server)!=bool(key):
                 return redirect(url_for("user_destinations",edit_notice="invalid"),303)
             try:target=output_url(platform,server,key) if server else None
             except (ValueError,TypeError):
@@ -377,9 +376,7 @@ def install_cluster(app, connect, box):
                 if not limit:abort(403)
                 if target is None and platform!=row["platform"]:
                     return redirect(url_for("user_destinations",edit_notice="invalid"),303)
-                if target is None:
-                    db.execute("UPDATE cluster_destinations SET name=? WHERE id=? AND user_id=?",(name,i,uid))
-                else:
+                if target is not None:
                     db.execute("UPDATE cluster_destinations SET name=?,platform=?,target=? WHERE id=? AND user_id=?",(name,platform,box.encrypt(target.encode()),i,uid))
             return redirect(url_for("user_destinations",edit_notice="saved"),303)
         with connect() as db:
