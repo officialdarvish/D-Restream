@@ -1,9 +1,13 @@
 import unittest,sqlite3
-from billing import PLANS,TRAFFIC,entitlement,init_billing
+from billing import PLANS,entitlement,init_billing,catalog
 class BillingTests(unittest.TestCase):
     def test_prices(self):
         self.assertEqual([(v["outputs"],v["price"]) for v in PLANS.values()],[(2,250000),(3,350000),(4,450000),(5,550000)])
-        self.assertEqual(TRAFFIC[200],900000)
+        db=sqlite3.connect(":memory:");db.row_factory=sqlite3.Row
+        db.execute("CREATE TABLE users(id INTEGER PRIMARY KEY)")
+        init_billing(db)
+        self.assertEqual(catalog(db)[1],{})
+        db.close()
     def test_entitlement(self):
         db=sqlite3.connect(":memory:");db.row_factory=sqlite3.Row
         db.execute("CREATE TABLE users(id INTEGER PRIMARY KEY,wallet_toman INTEGER,subscription_start INTEGER,subscription_end INTEGER)")

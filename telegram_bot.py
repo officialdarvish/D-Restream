@@ -1,6 +1,6 @@
 """Single lightweight Telegram long-polling thread; no inbound webhook or extra dependency."""
 import json,re,time,secrets,logging,urllib.request,urllib.error
-from billing import catalog,entitlement,PLANS,traffic_ready,plan_quote,quota_state
+from billing import catalog,entitlement,PLANS,plan_quote,quota_state
 from telegram_payments import setting,put,config,consume_code,new_order,attach_receipt,review,usage
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -32,19 +32,20 @@ def render(token,tid,text,rows=None,message=None,back="home"):
 HOME_TEXT="🎥 D Restream | مرکز پخش هم‌زمان\n\nیک استریم، چندین مقصد؛ مدیریت ساده و یکپارچه پخش شما.\n\n✨ کیفیت و پایداری، اولویت ماست.\n🧪 وب‌سایت در نسخه Beta قرار دارد و در حال بهبود است.\n\nاز منوی زیر سرویس خود را مدیریت کنید."
 TIER_ICONS={"bronze":"🥉","silver":"🥈","gold":"🥇","platinum":"💎"}
 def product_name(kind,product):
-    return PLANS[product]["fa"] if kind=="plan" and product in PLANS else product+" GB | ترافیک ایران" if kind=="traffic" else "سفارش"
+    return PLANS[product]["fa"] if kind=="plan" and product in PLANS else product+" GB | ترافیک قدیمی ایران" if kind=="traffic" else "سفارش"
 def payment_message(order,cfg):
+    product=(str(order['traffic_gb_snapshot'])+' GB | بسته حجمی') if order['kind']=='traffic' and order['traffic_gb_snapshot'] is not None else product_name(order['kind'],order['product'])
     upgrade=(f"ارتقا از {PLANS[order['upgrade_from']]['fa']} به {PLANS[order['product']]['fa']}\n"
         "مابه‌التفاوت کامل + حفظ اعتبار باقی‌مانده + ۲ روز هدیه پس از تأیید\n") if order["upgrade_from"] else ""
     return (f"💳 پرداخت سفارش #{order['id']}\n\n"
-        f"سرویس: {product_name(order['kind'],order['product'])}\n"+upgrade+
+        f"سرویس: {product}\n"+upgrade+
         f"مبلغ نهایی: {money(order['amount'])}\n\n"
         f"شماره کارت:\n{order['card']}\n"
         f"دارنده کارت: {cfg['cardholder'] or '—'}\n\n"
-        "پس از انتقال مبلغ دقیق، تصویر رسید را در همین گفتگو ارسال کنید.\n"
+        "پس از انتقال مبلغ دقیق، دکمه ارسال رسید واریزی را بزنید و تصویر رسید را ارسال کنید.\n"
         "فعال‌سازی سرویس پس از بررسی دریافت وجه توسط مدیر انجام می‌شود.")
 def show_order(token,tid,order,cfg,message=None):
-    rows=[[{"text":"📋 کپی شماره کارت","copy_text":{"text":order["card"]}}],[btn("لغو سفارش","cancel:"+str(order["id"]))]]
+    rows=[[{"text":"📋 کپی شماره کارت","copy_text":{"text":order["card"]}}],[btn("📎 ارسال رسید واریزی","receipt:"+str(order["id"]))],[btn("لغو سفارش","cancel:"+str(order["id"]))]]
     return render(token,tid,payment_message(order,cfg),rows,message,back="plans" if order["kind"]=="plan" else "traffic")
 def handle(connect,box,token,update):
     q=update.get("callback_query");m=q.get("message",{}) if q else update.get("message",{})
@@ -60,7 +61,7 @@ def handle(connect,box,token,update):
     with connect() as db:
         cfg=config(db);row=db.execute("SELECT u.* FROM users u JOIN tg_links l ON l.user_id=u.id WHERE l.telegram_id=?",(tid,)).fetchone()
         st=db.execute("SELECT step,value FROM tg_state WHERE telegram_id=?",(tid,)).fetchone()
-        plans,traffic=catalog(db);ready_traffic=traffic_ready(db)
+        plans,_=catalog(db)
     site=cfg["site"]
     order_start=re.fullmatch(r"/start order_([0-9]{1,15})",msg)
     if msg.startswith("/start ") and not order_start:
@@ -105,7 +106,7 @@ def handle(connect,box,token,update):
             rows.extend([[btn("ادامه سفارش #"+str(r["id"]),"order:"+str(r["id"]))] for r in pending])
         return render(token,tid,text,rows,mid)
     if action=="settings" and owner:
-        return render(token,tid,"⚙️ مرکز مدیریت ربات\n\nتعرفه‌ها، اطلاعات کارت بانکی و تنظیمات پرداخت را از پنل مرکزی مدیریت کنید.\n\nتمام تغییرات برای سایت و ربات مشترک هستند.",[[link("تعرفه اشتراک",site+"/admin/telegram#prices"),link("تعرفه حجم",site+"/admin/telegram#prices")],[link("تنظیمات پرداخت",site+"/admin/telegram")],[link("مدیریت کاربران",site+"/admin/users")]],mid)
+        return render(token,tid,"⚙️ مرکز مدیریت ربات\n\nتعرفه‌ها، اطلاعات کارت بانکی و تنظیمات پرداخت را از پنل مرکزی مدیریت کنید.\n\nتمام تغییرات برای سایت و ربات مشترک هستند.",[[link("تعرفه اشتراک",site+"/admin/telegram#prices"),link("تعرفه حجم",site+"/admin/traffic")],[link("تنظیمات پرداخت",site+"/admin/telegram")],[link("مدیریت کاربران",site+"/admin/users")]],mid)
     if action.startswith("review:") and owner:
         match=re.fullmatch(r"review:(approve|reject):([0-9]{1,15})",action)
         if not match:return
@@ -126,30 +127,22 @@ def handle(connect,box,token,update):
             label="ارتقا" if quote["action"]=="upgrade" else "تمدید" if quote["action"]=="renew" else "خرید"
             rows.append([btn(TIER_ICONS[k]+" "+p["fa"]+" · "+label+" · "+money(quote["amount"]),"plan:"+k)])
         return render(token,tid,"💎 عضویت D Restream\n\nخرید یا تمدید: ۳۰ روز\nارتقا: مابه‌التفاوت کامل + اعتبار باقی‌مانده + ۲ روز هدیه\nپلن ارزان‌تر بعد از انقضا قابل خرید است.",rows,mid)
-    if action=="traffic":
-        text="📦 بسته‌های ترافیک ایران\n\nحجم فقط برای سرورهای ایران محاسبه می‌شود.\n"
-        if not ready_traffic:return render(token,tid,text+"\n⏳ خرید بسته موقتاً در دسترس نیست؛ هنوز نود ایران آماده نیست.",[[link("مشاهده بسته‌ها",site+"/traffic")]],mid)
-        return render(token,tid,text+"\nبسته موردنظر را انتخاب کنید.",[[btn(f"{n} GB · {money(price)}","volume:"+str(n))] for n,price in traffic.items()],mid)
+    if action=="traffic" or action.startswith(("volume:","buy_volume:")):
+        return render(token,tid,"📦 بسته‌های حجم اختصاصی سرورها\n\nبسته‌های قابل خرید و سرورهای مجاز را در وب‌سایت مشاهده کنید.",[[link("مشاهده بسته‌ها",site+"/traffic")]],mid)
     plan_choice=action[5:] if action.startswith("plan:") else ""
-    volume_choice=action[7:] if action.startswith("volume:") else ""
-    if plan_choice in plans or (volume_choice.isascii() and volume_choice.isdigit() and int(volume_choice) in traffic):
-        is_plan=plan_choice in plans
-        if is_plan:
-            with connect() as db:
-                acct,limit=entitlement(db,uid)
-                plans,_=catalog(db)
-            p=plans[plan_choice];quote=plan_quote(acct,limit,plans,plan_choice)
-            if quote["amount"] is None:return render(token,tid,"این پلن در حال حاضر قابل خرید نیست.",[[link("پنل اشتراک",site+"/subscriptions")]],mid,back="plans")
-            term="حفظ اعتبار باقی‌مانده + ۲ روز هدیه" if quote["action"]=="upgrade" else "۳۰ روز"
-            text=f"{TIER_ICONS[plan_choice]} اشتراک {p['fa']}\n\nاعتبار: {term}\nمقصد هم‌زمان: {p['outputs']}\nمبلغ: {money(quote['amount'])}\n\n🌍 سهمیه ورودی پلن: {p['ingress_gb']} GB\nبیت‌ریت بدون سقف ثابت"
-            path="/subscriptions";buy="buy:"+plan_choice+":"+str(quote["amount"]);back="plans"
-        else:
-            gb=int(volume_choice);text=f"📦 بسته ترافیک ایران\n\nحجم: {gb} GB\nمبلغ: {money(traffic[gb])}"
-            path="/traffic";buy="buy_volume:"+volume_choice;back="traffic"
+    if plan_choice in plans:
+        with connect() as db:
+            acct,limit=entitlement(db,uid)
+            plans,_=catalog(db)
+        p=plans[plan_choice];quote=plan_quote(acct,limit,plans,plan_choice)
+        if quote["amount"] is None:return render(token,tid,"این پلن در حال حاضر قابل خرید نیست.",[[link("پنل اشتراک",site+"/subscriptions")]],mid,back="plans")
+        term="حفظ اعتبار باقی‌مانده + ۲ روز هدیه" if quote["action"]=="upgrade" else "۳۰ روز"
+        text=f"{TIER_ICONS[plan_choice]} اشتراک {p['fa']}\n\nاعتبار: {term}\nمقصد هم‌زمان: {p['outputs']}\nمبلغ: {money(quote['amount'])}\n\n🌍 سهمیه ورودی پلن: {p['ingress_gb']} GB\nبیت‌ریت بدون سقف ثابت"
+        path="/subscriptions";buy="buy:"+plan_choice+":"+str(quote["amount"]);back="plans"
         if cfg["chat_payments"]!="1":return render(token,tid,text,[[link("ادامه خرید در وب‌سایت",site+path)]],mid,back=back)
         return render(token,tid,text,[[btn("ادامه پرداخت",buy)]],mid,back=back)
-    if action.startswith("buy:") or action.startswith("buy_volume:"):
-        is_plan=action.startswith("buy:");product=action.split(":",1)[1];amount=0
+    if action.startswith("buy:"):
+        is_plan=True;product=action.split(":",1)[1];amount=0
         if is_plan:
             parts=product.split(":")
             if len(parts)!=2 or not re.fullmatch(r"[0-9]{1,9}",parts[1]):
@@ -162,16 +155,26 @@ def handle(connect,box,token,update):
                 db.execute("BEGIN IMMEDIATE")
                 order=new_order(db,uid,"plan" if is_plan else "traffic",product,amount,"tg_"+str(update["update_id"])+"_"+str(tid)+"_order")
                 if order["status"]!="awaiting":raise ValueError("order already submitted")
-                state(db,tid,"receipt",str(order["id"]))
+                state(db,tid)
             return show_order(token,tid,order,cfg,mid)
         except (ValueError,OverflowError):return render(token,tid,"⚠️ ثبت سفارش ممکن نیست.\n\nاشتراک فعال، ظرفیت خرید و سفارش‌های باز را بررسی کنید.",[[link("پنل خرید",site+path)]],mid)
-    # No standalone receipt menu. Continue a specific order from the website or account.
+    # Explicit, order-bound receipt prompt for website and chat orders.
+    if action.startswith("receipt:"):
+        raw=action[8:]
+        if not re.fullmatch(r"[0-9]{1,15}",raw):return render(token,tid,"شناسه سفارش نامعتبر است.")
+        with connect() as db:
+            order=db.execute("SELECT id FROM payment_orders WHERE id=? AND user_id=? AND kind IN ('plan','traffic') AND status='awaiting'",(int(raw),uid)).fetchone()
+        if not order:return render(token,tid,"این سفارش دیگر در انتظار رسید نیست.",[[link("تاریخچه تراکنش‌ها",site+"/transactions")]],mid)
+        prompt=api(token,"sendMessage",{"chat_id":tid,"text":f"📎 ارسال رسید سفارش #{raw}\n\nتصویر رسید واریز را به‌صورت عکس در پاسخ به همین پیام ارسال کنید. پس از دریافت، رسید برای مدیر ارسال می‌شود.","reply_markup":{"force_reply":True,"input_field_placeholder":"تصویر رسید واریزی"}})
+        with connect() as db:state(db,tid,"receipt_reply",raw+":"+str(prompt["message_id"]))
+        return
+    # Continue a specific order from the website or account.
     if order_start or action.startswith("order:") or msg.startswith("/receipt "):
         raw=order_start[1] if order_start else action[6:] if action.startswith("order:") else msg.split(maxsplit=1)[1]
         if not re.fullmatch(r"[0-9]{1,15}",raw):return render(token,tid,"شناسه سفارش نامعتبر است.")
         with connect() as db:
             order=db.execute("SELECT * FROM payment_orders WHERE id=? AND user_id=? AND kind IN ('plan','traffic') AND status='awaiting'",(int(raw),uid)).fetchone()
-            if order:state(db,tid,"receipt",raw)
+            if order:state(db,tid)
         if order:return show_order(token,tid,order,cfg,mid)
         return render(token,tid,"ℹ️ این سفارش قابل ادامه نیست. وضعیت پرداخت را در تاریخچه بررسی کنید.",[[link("تاریخچه تراکنش‌ها",site+"/transactions")]],mid)
     if action.startswith("cancel:"):
@@ -181,11 +184,18 @@ def handle(connect,box,token,update):
                 changed=db.execute("UPDATE payment_orders SET status='cancelled',reviewed=? WHERE id=? AND user_id=? AND kind IN ('plan','traffic') AND status='awaiting'",(int(time.time()),int(raw),uid)).rowcount
                 state(db,tid)
             return render(token,tid,"سفارش لغو شد. اگر وجه انتقال داده‌اید، با پشتیبانی تماس بگیرید." if changed else "این سفارش دیگر قابل لغو نیست.",message=mid)
-    if m.get("photo") and st and st["step"]=="receipt":
+    if m.get("photo") and not (st and st["step"]=="receipt_reply"):
+        with connect() as db:
+            orders=db.execute("SELECT id FROM payment_orders WHERE user_id=? AND kind IN ('plan','traffic') AND status='awaiting' ORDER BY id DESC LIMIT 3",(uid,)).fetchall()
+        if orders:return render(token,tid,"ابتدا سفارش مربوط به این رسید را انتخاب کنید و سپس عکس را دوباره بفرستید.",[[btn("ارسال رسید #"+str(r["id"]),"receipt:"+str(r["id"]))] for r in orders],back=None)
+    if m.get("photo") and st and st["step"]=="receipt_reply":
+        selected=st["value"].split(":")
+        if len(selected)!=2 or m.get("reply_to_message",{}).get("message_id")!=int(selected[1]):
+            return render(token,tid,"لطفاً عکس را در پاسخ به پیام ارسال رسید همان سفارش بفرستید.",[[btn("ارسال رسید #"+selected[0],"receipt:"+selected[0])]],back=None)
         photo=m["photo"][-1]
         try:
             with connect() as db:
-                db.execute("BEGIN IMMEDIATE");attach_receipt(db,box,uid,int(st["value"]),photo["file_id"],photo["file_unique_id"],int(cfg["bot_id"]));state(db,tid)
+                db.execute("BEGIN IMMEDIATE");attach_receipt(db,box,uid,int(selected[0]),photo["file_id"],photo["file_unique_id"],int(cfg["bot_id"]));state(db,tid)
             return render(token,tid,"✅ رسید دریافت شد.\n\nسفارش شما در انتظار بررسی مدیر کل است. نتیجه پس از بررسی اعلام می‌شود.",[[link("پیگیری وضعیت سفارش",site+"/transactions")]])
         except ValueError:return render(token,tid,"⚠️ رسید تکراری یا سفارش نامعتبر است.\n\nوضعیت سفارش را از تاریخچه بررسی کنید.",[[link("تاریخچه تراکنش‌ها",site+"/transactions")]])
     # Stale buttons from pre-upgrade menus must return safely to the new menu.
@@ -195,7 +205,12 @@ def flush(connect,box,token,bot_id):
         rows=db.execute("SELECT * FROM tg_outbox WHERE sent=0 AND next_attempt<=? ORDER BY id LIMIT 10",(int(time.time()),)).fetchall()
     for r in rows:
         try:
-            if r["order_id"]:
+            if r["prompt_order"]:
+                with connect() as db:
+                    order=db.execute("SELECT p.* FROM payment_orders p JOIN tg_links l ON l.user_id=p.user_id WHERE p.id=? AND l.telegram_id=? AND p.status='awaiting'",(r["prompt_order"],r["target"])).fetchone()
+                    cfg=config(db)
+                if order:show_order(token,r["target"],order,cfg)
+            elif r["order_id"]:
                 with connect() as db:order=db.execute("SELECT * FROM payment_orders WHERE id=?",(r["order_id"],)).fetchone()
                 if not order or order["receipt_bot"]!=bot_id:raise ValueError()
                 api(token,"sendPhoto",{"chat_id":r["target"],"photo":box.decrypt(order["receipt"]).decode(),"caption":r["text"]+"\nابتدا دریافت واقعی وجه را بررسی کنید.","reply_markup":{"inline_keyboard":[[btn("تأیید دریافت وجه","review:approve:"+str(order["id"])),btn("رد","review:reject:"+str(order["id"]))]]}})

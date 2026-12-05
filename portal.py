@@ -115,7 +115,7 @@ def install_portal(app, connect, box, password, csrf_secret):
     user_routes = {"audience_dock","customer_output_status","media_usage","audience_overlay","audience","audience_add","audience_remove","audience_credentials","audience_status","telegram_link","telegram_code","telegram_unlink","transactions","card_order","card_detail","card_cancel","subscriptions","traffic_shop","home", "profile", "servers", "node_status", "choose_node", "logout", "static","my_stream","user_destinations","allocate_stream","release_stream","stream_destination","stream_destination_change"}
     common_nav=[("home","▦","داشبورد","Dashboard"),("servers","◉","سرورها","Servers")]
     user_nav=common_nav+[("user_destinations","↗","مقصدها","Destinations"),("my_stream","◉","اطلاعات ری استریم","Restream information"),("audience","◉","چت و بینندگان","Chat & viewers"),("subscriptions","◇","خرید اشتراک","Subscriptions"),("traffic_shop","↕","شارژ حجم","Traffic packages"),("telegram_link","↗","اتصال تلگرام","Telegram connection"),("transactions","≡","تاریخچه تراکنش‌ها","Transaction history"),("profile","○","حساب کاربری","Account")]
-    admin_nav=common_nav+[("destinations","↗","مقصدها","Destinations"),("telegram_link","↗","اتصال تلگرام","Telegram connection"),("transactions","≡","تاریخچه تراکنش‌ها","Transaction history"),("billing_admin","▤","مدیریت مالی","Financial management"),("profile","○","حساب کاربری","Account")]
+    admin_nav=common_nav+[("destinations","↗","مقصدها","Destinations"),("telegram_link","↗","اتصال تلگرام","Telegram connection"),("transactions","≡","تاریخچه تراکنش‌ها","Transaction history"),("billing_admin","▤","مدیریت مالی","Financial management"),("traffic_admin","↕","مدیریت حجم","Traffic packages"),("profile","○","حساب کاربری","Account")]
     owner_extra=[("user_directory","○","کاربران","Users"),("telegram_settings","⚙","تنظیمات ربات","Bot settings")]
 
 
@@ -298,20 +298,20 @@ def install_portal(app, connect, box, password, csrf_secret):
 
     def node_rows():
         from cluster import candidates, node_pressure, node_free_bandwidth, traffic_allowed, LOAD_LIMIT
-        from billing import entitlement, quota_state
+        from billing import entitlement, quota_state, node_allowance
         now=int(time.time())
         with connect() as db:
             rows=db.execute("SELECT id,name,region,capacity,last_seen,rx,tx,cpu,ram,maintenance,domain,relay_ready,active_users,ingest_port,is_master,worker_outputs,traffic_mode,meter_version,base_cpu,base_ram,base_rx,base_tx,load_active FROM nodes ORDER BY is_master DESC,id").fetchall()
             account,limit=entitlement(db,g.user["id"],now)
             if g.admin:limit=2
-            exhausted=bool(not g.admin and limit and not quota_state(db,g.user["id"],account)["remaining"])
+            uid=g.user["id"]
             assigned=db.execute("SELECT node_id FROM cluster_streams WHERE user_id=? AND expires>?",(g.user["id"],now)).fetchone() if not g.admin and limit else None
             balance=10**18 if g.admin else account["traffic_bytes"]
-            ranked=candidates(db,now,limit or 2,balance,rows)
+            ranked=candidates(db,now,limit or 2,balance,rows,uid=None if g.admin or not limit else uid,account=account)
             if assigned:
                 # Match allocate_stream: an existing lease stays on its node.
                 ranked=[r for r in ranked if r["id"]==assigned[0]]
-            if exhausted:ranked=[]
+            if not limit:ranked=[]
             eligible={r["id"] for r in ranked}
             result=[]
             for r in rows:
@@ -326,8 +326,9 @@ def install_portal(app, connect, box, password, csrf_secret):
                 free=node_free_bandwidth(r)
                 d["free_mbps"]=round(free,2) if d["online"] and pressure is not None and free is not None else None
                 d["selectable"]=r["id"] in eligible
-                d["traffic_blocked"]=not traffic_allowed(r,balance)
-                d["quota_exhausted"]=exhausted
+                remaining=node_allowance(db,uid,r,account) if not g.admin and limit else None
+                d["traffic_blocked"]=not traffic_allowed(r,balance) if g.admin or not limit else r["meter_version"]<1 or remaining<=0
+                d["quota_exhausted"]=bool(limit and not g.admin and remaining<=0)
                 d["assigned_elsewhere"]=bool(assigned and r["id"]!=assigned[0])
                 d["full"]=bool(d["online"] and r["relay_ready"] and not r["maintenance"] and pressure is not None and pressure>=LOAD_LIMIT)
                 for key in ("base_cpu","base_ram","base_rx","base_tx","load_active"):d.pop(key,None)

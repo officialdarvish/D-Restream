@@ -20,7 +20,7 @@
    const title=document.createElement("strong");title.className="dr-notice-title";title.textContent=tr("خطا در انجام عملیات","Unable to complete operation");
    const body=document.createElement("div");body.className="dr-notice-text";
    const p=document.createElement("p");p.textContent=message;body.append(p);
-   if(typeof action==="string"&&/^\/(?:servers|my-stream|my-destinations|manage\/destinations|subscriptions|transactions|login)?$/.test(action)&&action!==location.pathname){
+   if(typeof action==="string"&&/^\/(?:servers|my-stream|my-destinations|manage\/destinations|subscriptions|traffic|admin\/traffic|transactions|login)?$/.test(action)&&action!==location.pathname){
      const a=document.createElement("a");a.className="dr-notice-action";a.href=action;a.textContent=tr("رفتن به بخش مربوطه","Open relevant page");body.append(a);
    }
    const close=document.createElement("button");close.type="button";close.className="dr-notice-close";close.append(glyph("close"));close.setAttribute("aria-label",tr("بستن اعلان","Dismiss notification"));
@@ -41,12 +41,12 @@
      card.querySelector("[data-quota-warning]").hidden=!(q.total>0&&!q.remaining);
    }
    if(q.total>0&&!q.remaining&&!warned){
-      warned=true;show(tr("سهمیه ترافیک ورودی اشتراک تمام شده است. برای ادامه پخش اشتراک را تمدید یا ارتقا دهید.","Your subscription ingress quota is exhausted. Renew or upgrade to continue streaming."),"quota_exhausted","/subscriptions");
+      warned=true;show(tr("سهمیه پایه اشتراک تمام شده است. حجم خریداری‌شده مجاز یا بسته جدید را بررسی کنید.","Your base subscription quota is exhausted. Check eligible purchased traffic or buy a package."),"quota_exhausted","/traffic");
    }else if(q.remaining>0)warned=false;
  }
  window.DRestreamQuota=updateQuota;
  if(quotaCards.some(c=>c.dataset.exhausted==="1")){
-   warned=true;show(tr("سهمیه ترافیک ورودی اشتراک تمام شده است. برای ادامه پخش اشتراک را تمدید یا ارتقا دهید.","Your subscription ingress quota is exhausted. Renew or upgrade to continue streaming."),"quota_exhausted","/subscriptions");
+   warned=true;show(tr("سهمیه پایه اشتراک تمام شده است. حجم خریداری‌شده مجاز یا بسته جدید را بررسی کنید.","Your base subscription quota is exhausted. Check eligible purchased traffic or buy a package."),"quota_exhausted","/traffic");
  }
  // Other pages use their existing status poll; use a lightweight account
  // refresh on the stream, profile and subscription pages only.
@@ -68,7 +68,7 @@
  document.addEventListener("submit",async e=>{
    const form=e.target;if(e.defaultPrevented||!(form instanceof HTMLFormElement)||form.method.toLowerCase()!=="post"||form.target||!document.body.classList.contains("panel-ui"))return;
    const url=new URL(form.action,location.href);
-   if(url.origin!==location.origin||!/^\/(?:my-stream(?:\/.*)?|destinations(?:\/\d+\/(?:edit|enable|disable|delete))?|servers\/preference|card\/order|card\/\d+\/cancel|admin\/card\/\d+\/(?:approve|reject))$/.test(url.pathname))return;
+   if(url.origin!==location.origin||!/^\/(?:my-stream(?:\/.*)?|destinations(?:\/\d+\/(?:edit|enable|disable|delete))?|servers\/preference|admin\/traffic|card\/order|card\/\d+\/cancel|admin\/card\/\d+\/(?:approve|reject))$/.test(url.pathname))return;
    if(form.dataset.noticeBusy==="1"){e.preventDefault();return;}
    const submitter=e.submitter;
    let data;

@@ -134,12 +134,15 @@ def update_node_baseline(db,node,metrics,count,ready):
 
 def traffic_allowed(row,balance):
     return row["meter_version"]>=1 and (row["traffic_mode"]!="iran" or balance>0)
-def candidates(db,now,outputs=2,balance=0,rows=None):
+def candidates(db,now,outputs=2,balance=0,rows=None,uid=None,account=None):
     if rows is None:rows=db.execute("SELECT * FROM nodes WHERE domain IS NOT NULL AND relay_ready=1 AND maintenance=0 AND last_seen>?",(now-20,)).fetchall()
     eligible=[]
     for row in rows:
         if not row["domain"] or not row["relay_ready"] or row["maintenance"] or not row["last_seen"] or row["last_seen"]<=now-20:continue
-        if not traffic_allowed(row,balance):continue
+        if uid is not None:
+            from billing import account_node_allowance
+            if not account_node_allowance(db,uid,row,account):continue
+        elif not traffic_allowed(row,balance):continue
         pressure=node_pressure(row)
         if pressure is not None and pressure<LOAD_LIMIT and row["worker_outputs"]>=outputs:eligible.append((pressure,row))
     return [r for _,r in sorted(eligible,key=lambda v:(v[0],v[1]["id"]))]
@@ -269,9 +272,8 @@ def install_cluster(app, connect, box):
             for row in db.execute("SELECT s.*,u.username FROM cluster_streams s JOIN users u ON u.id=s.user_id WHERE s.node_id=? AND s.expires>?",(nid,now)):
                 account,limit=entitlement(db,row["user_id"],now)
                 if not limit or limit>(5 if data.get("max_outputs")==5 else 3):continue
-                from billing import quota_state
-                remaining=quota_state(db,row["user_id"],account)["remaining"]
-                if node["traffic_mode"]=="iran":remaining=min(remaining,account["traffic_bytes"])
+                from billing import node_allowance
+                remaining=node_allowance(db,row["user_id"],node,account)
                 if data.get("meter_version")!=1 or remaining<=0:
                     db.execute("UPDATE cluster_streams SET active=0 WHERE user_id=?",(row["user_id"],))
                     continue
@@ -308,7 +310,10 @@ def install_cluster(app, connect, box):
             uid=g.user["id"];now=int(time.time())
             account,limit=entitlement(db,uid,now)
             quota=quota_state(db,uid,account) if limit else dict(total=0,used=0,remaining=0)
-            return jsonify(destinations=customer_health(db,uid,now),quota=quota,quota_exhausted=bool(limit and not quota["remaining"]))
+            from billing import node_allowance
+            node=db.execute("SELECT n.* FROM nodes n JOIN cluster_streams s ON n.id=s.node_id WHERE s.user_id=? AND s.expires>?",(uid,now)).fetchone()
+            remaining=node_allowance(db,uid,node,account) if limit and node else quota["remaining"]
+            return jsonify(destinations=customer_health(db,uid,now),quota=quota,quota_exhausted=bool(limit and not remaining),node_remaining=remaining)
 
     @app.get("/my-stream")
     def my_stream():
@@ -326,8 +331,10 @@ def install_cluster(app, connect, box):
             account,limit=entitlement(db,g.user["id"])
             quota=quota_state(db,g.user["id"],account) if limit else dict(total=0,used=0,remaining=0)
             if not limit:row=None
+            from billing import node_allowance
+            effective_remaining=node_allowance(db,g.user["id"],{"id":row["node_id"],"traffic_mode":row["traffic_mode"]},account) if row else quota["remaining"]
             outputs=db.execute("SELECT id,platform,enabled,name FROM cluster_destinations WHERE user_id=? ORDER BY id",(g.user["id"],)).fetchall()
-        return render_template("cluster.html",quota=quota,page=page,assignment=row,key=box.decrypt(row["secret"]).decode() if row and page=="my_stream" else "",outputs=outputs,limit=limit,now=int(time.time()),customer_platforms=CUSTOMER_PLATFORMS)
+        return render_template("cluster.html",quota=quota,effective_remaining=effective_remaining,page=page,assignment=row,key=box.decrypt(row["secret"]).decode() if row and page=="my_stream" else "",outputs=outputs,limit=limit,now=int(time.time()),customer_platforms=CUSTOMER_PLATFORMS)
 
     @app.post("/my-stream/allocate")
     def allocate_stream():
@@ -340,17 +347,17 @@ def install_cluster(app, connect, box):
             db.execute("DELETE FROM cluster_streams WHERE expires<=?",(now,))
             account,limit=entitlement(db,uid,now)
             if not limit:abort(403,description="subscription_required")
-            from billing import quota_state
-            if not quota_state(db,uid,account)["remaining"]:abort(409,description="quota_exhausted")
+            from billing import quota_state,account_node_allowance
+            if not quota_state(db,uid,account)["remaining"] and not any(account_node_allowance(db,uid,n,account) for n in db.execute("SELECT * FROM nodes")):abort(409,description="quota_exhausted")
             old=db.execute("SELECT * FROM cluster_streams WHERE user_id=?",(uid,)).fetchone()
             if old:
                 # A lease is sticky; never silently move a broadcast.
                 node=db.execute("SELECT * FROM nodes WHERE id=?",(old["node_id"],)).fetchone()
                 if desired not in ("auto",str(old["node_id"])):abort(409,description="server_assigned")
-                if not node or node["maintenance"] or not node["relay_ready"] or not node["last_seen"] or now-node["last_seen"]>=20 or node["worker_outputs"]<limit or not traffic_allowed(node,account["traffic_bytes"]) or node_pressure(node) is None or node_pressure(node)>=LOAD_LIMIT:abort(409,description="assigned_unavailable")
+                if not node or node["maintenance"] or not node["relay_ready"] or not node["last_seen"] or now-node["last_seen"]>=20 or node["worker_outputs"]<limit or not account_node_allowance(db,uid,node,account) or node_pressure(node) is None or node_pressure(node)>=LOAD_LIMIT:abort(409,description="assigned_unavailable")
                 db.execute("UPDATE cluster_streams SET expires=? WHERE user_id=?",(now+LEASE,uid))
                 return redirect(url_for("my_stream"),303)
-            rows=candidates(db,now,limit,account["traffic_bytes"])
+            rows=candidates(db,now,limit,account["traffic_bytes"],uid=uid,account=account)
             if desired!="auto": rows=[r for r in rows if str(r["id"])==desired]
             if not rows: abort(409,description="node_unavailable")
             nid=rows[0]["id"]

@@ -49,7 +49,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
                     self.assertIn('portal.css?v=0828',html)
-                    self.assertIn('v0.8.33',html)
+                    self.assertIn('v0.8.34',html)
                     self.assertIn('auth.js?v=085',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
@@ -172,6 +172,9 @@ class PortalTest(unittest.TestCase):
                 self.assertEqual(response.status_code,200)
                 html=response.get_data(as_text=True)
                 self.assertIn("/static/velocity.css?v=0833",html)
+                self.assertIn("/static/subscription-store.css?v=0834",html)
+                self.assertIn("premium-store-header",html)
+                self.assertIn("rank-quota",html)
                 self.assertNotIn("/static/media-usage.css",html)
                 for key in ("bronze","silver","gold","platinum"):
                     self.assertIn("/static/tiers/"+key+".webp?v=0833",html)
@@ -213,7 +216,7 @@ class PortalTest(unittest.TestCase):
             for username,role in (("navcustomer","user"),("navadmin","admin")):
                 db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created,role) VALUES (?,?,?,?,?,?,?,?)",(username,"A","B","2000-01-01",username+"@example.com",PH.hash("test-user-password"),1,role))
         expected_user=["home","servers","user_destinations","my_stream","audience","subscriptions","traffic_shop","telegram_link","transactions","profile"]
-        expected_admin=["home","servers","destinations","telegram_link","transactions","billing_admin","profile","stream","audience","subscription_admin"]
+        expected_admin=["home","servers","destinations","telegram_link","transactions","billing_admin","traffic_admin","profile","stream","audience","subscription_admin"]
         for username,password,expected in (("navcustomer","test-user-password",expected_user),("navadmin","test-user-password",expected_admin),("Darvish","test-admin-secret",expected_admin+["user_directory","telegram_settings"])):
             self.client=app.test_client()
             self.assertEqual(self.sign_in(username,password).status_code,303)
@@ -550,7 +553,7 @@ class PortalTest(unittest.TestCase):
             self.assertEqual(result.status_code,400)
             html=result.get_data(as_text=True)
             self.assertIn('class="dr-notice-title"',html)
-            self.assertIn("notices.css?v=0831",html)
+            self.assertIn("notices.css?v=0834",html)
             self.assertIn("آپارات" if lang=="fa" else "Aparat",html)
         result=self.client.post(endpoint,base_url=self.base,data=aparat)
         self.assertEqual(result.status_code,303)

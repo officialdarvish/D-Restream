@@ -3,7 +3,7 @@ import hashlib,hmac,re,secrets,time,json
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from flask import abort,g,render_template,request,redirect,url_for,make_response,Response
-from billing import PLANS,TRAFFIC,catalog,entitlement,activate_plan,activate_upgrade,plan_quote,traffic_ready,charge_plan_usage
+from billing import PLANS,catalog,entitlement,activate_plan,activate_upgrade,plan_quote,traffic_ready,charge_plan_usage,traffic_packages,scoped_consume,quota_state,GB
 from traffic_stats import init_traffic_stats, add_daily
 
 def init_telegram(db):
@@ -18,10 +18,11 @@ def init_telegram(db):
         created INTEGER NOT NULL,reviewed INTEGER,reviewer INTEGER REFERENCES users(id),receipt BLOB,receipt_unique TEXT UNIQUE,receipt_bot INTEGER,
         nonce TEXT NOT NULL UNIQUE)""")
     cols={r["name"] for r in db.execute("PRAGMA table_info(payment_orders)")}
-    for name,decl in (("upgrade_from","TEXT"),("upgrade_start","INTEGER"),("upgrade_end","INTEGER"),("upgrade_price_from","INTEGER"),("upgrade_price_to","INTEGER"),("upgrade_result_end","INTEGER")):
+    for name,decl in (("upgrade_from","TEXT"),("upgrade_start","INTEGER"),("upgrade_end","INTEGER"),("upgrade_price_from","INTEGER"),("upgrade_price_to","INTEGER"),("upgrade_result_end","INTEGER"),("traffic_gb_snapshot","INTEGER")):
         if name not in cols:db.execute("ALTER TABLE payment_orders ADD COLUMN "+name+" "+decl)
     db.execute("""CREATE TABLE IF NOT EXISTS tg_outbox(id INTEGER PRIMARY KEY, target INTEGER NOT NULL,text TEXT NOT NULL,
         ref TEXT NOT NULL UNIQUE, order_id INTEGER, attempts INTEGER NOT NULL DEFAULT 0,next_attempt INTEGER NOT NULL DEFAULT 0,sent INTEGER NOT NULL DEFAULT 0)""")
+    if "prompt_order" not in {r["name"] for r in db.execute("PRAGMA table_info(tg_outbox)")}:db.execute("ALTER TABLE tg_outbox ADD COLUMN prompt_order INTEGER")
     db.execute("CREATE TABLE IF NOT EXISTS tg_runtime(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS payment_failures(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),product TEXT NOT NULL,amount INTEGER NOT NULL,reason TEXT NOT NULL,created INTEGER NOT NULL,nonce TEXT NOT NULL UNIQUE)")
     db.execute("CREATE TABLE IF NOT EXISTS usage_samples(node_id INTEGER NOT NULL,user_id INTEGER NOT NULL,session TEXT NOT NULL,bytes INTEGER NOT NULL,PRIMARY KEY(node_id,user_id,session))")
@@ -71,6 +72,7 @@ def new_order(db,uid,kind,product,amount,nonce):
     if not re.fullmatch(r"[0-9]{16}",card) or setting(db,"enabled")!="1" or not setting(db,"bot_name") or not owner_chat(db):raise ValueError("payment not configured")
     if db.execute("SELECT count(*) FROM payment_orders WHERE user_id=? AND kind IN ('plan','traffic') AND status IN ('awaiting','pending')",(uid,)).fetchone()[0]>=3:raise ValueError("too many pending orders")
     upgrade=None
+    package=None
     quoted_amount=amount
     if kind=="plan":
         if db.execute("SELECT 1 FROM payment_orders WHERE user_id=? AND kind='plan' AND status IN ('awaiting','pending')",(uid,)).fetchone():
@@ -85,13 +87,24 @@ def new_order(db,uid,kind,product,amount,nonce):
         if quote["action"]=="upgrade":
             upgrade=(row["plan"],row["subscription_start"],row["subscription_end"],plans[row["plan"]]["price"],plans[product]["price"])
     elif kind=="traffic":
-        if not re.fullmatch(r"[0-9]{1,3}",product) or int(product) not in TRAFFIC or not traffic_ready(db):raise ValueError("traffic not enabled")
-        amount=catalog(db)[1][int(product)]
+        if not re.fullmatch(r"pkg:[0-9]{1,15}",product):raise ValueError("traffic package unavailable")
+        package=next((p for p in traffic_packages(db) if str(p["id"])==product[4:] and p["ready"]),None)
+        if not package:raise ValueError("traffic package unavailable")
+        amount=package["price"]
+        if quoted_amount not in (0,amount):raise ValueError("price changed")
     else:raise ValueError("unsupported product")
     oid=db.execute("INSERT INTO payment_orders(user_id,kind,product,amount,card,status,created,nonce) VALUES (?,?,?,?,?,'awaiting',?,?)",(uid,kind,product,amount,card,int(time.time()),nonce)).lastrowid
+    if package:
+        db.execute("UPDATE payment_orders SET traffic_gb_snapshot=? WHERE id=?",(package["gb"],oid))
+        db.executemany("INSERT INTO traffic_order_nodes VALUES (?,?)",[(oid,n["id"]) for n in package["nodes"]])
     if upgrade:
         db.execute("UPDATE payment_orders SET upgrade_from=?,upgrade_start=?,upgrade_end=?,upgrade_price_from=?,upgrade_price_to=? WHERE id=?",(*upgrade,oid))
-    notify(db,uid,"🧾 سفارش جدید #"+str(oid)+"\nمبلغ: "+f"{amount:,}"+" تومان\nدر انتظار پرداخت و ارسال رسید","order:"+str(oid))
+    target=owner_chat(db)
+    if target:db.execute("INSERT OR IGNORE INTO tg_outbox(target,text,ref) VALUES (?,?,?)",(target,"🧾 سفارش جدید #"+str(oid)+"\nمبلغ: "+f"{amount:,}"+" تومان\nدر انتظار پرداخت و ارسال رسید",f"order:{oid}:{target}"))
+    if not nonce.startswith("tg_"):
+        linked=db.execute("SELECT telegram_id FROM tg_links WHERE user_id=?",(uid,)).fetchone()
+        if linked:
+            db.execute("INSERT OR IGNORE INTO tg_outbox(target,text,ref,prompt_order) VALUES (?,?,?,?)",(linked[0],"",f"web_receipt:{oid}:{linked[0]}",oid))
     return db.execute("SELECT * FROM payment_orders WHERE id=?",(oid,)).fetchone()
 def attach_receipt(db,box,uid,oid,file_id,unique,bot_id):
     if not file_id or not unique or len(file_id)>512 or len(unique)>256:raise ValueError("invalid receipt")
@@ -113,7 +126,14 @@ def review(db,owner,oid,approve):
                 end=activate_upgrade(db,uid,row["product"],row["upgrade_from"],row["upgrade_start"],row["upgrade_end"],now)
                 db.execute("UPDATE payment_orders SET upgrade_result_end=? WHERE id=?",(end,oid))
             else:activate_plan(db,uid,row["product"],now)
-        elif row["kind"]=="traffic":db.execute("UPDATE users SET traffic_bytes=traffic_bytes+? WHERE id=?",(int(row["product"])*10**9,uid))
+        elif row["kind"]=="traffic":
+            if row["traffic_gb_snapshot"] is not None:
+                if not db.execute("SELECT 1 FROM traffic_order_nodes WHERE order_id=?",(oid,)).fetchone():raise ValueError("all scoped nodes removed")
+                total=row["traffic_gb_snapshot"]*GB
+                db.execute("INSERT INTO traffic_grants VALUES (?,?,?,?)",(oid,uid,total,total))
+            else:
+                # Historical orders paid before dynamic packages were introduced.
+                db.execute("UPDATE users SET traffic_bytes=traffic_bytes+? WHERE id=?",(int(row["product"])*GB,uid))
         else:raise ValueError("unsupported")
         db.execute("INSERT INTO wallet_entries(user_id,kind,amount,reference,created) VALUES (?,?,?,?,?)",(uid,"card_"+row["kind"],-row["amount"],"card:"+str(oid),now))
     db.execute("UPDATE payment_orders SET status=?,reviewed=?,reviewer=? WHERE id=?",("approved" if approve else "rejected",now,owner,oid))
@@ -129,8 +149,16 @@ def record_usage(db,nid,items,now,metered=False):
         delta=max(0,count-(old[0] if old else 0))
         db.execute("INSERT INTO usage_samples VALUES (?,?,?,?) ON CONFLICT(node_id,user_id,session) DO UPDATE SET bytes=max(bytes,excluded.bytes)",(nid,uid,session,count))
         add_daily(db,uid,now,ingress=delta)
-        charge_plan_usage(db,uid,delta,now)
-        if metered and delta:db.execute("UPDATE users SET traffic_bytes=max(0,traffic_bytes-?) WHERE id=?",(delta,uid))
+        account,limit=entitlement(db,uid,now)
+        if limit:
+            base=quota_state(db,uid,account)["remaining"]
+            if metered:base=min(base,account["traffic_bytes"])
+            from_base=min(delta,base)
+            charge_plan_usage(db,uid,from_base,now)
+            if metered and from_base:db.execute("UPDATE users SET traffic_bytes=max(0,traffic_bytes-?) WHERE id=?",(from_base,uid))
+            scoped_consume(db,uid,nid,delta-from_base)
+        elif metered and delta:
+            db.execute("UPDATE users SET traffic_bytes=max(0,traffic_bytes-?) WHERE id=?",(delta,uid))
         db.execute("INSERT INTO usage_totals(user_id,ingress_bytes,updated,iran_bytes) VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET ingress_bytes=ingress_bytes+excluded.ingress_bytes,iran_bytes=iran_bytes+excluded.iran_bytes,updated=excluded.updated",(uid,delta,now,delta if metered else 0))
 def usage(db,uid):
     row=db.execute("SELECT ingress_bytes,updated FROM usage_totals WHERE user_id=?",(uid,)).fetchone()
@@ -146,7 +174,7 @@ def stamp(ts,lang):
 def history(db,uid=None,page=1,start=None,end=None):
     # Unified order, top-up and wallet journal. Exclude mirrored journal entries.
     sql="""SELECT * FROM (
-        SELECT id,user_id,kind,product,amount,status,created,reviewed,'card' AS channel,CASE WHEN substr(nonce,1,3)='tg_' THEN 'telegram' ELSE 'web' END AS origin,COALESCE(reviewed,created) AS event_at,upgrade_from FROM payment_orders
+        SELECT id,user_id,kind,CASE WHEN traffic_gb_snapshot IS NOT NULL THEN CAST(traffic_gb_snapshot AS TEXT)||' GB' ELSE product END AS product,amount,status,created,reviewed,'card' AS channel,CASE WHEN substr(nonce,1,3)='tg_' THEN 'telegram' ELSE 'web' END AS origin,COALESCE(reviewed,created) AS event_at,upgrade_from FROM payment_orders
         UNION ALL SELECT id,user_id,'wallet','',amount,status,created,reviewed,'legacy','web',COALESCE(reviewed,created),NULL FROM topups
         UNION ALL SELECT id,user_id,kind,'',abs(amount),'approved',created,created,'wallet','web',created,NULL FROM wallet_entries WHERE kind IN ('subscription','traffic')
         UNION ALL SELECT id,user_id,CASE WHEN product LIKE 'gb:%' THEN 'traffic' ELSE 'subscription' END,product,amount,reason,created,created,'wallet','web',created,NULL FROM payment_failures
@@ -233,7 +261,7 @@ def install_telegram(app,connect,box):
         owner()
         with connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            for key in list(PLANS)+["gb:"+str(n) for n in TRAFFIC]:
+            for key in PLANS:
                 value=request.form.get(key,"")
                 if not re.fullmatch(r"[0-9]{1,9}",value) or not 1000<=int(value)<=100000000:abort(400)
                 db.execute("INSERT INTO billing_prices VALUES (?,?) ON CONFLICT(product) DO UPDATE SET price=excluded.price",(key,int(value)))
@@ -286,8 +314,9 @@ def install_telegram(app,connect,box):
     def card_detail(oid):
         with connect() as db:
             row=db.execute("SELECT * FROM payment_orders WHERE id=? AND user_id=?",(oid,customer())).fetchone();cfg=config(db)
+            scope_names=[n[0] for n in db.execute("SELECT n.name FROM traffic_order_nodes x JOIN nodes n ON n.id=x.node_id WHERE x.order_id=? ORDER BY n.id",(oid,))]
         if not row:abort(404)
-        return render_template("card.html",page="transactions",row=row,cfg=cfg)
+        return render_template("card.html",page="transactions",row=row,cfg=cfg,scope_names=scope_names)
     @app.post("/card/<int:oid>/cancel")
     def card_cancel(oid):
         with connect() as db:

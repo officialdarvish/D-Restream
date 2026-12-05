@@ -661,3 +661,23 @@ transparent WebP assets (14,590 bytes total), preserving aspect ratio.
 The artwork row has equal height and the URLs are cache-busted. Existing
 SVGs remain available for compatibility. Prices, quotas, checkout and
 relay services are unchanged. Only the master panel needs this update.
+
+
+## v0.8.34 — premium store, receipt prompts and scoped traffic
+Premium live HTML/CSS cards use the four approved local WebP badges,
+color-themed metallic borders, real plan quotas and destination limits, and
+centered current membership. No invented premium support or CPU priority.
+The default Iran volume offers are no longer sold; administrators create
+new packages with GB, toman price and selected enrolled nodes in /admin/traffic.
+Disabling a package stops new sales, without changing paid grants. Each paid
+package shares one balance across its snapshotted eligible nodes, not a
+separate credit per node. Existing Iran credits and pending legacy orders
+are preserved. The active plan's base allowance is consumed first (Iran nodes
+retain the existing domestic-credit condition); matching extra traffic covers
+the remainder. Active subscription is still required. Removing a node removes
+its scope, not the remaining grant; if no eligible node remains contact support.
+Web orders for linked users queue an order-specific Telegram payment message
+with an explicit receipt button; only the linked account can attach the
+receipt. Existing owner review and retry queue are retained. The Telegram
+traffic menu links to the web catalog. Full end-to-end live Telegram and
+Docker deployment tests must be confirmed on the master.

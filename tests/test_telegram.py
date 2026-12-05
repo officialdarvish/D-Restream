@@ -10,7 +10,7 @@ class TelegramTest(unittest.TestCase):
         init_billing(self.db);init_telegram(self.db)
         self.db.execute("INSERT INTO users VALUES (1,'owner',0,NULL,NULL,NULL,0,0)")
         self.db.execute("INSERT INTO users VALUES (2,'user',0,NULL,NULL,NULL,0,0)")
-        self.db.execute("CREATE TABLE nodes(traffic_mode TEXT,meter_version INTEGER,relay_ready INTEGER,maintenance INTEGER,last_seen INTEGER)")
+        self.db.execute("CREATE TABLE nodes(id INTEGER PRIMARY KEY,name TEXT,domain TEXT,traffic_mode TEXT,meter_version INTEGER,relay_ready INTEGER,maintenance INTEGER,last_seen INTEGER)")
         self.db.execute("CREATE TABLE cluster_streams(user_id INTEGER,node_id INTEGER)")
         self.db.execute("CREATE TABLE cluster_destinations(id INTEGER,user_id INTEGER,enabled INTEGER)")
         self.box=Fernet(Fernet.generate_key())
@@ -50,13 +50,54 @@ class TelegramTest(unittest.TestCase):
         item["bytes"]=900;record_usage(self.db,1,[item],3,metered=False)
         self.assertEqual(self.db.execute("SELECT traffic_bytes FROM users WHERE id=2").fetchone()[0],600)
     def test_traffic_purchase(self):
-        self.db.execute("INSERT INTO nodes VALUES ('iran',1,1,0,?)",(int(time.time()),))
-        row=new_order(self.db,2,"traffic","10",0,secrets.token_urlsafe(24))
+        from billing import add_traffic_package,scoped_balance,node_allowance,entitlement,GB,save_quota
+        now=int(time.time())
+        for nid in (1,2,3):
+            self.db.execute("INSERT INTO nodes VALUES (?,?,?,'foreign',1,1,0,?)",(nid,str(nid),f"n{nid}.example.com",now))
+        pid=add_traffic_package(self.db,10,60000,[1,2])
+        self.assertEqual(catalog(self.db)[1],{})
+        with self.assertRaises(ValueError):new_order(self.db,2,"traffic","10",0,secrets.token_urlsafe(24))
+        row=new_order(self.db,2,"traffic",f"pkg:{pid}",60000,secrets.token_urlsafe(24))
         self.assertEqual(row["amount"],60000)
+        self.assertEqual(row["traffic_gb_snapshot"],10)
+        self.db.execute("UPDATE traffic_packages SET enabled=0 WHERE id=?",(pid,))
         attach_receipt(self.db,self.box,2,row["id"],"file","trafficunique",100)
         review(self.db,1,row["id"],True)
-        self.assertEqual(self.db.execute("SELECT traffic_bytes FROM users WHERE id=2").fetchone()[0],10*10**9)
+        self.assertEqual(scoped_balance(self.db,2,1),10*GB)
+        self.assertEqual(scoped_balance(self.db,2,2),10*GB)
+        self.assertEqual(scoped_balance(self.db,2,3),0)
+        self.db.execute("UPDATE users SET plan='bronze',subscription_start=?,subscription_end=? WHERE id=2",(now-10,now+1000))
+        save_quota(self.db,2,now-10,"bronze",200*GB,199*GB)
+        self.db.execute("INSERT INTO cluster_streams VALUES (2,1)")
+        item=dict(uid=2,session="a"*36,bytes=4*GB)
+        record_usage(self.db,1,[item],now);record_usage(self.db,1,[item],now)
+        self.assertEqual(scoped_balance(self.db,2,1),7*GB)
+        self.assertEqual(scoped_balance(self.db,2,2),7*GB)
+        self.assertEqual(scoped_balance(self.db,2,3),0)
+        self.db.execute("UPDATE cluster_streams SET node_id=2 WHERE user_id=2")
+        record_usage(self.db,2,[dict(uid=2,session="b"*36,bytes=2*GB)],now)
+        self.assertEqual(scoped_balance(self.db,2,1),5*GB)
+        account,limit=entitlement(self.db,2,now)
+        for nid in (1,2,3):
+            node=self.db.execute("SELECT * FROM nodes WHERE id=?",(nid,)).fetchone()
+            self.assertEqual(node_allowance(self.db,2,node,account),5*GB if nid!=3 else 0)
         with self.assertRaises(ValueError):review(self.db,1,row["id"],True)
+    def test_web_order_has_receipt_prompt(self):
+        from unittest.mock import patch
+        from contextlib import contextmanager
+        from telegram_bot import flush
+        consume_code(self.db,create_code(self.db,2),45678)
+        row=new_order(self.db,2,"plan","bronze",0,secrets.token_urlsafe(24))
+        prompt=self.db.execute("SELECT * FROM tg_outbox WHERE prompt_order=?",(row["id"],)).fetchone()
+        self.assertEqual(prompt["target"],45678)
+        @contextmanager
+        def connect():
+            yield self.db
+        with patch("telegram_bot.api") as api:
+            flush(connect,self.box,"token",100)
+            messages=[c.args[2] for c in api.call_args_list if c.args[1]=="sendMessage" and c.args[2]["chat_id"]==45678]
+            self.assertTrue(any(any(b.get("callback_data")=="receipt:"+str(row["id"]) for line in m.get("reply_markup",{}).get("inline_keyboard",[]) for b in line) for m in messages))
+        self.assertEqual(self.db.execute("SELECT sent FROM tg_outbox WHERE id=?",(prompt["id"],)).fetchone()[0],1)
     def test_financial_period_no_double_count(self):
         for kind,amount,ts in (("topup",300000,100),("subscription",-250000,110),("card_traffic",-60000,120),("card_wallet",100000,130),("subscription",-350000,200)):
             self.db.execute("INSERT INTO wallet_entries(user_id,kind,amount,reference,created) VALUES (?,?,?,?,?)",(2,kind,amount,str(ts),ts))
@@ -93,3 +134,30 @@ class TelegramTest(unittest.TestCase):
         record_usage(self.db,2,[dict(uid=2,session="b"*36,bytes=100*GB)],14,metered=True)
         self.assertEqual(quota_state(self.db,2),dict(total=200*GB,used=200*GB,remaining=0))
         self.assertEqual(self.db.execute("SELECT traffic_bytes FROM users WHERE id=2").fetchone()[0],50*GB)
+
+
+    def test_receipt_prompt_binds_photo_to_order(self):
+        from unittest.mock import patch
+        from contextlib import contextmanager
+        from telegram_bot import handle,flush
+        consume_code(self.db,create_code(self.db,2),45678)
+        put(self.db,"bot_id","100");put(self.db,"site","https://example.com")
+        row=new_order(self.db,2,"plan","bronze",0,secrets.token_urlsafe(24))
+        self.db.commit()
+        @contextmanager
+        def connect():
+            try:
+                yield self.db
+                self.db.commit()
+            except Exception:
+                self.db.rollback()
+                raise
+        with patch("telegram_bot.api",return_value={"message_id":77}) as api:
+            handle(connect,self.box,"token",{"callback_query":{"id":"q","from":{"id":45678},"data":"receipt:"+str(row["id"]),"message":{"message_id":5,"chat":{"type":"private","id":45678}}}})
+            msg={"from":{"id":45678},"chat":{"type":"private","id":45678},"photo":[{"file_id":"file","file_unique_id":"unique-prompt"}]}
+            handle(connect,self.box,"token",{"message":{**msg,"reply_to_message":{"message_id":76}}})
+            self.assertEqual(self.db.execute("SELECT status FROM payment_orders WHERE id=?",(row["id"],)).fetchone()[0],"awaiting")
+            handle(connect,self.box,"token",{"message":{**msg,"reply_to_message":{"message_id":77}}})
+            self.assertEqual(self.db.execute("SELECT status FROM payment_orders WHERE id=?",(row["id"],)).fetchone()[0],"pending")
+            flush(connect,self.box,"token",100)
+            self.assertTrue(any(c.args[1]=="sendPhoto" and c.args[2]["chat_id"]==12345 and c.args[2]["photo"]=="file" for c in api.call_args_list))
