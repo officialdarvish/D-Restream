@@ -1,5 +1,6 @@
 """Shared stream-copy sender for all platforms and HLS preview."""
 import re
+from functools import lru_cache
 import subprocess
 import threading
 import time
@@ -52,18 +53,39 @@ def kick_target(target):
         raise ValueError("Invalid Kick stream key")
     return kick_server(server) + "/" + key
 
-def relay_command(source, target=None, *, hls_dir=None, platform=None):
+def parse_ffmpeg_options(rtsp_help, full_help):
+    # FFmpeg 4.4 has stimeout (socket I/O); timeout can mean listen timeout.
+    # Newer FFmpeg uses timeout for socket I/O. Never confuse the two.
+    if re.search(r"^\s*-stimeout\s",rtsp_help,re.M):
+        timeout="-stimeout"
+    elif re.search(r"^\s*-timeout\s[^\n]*socket",rtsp_help,re.M|re.I):
+        timeout="-timeout"
+    else:
+        raise RuntimeError("FFmpeg RTSP socket timeout unavailable")
+    return dict(rtsp_timeout=timeout,stats_period=bool(re.search(r"^\s*-stats_period\s",full_help,re.M)))
+
+@lru_cache(maxsize=1)
+def ffmpeg_runtime_options():
+    def help_text(*args):
+        return subprocess.check_output(["ffmpeg","-hide_banner","-h",*args],
+            stderr=subprocess.STDOUT,text=True,errors="replace",timeout=10)
+    return parse_ffmpeg_options(help_text("demuxer=rtsp"),help_text("full"))
+
+def relay_command(source, target=None, *, hls_dir=None, platform=None,
+                  rtsp_timeout="-timeout", stats_period=True):
     if urlsplit(source).scheme != "rtsp":
         raise ValueError("Unsupported input protocol")
     if (target is None) == (hls_dir is None):
         raise ValueError("Exactly one output required")
+    if rtsp_timeout not in ("-timeout","-stimeout"):raise ValueError("Invalid RTSP timeout option")
     args = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
-            "-rtsp_transport", "tcp", "-timeout", "10000000", "-i", source,
+            "-rtsp_transport", "tcp", rtsp_timeout, "10000000", "-i", source,
             "-map", "0:v:0", "-map", "0:a:0?"]
     if platform == "kick" and hls_dir is None:
         target = kick_target(target)
     args += ["-c", "copy"]
-    args += ["-stats_period", "1", "-progress", "pipe:1", "-nostats"]
+    if stats_period:args += ["-stats_period", "1"]
+    args += ["-progress", "pipe:1", "-nostats"]
     if hls_dir is not None:
         return args + ["-f", "hls", "-hls_time", "2", "-hls_list_size", "5",
                        "-hls_flags", "delete_segments+temp_file+omit_endlist",
@@ -91,7 +113,7 @@ class Relay:
         self.sample_bytes = None
         self.stats_lock = threading.Lock()
         self.started = time.monotonic()
-        args = relay_command(source, target, hls_dir=hls_dir, platform=platform)
+        args = relay_command(source, target, hls_dir=hls_dir, platform=platform, **ffmpeg_runtime_options())
         self.proc = subprocess.Popen(args, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, text=True, errors="replace", bufsize=1)
         self.progress_thread = threading.Thread(target=self.read_progress, daemon=True)
