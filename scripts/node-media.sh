@@ -10,7 +10,9 @@ lineage=/etc/letsencrypt/live/$domain
 install -m 0600 "$lineage/privkey.pem" "$root/runtime/node/privkey.pem"
 install -m 0644 "$lineage/fullchain.pem" "$root/runtime/node/fullchain.pem"
 cat > "$root/runtime/node/mediamtx.yml" <<EOF
-logLevel: error
+logLevel: warn
+# Bounded packet buffer for short downstream stalls, without re-encoding.
+writeQueueSize: 1024
 authMethod: http
 authHTTPAddress: http://127.0.0.1:19090/auth
 authHTTPExclude: []

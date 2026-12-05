@@ -20,6 +20,7 @@ with env.open("x") as f:
     f.write(f"PANEL_PASSWORD={password}\nPUBLISH_PASSWORD={publish}\nREADER_PASSWORD={reader}\nENCRYPTION_KEY={key}\nCSRF_SECRET={csrf}\n")
 with config.open("x") as f:
     f.write(f"""logLevel: warn
+writeQueueSize: 1024
 authMethod: internal
 authInternalUsers:
   - user: publisher

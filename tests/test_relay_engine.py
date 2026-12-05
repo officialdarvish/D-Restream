@@ -144,3 +144,24 @@ class RelayEngineTest(unittest.TestCase):
         relay.error_thread.join.side_effect=drain
         self.assertEqual(relay.failure_report(20),dict(reason="closed",stage="output",cause="closed",exit=1,elapsed_s=10,frames=120,bytes=12345))
         relay.error_thread.join.assert_called_once_with(timeout=.5)
+
+    def test_bounded_live_input_queue_and_no_encoding_changes(self):
+        for platform,url in (("kick","rtmps://abc.global-contribute.live-video.net/app/key"),("aparat","rtmp://rtmp.cdn.asset.aparat.com:443/event/key")):
+            args=relay_command("rtsp://media/live/input",url,platform=platform)
+            self.assertLess(args.index("-thread_queue_size"),args.index("-i"))
+            self.assertEqual(args[args.index("-thread_queue_size")+1],"256")
+            self.assertEqual(args[args.index("-flvflags")+1],"no_duration_filesize")
+            self.assertEqual(args[args.index("-c")+1],"copy")
+            self.assertNotIn("-b:v",args)
+            self.assertNotIn("-r",args)
+
+    def test_diagnostic_tags_and_known_stage_preserved(self):
+        import io
+        from types import SimpleNamespace
+        relay=Relay.__new__(Relay)
+        relay.error=None
+        relay.proc=SimpleNamespace(stderr=io.StringIO("[rtp @ 0x123] RTP: missed 10 packets\n[flv @ 0x123] Error writing trailer: Broken pipe\n[tls @ 0x123] Error in the pull function.\n"))
+        relay.read_errors()
+        self.assertEqual(relay.error,"closed")
+        self.assertEqual(relay.error_stage,"output")
+        self.assertEqual(relay.diagnostic_tags,{"packet_loss","broken_pipe","tls_pull"})

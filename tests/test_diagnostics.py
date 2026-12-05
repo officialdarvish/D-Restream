@@ -103,3 +103,15 @@ class DiagnosticsTest(unittest.TestCase):
             self.assertIn(b"sample",req.data)
             self.assertIn("multipart/form-data",req.get_header("Content-type"))
             with self.assertRaises(ValueError):send_log_document(self.token,-100,"d-restream-20261205-190000Z.log",b"sample",1)
+
+    def test_relay_tags_and_media_clock_are_allowlisted(self):
+        self.buffer.add("relay_failed",reason="closed",tags=["broken_pipe","tls_pull","secret-key"],media_ms=7000,first_frame_ms=900,progress_age_ms=1000)
+        e=self.buffer.batch()[0]
+        self.assertEqual(e["tags"],["broken_pipe","tls_pull"])
+        self.assertEqual(e["media_ms"],7000)
+        d.record(self.db,1,[e],self.now)
+        rows=self.db.execute("SELECT * FROM operational_events").fetchall()
+        report=d.report(rows,[],self.now)
+        self.assertIn(b"media_ms=7000",report)
+        self.assertIn(b"tags=broken_pipe,tls_pull",report)
+        self.assertNotIn(b"secret-key",report)

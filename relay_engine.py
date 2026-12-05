@@ -36,6 +36,27 @@ def error_category(line):
     )
     return next((code for code, pattern in rules if re.search(pattern, message)), "unknown")
 
+# Fixed diagnostic tags only; never retain raw stderr or any URL/key.
+DIAGNOSTIC_PATTERNS=(
+    ("broken_pipe",r"broken pipe"),
+    ("peer_reset",r"connection reset"),
+    ("tls_pull",r"error in the pull function"),
+    ("tls_push",r"error in the push function"),
+    ("tls_eof",r"non-properly terminated|premature termination|unexpected eof"),
+    ("socket_timeout",r"timed out|socket timeout"),
+    ("packet_loss",r"rtp: missed|missed \d+ packets|packet.*lost|max delay reached"),
+    ("queue_blocked",r"thread message queue blocking|reader is too slow|queue.*(?:full|overflow)"),
+    ("timestamp_discontinuity",r"non.monoton(?:ous|ic)|invalid dts|timestamp discontinuity|timestamps are unset"),
+    ("corrupt_packet",r"corrupt(?:ed)? (?:input|packet)|packet corrupt|invalid data found"),
+    ("publish_rejected",r"netstream\.publish\.(?:badname|denied|failed)|publish.*denied|invalid stream key"),
+    ("input_eof",r"(?:demuxing|reading input|rtsp.*).*end of file"),
+    ("output_eof",r"(?:muxing|writing|rtmps?://).*end of file"),
+    ("io_error",r"input/output error"),
+)
+WARNING_TAGS={"packet_loss","queue_blocked","timestamp_discontinuity","corrupt_packet"}
+def diagnostic_tags(line):
+    return {tag for tag,pattern in DIAGNOSTIC_PATTERNS if re.search(pattern,line,re.I)}
+
 def error_stage(line):
     """Classify explicit FFmpeg input/output context without retaining the line."""
     message=line.lower()
@@ -87,8 +108,9 @@ def relay_command(source, target=None, *, hls_dir=None, platform=None,
     if (target is None) == (hls_dir is None):
         raise ValueError("Exactly one output required")
     if rtsp_timeout not in ("-timeout","-stimeout"):raise ValueError("Invalid RTSP timeout option")
-    args = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
-            "-rtsp_transport", "tcp", rtsp_timeout, "10000000", "-i", source,
+    args = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "warning",
+            "-rtsp_transport", "tcp", rtsp_timeout, "10000000",
+            "-thread_queue_size", "256", "-i", source,
             "-map", "0:v:0", "-map", "0:a:0?"]
     if platform == "kick" and hls_dir is None:
         target = kick_target(target)
@@ -103,7 +125,7 @@ def relay_command(source, target=None, *, hls_dir=None, platform=None,
     scheme = urlsplit(target).scheme
     if scheme not in ("rtmp", "rtmps"):
         raise ValueError("Unsupported output protocol")
-    args += ["-f", "flv", "-rw_timeout", "15000000"]
+    args += ["-f", "flv", "-flvflags", "no_duration_filesize", "-rw_timeout", "15000000"]
     if scheme == "rtmps":
         args += ["-tls_verify", "1", "-ca_file", "/etc/ssl/certs/ca-certificates.crt"]
     return args + [target]
@@ -113,6 +135,9 @@ class Relay:
         self.error = None
         self.error_stage = "unknown"
         self.error_cause = None
+        self.diagnostic_tags = set()
+        self.media_ms = None
+        self.first_frame_ms = None
         self.usage_id = uuid.uuid4().hex
         self.total_bytes = None
         self.last = 0.0
@@ -136,6 +161,9 @@ class Relay:
         # Never retain raw FFmpeg diagnostics: URLs can contain stream keys.
         with self.proc.stderr as pipe:
             for line in pipe:
+                tags=diagnostic_tags(line)
+                if not hasattr(self,"diagnostic_tags"):self.diagnostic_tags=set()
+                self.diagnostic_tags.update(tags)
                 cause = error_category(line)
                 stage = error_stage(line)
                 category = "input" if stage=="input" and cause in ("closed","connection","timeout","authentication","input") else cause
@@ -144,7 +172,8 @@ class Relay:
                 priority = {"unknown": 0, "connection": 1, "closed": 2,
                             "input": 3, "timeout": 3, "dns": 4,
                             "codec": 4, "authentication": 5, "tls": 5}
-                if self.error is None or priority.get(category, 0) >= priority.get(self.error, 0):
+                if cause=="unknown" and tags & WARNING_TAGS:continue
+                if self.error is None or priority.get(category,0)>priority.get(self.error,0) or (priority.get(category,0)==priority.get(self.error,0) and (stage!="unknown" or getattr(self,"error_stage","unknown")=="unknown")):
                     self.error = category
                     self.error_cause = cause
                     self.error_stage = stage
@@ -157,10 +186,16 @@ class Relay:
             self.error_thread.join(timeout=.5)
             self.progress_thread.join(timeout=.5)
         with self.stats_lock:
-            return dict(reason="stalled" if code is None else (self.error or "unknown"),
+            result=dict(reason="stalled" if code is None else (self.error or "unknown"),
                         stage=self.error_stage,cause=self.error_cause or "unknown",
                         exit=code,elapsed_s=max(0,round(now-self.started)),
                         frames=self.frames,bytes=self.total_bytes or 0)
+            tags=sorted(getattr(self,"diagnostic_tags",set()))
+            if tags:result["tags"]=tags
+            if getattr(self,"media_ms",None) is not None:result["media_ms"]=self.media_ms
+            if getattr(self,"first_frame_ms",None) is not None:result["first_frame_ms"]=self.first_frame_ms
+            if getattr(self,"last",0):result["progress_age_ms"]=max(0,round((now-self.last)*1000))
+            return result
 
     def stalled(self, now=None):
         return (time.monotonic() if now is None else now) - (self.last or self.started) > 30
@@ -185,7 +220,10 @@ class Relay:
                             self.fps = round(max(0, frames - self.sample_frames) / elapsed, 1)
                             if size is not None and self.sample_bytes is not None:
                                 self.kbps = round(max(0, size - self.sample_bytes) * 8 / elapsed / 1000)
+                        media_time=report.get("out_time_us",report.get("out_time_ms",""))
+                        if media_time.lstrip("-").isdigit():self.media_ms=max(0,int(media_time)//1000)
                         if frames > self.frames:
+                            if self.first_frame_ms is None:self.first_frame_ms=max(0,round((now-self.started)*1000))
                             self.last = now
                         self.frames = frames
                         self.sample_time, self.sample_frames, self.sample_bytes = now, frames, size

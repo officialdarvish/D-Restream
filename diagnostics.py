@@ -16,6 +16,7 @@ KINDS={"relay_failed","relay_recovered","relay_start_failed","relay_policy_faile
 REASONS={"tls","closed","dns","timeout","authentication","codec","connection","input",
          "unknown","stalled","start","policy","invalid_response","transport","unavailable"}
 PLATFORMS={"kick","aparat","youtube","twitch","telelive","facebook","custom"}
+DIAGNOSTIC_TAGS={"broken_pipe","peer_reset","tls_pull","tls_push","tls_eof","socket_timeout","packet_loss","queue_blocked","timestamp_discontinuity","corrupt_packet","publish_rejected","input_eof","output_eof","io_error"}
 MAX_PENDING=512
 BATCH=20
 RETENTION=7*86400
@@ -36,8 +37,12 @@ def clean(event,now=None):
         if k in event:out[k]=safe_reason(event[k])
     if isinstance(event.get("stage"),str) and event["stage"] in ("input","output","unknown"):out["stage"]=event["stage"]
     if isinstance(event.get("platform"),str) and event["platform"] in PLATFORMS:out["platform"]=event["platform"]
+    tags=event.get("tags")
+    if isinstance(tags,list):
+        valid=sorted({x for x in tags[:32] if isinstance(x,str) and x in DIAGNOSTIC_TAGS})
+        if valid:out["tags"]=valid
     for k,lo,hi in (("destination",1,2**63-1),("exit",-255,255),("elapsed_s",0,10**9),
-                    ("frames",0,10**15),("bytes",0,10**15),("status",400,599)):
+                    ("frames",0,10**15),("bytes",0,10**15),("status",400,599),("media_ms",0,10**12),("first_frame_ms",0,10**9),("progress_age_ms",0,10**9)):
         x=event.get(k)
         if type(x) is int and lo<=x<=hi:out[k]=x
     return out
@@ -144,7 +149,8 @@ def report(rows,nodes,now):
         e=clean(json.loads(r["payload"]),now)
         if not e:continue
         origin="master-panel" if r["node_id"]==0 else "node #"+str(r["node_id"])
-        data=" ".join(k+"="+str(e[k]) for k in ("platform","destination","reason","stage","cause","exit","elapsed_s","frames","bytes","status") if k in e)
+        data=" ".join(k+"="+str(e[k]) for k in ("platform","destination","reason","stage","cause","exit","elapsed_s","frames","bytes","status","media_ms","first_frame_ms","progress_age_ms") if k in e)
+        if e.get("tags"):data+=" tags="+",".join(e["tags"])
         lines.append(stamp(e["at"])+" | "+origin+" | "+e["kind"]+(" | "+data if data else ""))
     lines.extend(["","=== CURRENT NODE SNAPSHOT ==="])
     for n in nodes:

@@ -6,7 +6,7 @@ if [[ $# -eq 0 ]]; then set -- 22.04 24.04 26.04; fi
 for release in "$@"; do
     case "$release" in 22.04|24.04|26.04) ;; *) echo "Unsupported release: $release" >&2; exit 1;; esac
     echo "Testing Ubuntu $release native runtime"
-    tar -c scripts/check-host.sh scripts/node-config.py setup.py worker.py cluster.py node_agent.py relay_engine.py tests/test_cluster.py tests/test_relay_engine.py |
+    tar -c scripts/check-host.sh scripts/node-config.py setup.py worker.py cluster.py node_agent.py relay_engine.py diagnostics.py tests/test_cluster.py tests/test_relay_engine.py |
       docker run --rm -i "ubuntu:$release" bash -ec '
         export DEBIAN_FRONTEND=noninteractive
         mkdir -p /src
