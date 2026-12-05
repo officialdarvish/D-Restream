@@ -33,8 +33,7 @@ if [[ -z "${DR_TOKEN:-}" ]]; then read -rsp 'GitHub read-only token: ' DR_TOKEN;
 [[ "$DR_TOKEN" =~ ^[A-Za-z0-9_]+$ ]] || exit 1
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y ca-certificates curl git python3 nginx certbot openssl iproute2
-if [[ "$role" == node ]]; then apt-get install -y ffmpeg python3-flask; fi
+apt-get install -y ca-certificates curl git python3 nginx certbot openssl iproute2 ffmpeg python3-flask
 if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
     # Do not replace an existing Ubuntu-packaged Docker daemon.
     if dpkg-query -W -f='${db:Status-Status}' docker.io 2>/dev/null | grep -Fxq installed; then
@@ -60,7 +59,7 @@ unset DR_TOKEN
 GIT_TERMINAL_PROMPT=0 git -c credential.helper= -c "credential.helper=$helper" -c credential.useHttpPath=true clone https://github.com/officialdarvish/D-Restream.git "$root"
 cd "$root"
 chmod 0700 "$root"
-bash scripts/check-host.sh "$([[ "$role" == node ]] && echo relay || echo base)"
+bash scripts/check-host.sh relay
 git config --local --add credential.helper ''
 git config --local --add credential.helper "$helper"
 git config --local credential.useHttpPath true
