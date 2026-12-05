@@ -114,7 +114,7 @@ def install_portal(app, connect, box, password, csrf_secret):
     public = {"login", "register", "static", "node_heartbeat", "check_username","cluster_enroll","cluster_poll","cluster_domain","cluster_remove"}
     user_routes = {"audience_dock","customer_output_status","media_usage","audience_overlay","audience","audience_add","audience_remove","audience_credentials","audience_status","telegram_link","telegram_code","telegram_unlink","transactions","card_order","card_detail","card_cancel","subscriptions","traffic_shop","home", "profile", "servers", "node_status", "choose_node", "logout", "static","my_stream","user_destinations","allocate_stream","release_stream","stream_destination","stream_destination_change"}
     common_nav=[("home","▦","داشبورد","Dashboard"),("servers","◉","سرورها","Servers")]
-    user_nav=common_nav+[("user_destinations","↗","مقصدها","Destinations"),("my_stream","◉","اطلاعات ری استریم","Restream information"),("audience","◉","چت و بینندگان","Chat & viewers"),("subscriptions","◇","خرید اشتراک","Subscriptions"),("traffic_shop","↕","شارژ حجم","Traffic packages"),("telegram_link","↗","اتصال تلگرام","Telegram connection"),("transactions","≡","تاریخچه تراکنش‌ها","Transaction history"),("profile","○","حساب کاربری","Account")]
+    user_nav=common_nav+[("user_destinations","↗","مقصدها","Destinations"),("my_stream","◉","اطلاعات ری‌استریم","Restream information"),("audience","◉","چت و بینندگان","Chat & viewers"),("subscriptions","◇","خرید اشتراک","Subscriptions"),("traffic_shop","↕","شارژ حجم","Traffic packages"),("telegram_link","↗","اتصال تلگرام","Telegram connection"),("transactions","≡","تاریخچه تراکنش‌ها","Transaction history"),("profile","○","حساب کاربری","Account")]
     admin_nav=common_nav+[("destinations","↗","مقصدها","Destinations"),("telegram_link","↗","اتصال تلگرام","Telegram connection"),("transactions","≡","تاریخچه تراکنش‌ها","Transaction history"),("billing_admin","▤","مدیریت مالی","Financial management"),("traffic_admin","↕","مدیریت حجم","Traffic packages"),("profile","○","حساب کاربری","Account")]
     owner_extra=[("user_directory","○","کاربران","Users"),("telegram_settings","⚙","تنظیمات ربات","Bot settings")]
 
@@ -141,7 +141,7 @@ def install_portal(app, connect, box, password, csrf_secret):
                     days=math.ceil(max(0,row["subscription_end"]-now)/86400) if limit else 0,
                     limit=limit,plan=PLANS.get(row["plan"]) if limit else None)
         return dict(sidebar_account=sidebar_account,tr=tr, lang=getattr(g,"lang","fa"), admin=getattr(g,"admin",False),
-                    nav=(admin_nav+[("stream","◉","اطلاعات ری استریم مدیر","Admin restream"),("audience","◉","چت و بینندگان","Chat & viewers"),("subscription_admin","◇","مدیریت اشتراک‌ها","Manage subscriptions")]+(owner_extra if g.user["role"]=="owner" else []) if getattr(g,"admin",False) else user_nav), csrf=getattr(g,"csrf",""), display_birth=display_birth, local_digits=local_digits)
+                    nav=(admin_nav+[("stream","◉","اطلاعات ری‌استریم مدیر","Admin restream"),("audience","◉","چت و بینندگان","Chat & viewers"),("subscription_admin","◇","مدیریت اشتراک‌ها","Manage subscriptions")]+(owner_extra if g.user["role"]=="owner" else []) if getattr(g,"admin",False) else user_nav), csrf=getattr(g,"csrf",""), display_birth=display_birth, local_digits=local_digits)
 
     @app.before_request
     def guard():

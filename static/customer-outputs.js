@@ -25,7 +25,7 @@
           }
         }else lastErrors.delete(field.dataset.customerOutput);
         if(d.state==="sending"&&d.profile==="copy")parts.push(tr("بدون تبدیل","Stream copy"));
-        if(d.state==="sending"&&["kick-720","kick-480"].includes(d.profile))parts.push(tr("نود قدیمی؛ نیازمند آپدیت","Legacy encoding node; update required"));
+        if(d.state==="sending"&&["kick-720","kick-480"].includes(d.profile))parts.push(tr("نود قدیمی؛ نیازمند به‌روزرسانی","Legacy encoding node; update required"));
         if(d.state==="sending"&&Number.isFinite(d.fps))parts.push(d.fps+" FPS");
         if(d.state==="sending"&&Number.isFinite(d.kbps))parts.push(d.kbps+" kbps");
         field.textContent=parts.join(" · ");

@@ -35,18 +35,20 @@
    if(!q||!Number.isSafeInteger(q.total)||!Number.isSafeInteger(q.used)||!Number.isSafeInteger(q.remaining)||q.total<0||q.used<0||q.remaining<0)return;
    for(const card of quotaCards){
      card.querySelector("[data-quota-remaining]").textContent=fmt.format(q.remaining/1e9);
+     card.querySelector("[data-quota-used]").textContent=fmt.format(q.used/1e9);
+     card.querySelector("[data-quota-percent]").textContent=new Intl.NumberFormat(fa?"fa-IR":"en-US",{minimumFractionDigits:1,maximumFractionDigits:1}).format(q.total?Math.min(100,q.used*100/q.total):0);
      card.querySelector("[data-quota-total]").textContent=new Intl.NumberFormat(fa?"fa-IR":"en-US",{maximumFractionDigits:0}).format(q.total/1e9);
      const progress=card.querySelector("[data-quota-progress]");progress.max=Math.max(1,q.total);progress.value=Math.min(q.total,q.used);
      card.dataset.exhausted=String(Number(q.total>0&&!q.remaining));
      card.querySelector("[data-quota-warning]").hidden=!(q.total>0&&!q.remaining);
    }
    if(q.total>0&&!q.remaining&&!warned){
-      warned=true;show(tr("سهمیه پایه اشتراک تمام شده است. حجم خریداری‌شده مجاز یا بسته جدید را بررسی کنید.","Your base subscription quota is exhausted. Check eligible purchased traffic or buy a package."),"quota_exhausted","/traffic");
+      warned=true;show(tr("سهمیه پایه اشتراک به پایان رسیده است. حجم خریداری‌شده مجاز را بررسی کنید یا بسته جدیدی بخرید.","Your base subscription quota is exhausted. Check eligible purchased traffic or buy a package."),"quota_exhausted","/traffic");
    }else if(q.remaining>0)warned=false;
  }
  window.DRestreamQuota=updateQuota;
  if(quotaCards.some(c=>c.dataset.exhausted==="1")){
-   warned=true;show(tr("سهمیه پایه اشتراک تمام شده است. حجم خریداری‌شده مجاز یا بسته جدید را بررسی کنید.","Your base subscription quota is exhausted. Check eligible purchased traffic or buy a package."),"quota_exhausted","/traffic");
+   warned=true;show(tr("سهمیه پایه اشتراک به پایان رسیده است. حجم خریداری‌شده مجاز را بررسی کنید یا بسته جدیدی بخرید.","Your base subscription quota is exhausted. Check eligible purchased traffic or buy a package."),"quota_exhausted","/traffic");
  }
  // Other pages use their existing status poll; use a lightweight account
  // refresh on the stream, profile and subscription pages only.

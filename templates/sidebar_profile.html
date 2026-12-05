@@ -9,7 +9,7 @@
       <strong dir="auto" title="{{ g.user.username }}">{{ g.user.username }}</strong>
       <span class="sidebar-role sidebar-role-{{ g.user.role }}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{% if g.user.role=='owner' %}<path d="m3 6 4 5 5-7 5 7 4-5-2 12H5zM5 21h14"/>{% elif admin %}<path d="m12 3 8 3v6c0 4-3 7-8 9-5-2-8-5-8-9V6zM9 12l2 2 4-4"/>{% else %}<circle cx="12" cy="8" r="3"/><path d="M5 20v-2a7 7 0 0 1 14 0v2"/>{% endif %}</svg>
-        {{ tr('مدیر کل','Owner') if g.user.role=='owner' else tr('مدیر','Admin') if admin else tr('کاربر','Creator') }}
+        {{ tr('مدیرکل','Owner') if g.user.role=='owner' else tr('مدیر','Admin') if admin else tr('کاربر','Creator') }}
       </span>
       {% if g.user.email %}<small class="sidebar-profile-email" dir="ltr" title="{{ g.user.email }}">{{ g.user.email }}</small>{% else %}<small>{{ tr('شناسه حساب','Account ID') }} <bdi>#{{ g.user.id }}</bdi></small>{% endif %}
     </span>

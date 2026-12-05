@@ -25,3 +25,13 @@ jobs:
         run: docker build --tag d-restream-qa .
       - name: Run every regression test in the production image
         run: docker run --rm -e PYTHONDONTWRITEBYTECODE=1 d-restream-qa python -m unittest discover -s /app/tests -v
+      - name: Render real storefront and quota fixtures
+        run: |
+          mkdir -p /tmp/store-layout
+          docker run --rm d-restream-qa sh -c 'python tests/render_store_fixture.py >&2 && tar -C /tmp/store-layout -cf - .' | tar -C /tmp/store-layout -xf -
+      - name: Install Chromium test runner
+        run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+      - name: Check responsive storefront and live quota
+        run: python scripts/test-store-layout.py /tmp/store-layout

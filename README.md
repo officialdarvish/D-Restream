@@ -692,3 +692,15 @@ Every change should be staged on a QA branch and pass the entire Docker
 regression suite before promotion to main. Syntax checks and a clean image
 build complement the suite; actual third-party stream and payment smoke tests
 remain separate and must not be reported as passed without live verification.
+
+
+## v0.8.36 — storefront alignment and Persian copy
+The subscription introduction follows document direction; only the current
+subscription rectangle is centered. Four cards use shared status, artwork,
+quota, feature and action geometry; layout adapts to actual available width.
+The shared ingress quota component shows used, remaining and total GB with
+live percentage and accessible progress. Existing assets, prices, order
+fields and quota policy are unchanged. Reviewed Persian UI copy across
+customer and administrator views, including common dynamic labels.
+Browser regression checks exercise every plan state in Persian and English
+at desktop and mobile widths, in addition to the complete Docker suite.

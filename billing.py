@@ -3,7 +3,7 @@ import secrets,time,re,sqlite3
 from flask import abort,g,render_template,request,redirect,url_for,current_app
 
 PLANS={
- "bronze":dict(fa="برونز",en="Bronze",outputs=2,price=250000,ingress_gb=200),
+ "bronze":dict(fa="برنز",en="Bronze",outputs=2,price=250000,ingress_gb=200),
  "silver":dict(fa="سیلور",en="Silver",outputs=3,price=350000,ingress_gb=250),
  "gold":dict(fa="طلایی",en="Gold",outputs=4,price=450000,ingress_gb=300),
  "platinum":dict(fa="پلاتینیوم",en="Platinum",outputs=5,price=550000,ingress_gb=350)}

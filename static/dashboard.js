@@ -84,5 +84,5 @@ document.querySelectorAll("[data-copy]").forEach(button => button.addEventListen
 document.getElementById("toggle-key")?.addEventListener("click", e => {
  const key=document.getElementById("ingest-key");
  key.type=key.type==="password"?"text":"password";
- e.target.textContent=key.type==="password"?local("نمایش کلید","Show key"):local("مخفی کردن کلید","Hide key");
+ e.target.textContent=key.type==="password"?local("نمایش کلید","Show key"):local("پنهان‌کردن کلید","Hide key");
 });
