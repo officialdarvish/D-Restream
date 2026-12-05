@@ -51,8 +51,8 @@
  }
 
  // Preserve existing inline alerts and add a single toast for each failure.
- for(const item of document.querySelectorAll(".notice.bad,.notice.error,.auth-alert-error,.auth-alert.error,.auth-alert.bad,.auth-error")){
-   if(item.closest("template")||!item.textContent.trim())continue;
+ for(const item of document.querySelectorAll('.notice.bad,.notice.error,.auth-alert-error,.auth-alert.error,.auth-alert.bad,.auth-error,[role="alert"]')){
+   if(item.closest("template,.dr-notice-stack")||!item.textContent.trim())continue;
    show(item.textContent.trim(),"inline:"+item.textContent.trim());
  }
  // Only redirect-on-success operations are enhanced. Direct HTML/token/receipt
