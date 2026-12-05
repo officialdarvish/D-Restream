@@ -1,6 +1,6 @@
 """Single lightweight Telegram long-polling thread; no inbound webhook or extra dependency."""
 import json,re,time,secrets,logging,urllib.request,urllib.error
-from billing import catalog,entitlement,PLANS,traffic_ready,plan_quote
+from billing import catalog,entitlement,PLANS,traffic_ready,plan_quote,quota_state
 from telegram_payments import setting,put,config,consume_code,new_order,attach_receipt,review,usage
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -85,7 +85,7 @@ def handle(connect,box,token,update):
         return render(token,tid,"💬 پشتیبانی D Restream\n\nبرای راهنمایی سرویس یا پیگیری پرداخت، با پشتیبانی در ارتباط باشید.\n\nدر پیگیری مالی، شناسه سفارش را اعلام کنید.",[[link("ارتباط با پشتیبانی","https://t.me/"+cfg["support"][1:])]] if cfg["support"] else [[link("پنل کاربری",site+"/profile")]],mid)
     if action=="account":
         with connect() as db:
-            acct,limit=entitlement(db,uid);u=usage(db,uid)
+            acct,limit=entitlement(db,uid);u=usage(db,uid);q=quota_state(db,uid,acct) if limit else dict(remaining=0,total=0)
             count=db.execute("SELECT count(*) FROM cluster_destinations WHERE user_id=? AND enabled=1",(uid,)).fetchone()[0]
             pending=db.execute("SELECT id,kind,product FROM payment_orders WHERE user_id=? AND kind IN ('plan','traffic') AND status='awaiting' ORDER BY id DESC LIMIT 3",(uid,)).fetchall()
         days=max(0,(acct["subscription_end"]-int(time.time())+86399)//86400) if limit else 0
@@ -99,7 +99,7 @@ def handle(connect,box,token,update):
             f"📊 ترافیک\n"
             f"مانده حجم ایران: {acct['traffic_bytes']/1e9:,.3f} GB\n"
             f"مصرف ورودی ثبت‌شده: "+(f"{u['ingress_bytes']/1e9:,.3f} GB" if u else "داده‌ای ثبت نشده است")+
-            "\nسرور خارج: "+("نامحدود" if limit else "نیازمند اشتراک فعال"))
+            f"\nسهمیه ورودی اشتراک: {q['remaining']/1e9:,.3f} / {q['total']/1e9:,.0f} GB")
         rows=[[link("🌐 پنل کاربری",site+"/profile"),link("🧾 تاریخچه تراکنش‌ها",site+"/transactions")]]
         if customer:
             rows.extend([[btn("ادامه سفارش #"+str(r["id"]),"order:"+str(r["id"]))] for r in pending])
@@ -141,7 +141,7 @@ def handle(connect,box,token,update):
             p=plans[plan_choice];quote=plan_quote(acct,limit,plans,plan_choice)
             if quote["amount"] is None:return render(token,tid,"این پلن در حال حاضر قابل خرید نیست.",[[link("پنل اشتراک",site+"/subscriptions")]],mid,back="plans")
             term="حفظ اعتبار باقی‌مانده + ۲ روز هدیه" if quote["action"]=="upgrade" else "۳۰ روز"
-            text=f"{TIER_ICONS[plan_choice]} اشتراک {p['fa']}\n\nاعتبار: {term}\nمقصد هم‌زمان: {p['outputs']}\nمبلغ: {money(quote['amount'])}\n\n🌍 ترافیک خارج نامحدود"
+            text=f"{TIER_ICONS[plan_choice]} اشتراک {p['fa']}\n\nاعتبار: {term}\nمقصد هم‌زمان: {p['outputs']}\nمبلغ: {money(quote['amount'])}\n\n🌍 سهمیه ورودی پلن: {p['ingress_gb']} GB"
             path="/subscriptions";buy="buy:"+plan_choice+":"+str(quote["amount"]);back="plans"
         else:
             gb=int(volume_choice);text=f"📦 بسته ترافیک ایران\n\nحجم: {gb} GB\nمبلغ: {money(traffic[gb])}"
