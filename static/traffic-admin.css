@@ -57,3 +57,6 @@ body.panel-ui[data-page='traffic_admin'] main .tm-admin .tm-form-footer button[t
 @container(max-width:520px){.tm-admin .tm-list{grid-template-columns:minmax(0,1fr)}.tm-admin .tm-kpi{grid-template-columns:minmax(0,1fr);justify-items:start;padding:10px}.tm-admin .tm-kpi-icon{width:36px;height:36px}.tm-admin .tm-kpi-icon svg{width:21px;height:21px}.tm-admin .tm-hero{padding:15px 12px;gap:10px}.tm-admin .tm-hero-icon{width:42px;height:42px}.tm-admin .tm-hero-icon svg{width:25px;height:25px}}
 @container(max-width:350px){.tm-admin .tm-fields{grid-template-columns:minmax(0,1fr)}}
 @media(forced-colors:active){body.panel-ui[data-page='traffic_admin'] main .tm-admin .tm-sale input[type=checkbox]{appearance:auto}body.panel-ui[data-page='traffic_admin'] main .tm-admin .tm-sale input[type=checkbox]:before{display:none}}
+
+/* Native details fallback: edit remains usable inside a narrow card without JS. */
+.panel-ui main .tm-admin .tm-card .tm-editor,.tm-admin .tm-card .tm-fields{grid-template-columns:minmax(0,1fr)}

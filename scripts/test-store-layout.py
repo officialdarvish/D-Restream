@@ -131,14 +131,14 @@ def main():
                 assert page.locator(".tm-card").count()==4
                 assert page.locator(".tm-card .tm-status.tm-on").count()==3
                 assert page.locator(".tm-card .tm-status.tm-off").count()==1
-                assert page.locator(".tm-card[data-gb=50]").locator(".tm-card-actions form button").is_disabled()
+                assert page.locator(".tm-card[data-gb='50']").locator(".tm-card-actions form button").is_disabled()
                 assert page.locator(".tm-kpi").count()==4
-                assert page.locator(".tm-card[data-gb=100] [data-edit-trigger]").is_visible()
+                assert page.locator(".tm-card[data-gb='100'] [data-edit-trigger]").is_visible()
                 for tone in ("green","blue","gold","purple"):
                     assert page.locator(".tm-card[data-tone="+tone+"]").count()==1
                 assert page.locator(".tm-create form").is_visible()
                 assert page.locator(".tm-card .tm-art-icon").count()==4
-                trigger=page.locator(".tm-card[data-gb=100] [data-edit-trigger]")
+                trigger=page.locator(".tm-card[data-gb='100'] [data-edit-trigger]")
                 trigger.click()
                 editor=page.locator("[data-edit-host] form")
                 editor.locator("[data-node-picker] summary").click()
