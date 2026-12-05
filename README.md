@@ -614,3 +614,16 @@ while preserving the absence of a separate Iran-package requirement.
 The subscription ingress quota remains enforced on all nodes. No changes to
 runtime admission, stream relay, stylesheet content, or database schema.
 The updater still requires all tests to pass before deploying the panel.
+
+
+## v0.8.30 — rank insignia and destination forms
+Subscription art now uses original military-inspired shoulder insignia:
+Bronze one chevron, Silver two, Gold three, Platinum four stars.
+Local SVG assets are cache-busted; plan prices, quotas and upgrades are unchanged.
+The administrator and customer add/edit forms share three aligned fields:
+platform, server URL and stream key. Names are assigned by the selected
+platform on creation and connection changes; submitted legacy name fields
+are ignored. Existing stored names and encrypted targets are preserved on
+no-op edits; lists distinguish repeated platforms by destination ID.
+Connection validation, permissions, CSRF, capacity and relay isolation
+remain unchanged. Existing secrets are never rendered into edit forms.
