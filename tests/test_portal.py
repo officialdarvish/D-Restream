@@ -699,19 +699,34 @@ class PortalTest(unittest.TestCase):
         headers={"Authorization":"Bearer "+token}
         try:
             self.assertEqual(self.client.post("/api/cluster/enroll",base_url=self.base,json=payload).status_code,403)
-            r=self.client.post("/api/cluster/poll",base_url=self.base,headers=headers,json={"rx":0,"tx":0,"cpu":5,"ram":10,"ready":True,"active":[]})
+            r=self.client.post("/api/cluster/poll",base_url=self.base,headers=headers,json={"rx":10,"tx":10,"cpu":52,"ram":10,"ready":True,"active":[],"max_outputs":5})
             self.assertEqual(r.status_code,200)
             with connect() as db:
                 db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",("allocuser","A","B","2000-01-01","alloc@example.com",PH.hash("test-user-password"),1))
             with connect() as db:
                 import time
-                db.execute("UPDATE users SET plan='bronze',subscription_start=?,subscription_end=? WHERE username='allocuser'",(int(time.time())-1,int(time.time())+86400))
+                db.execute("UPDATE users SET plan='platinum',subscription_start=?,subscription_end=? WHERE username='allocuser'",(int(time.time())-1,int(time.time())+86400))
             self.assertEqual(self.sign_in("allocuser","test-user-password").status_code,303)
             with connect() as db:
                 csrf=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
-            self.assertEqual(self.client.post("/my-stream/allocate",base_url=self.base,data={"csrf":csrf,"node":"auto"}).status_code,303)
+            node_id=int(token.split(".")[0])
+            data=self.client.get("/api/nodes",base_url=self.base).get_json()
+            node=next(n for n in data["nodes"] if n["id"]==node_id)
+            self.assertEqual(node["load"],52)
+            self.assertEqual(node["free_mbps"],70)
+            self.assertTrue(node["selectable"])
+            self.assertFalse(node["full"])
+            self.assertFalse(node["bandwidth_limited"])
+            self.assertEqual(self.client.post("/api/cluster/poll",base_url=self.base,headers=headers,json={"rx":10,"tx":52,"cpu":52,"ram":10,"ready":True,"active":[],"max_outputs":5}).status_code,200)
+            node=next(n for n in self.client.get("/api/nodes",base_url=self.base).get_json()["nodes"] if n["id"]==node_id)
+            self.assertFalse(node["selectable"])
+            self.assertFalse(node["full"])
+            self.assertTrue(node["bandwidth_limited"])
+            self.assertEqual(self.client.post("/my-stream/allocate",base_url=self.base,data={"csrf":csrf,"node":str(node_id)}).status_code,409)
+            self.assertEqual(self.client.post("/api/cluster/poll",base_url=self.base,headers=headers,json={"rx":10,"tx":10,"cpu":52,"ram":10,"ready":True,"active":[],"max_outputs":5}).status_code,200)
+            self.assertEqual(self.client.post("/my-stream/allocate",base_url=self.base,data={"csrf":csrf,"node":str(node_id)}).status_code,303)
             self.assertEqual(self.client.get("/my-stream",base_url=self.base).status_code,200)
-            r=self.client.post("/api/cluster/poll",base_url=self.base,headers=headers,json={"rx":0,"tx":0,"cpu":5,"ram":10,"ready":True,"active":[]})
+            r=self.client.post("/api/cluster/poll",base_url=self.base,headers=headers,json={"rx":10,"tx":10,"cpu":52,"ram":10,"ready":True,"active":[],"max_outputs":5})
             self.assertEqual(len(r.get_json()["streams"]),1)
             self.assertEqual(r.get_json()["streams"][0]["username"],"allocuser")
         finally:
