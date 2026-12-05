@@ -69,7 +69,7 @@ def aparat_target(server,key):
         raise AparatTargetError("aparat_server") from None
     # URI-safe single stream name, including common token/query punctuation.
     # No slashes, whitespace, fragments, controls or arbitrary FFmpeg options.
-    if not 1<=len(key)<=min(600,800-len(server)) or not re.fullmatch(r"[A-Za-z0-9._~!def output_url(platform, server, key):'()*+,;=:@?%-]+",key):
+    if not 1<=len(key)<=min(600,800-len(server)) or not re.fullmatch(r"[A-Za-z0-9._~!$&'()*+,;=:@?%-]+",key):
         raise AparatTargetError("aparat_key")
     if re.search(r"%(?![0-9A-Fa-f]{2})|%(?:0[0-9a-f]|1[0-9a-f]|20|23|2f|5c|7f)",key,re.I):
         raise AparatTargetError("aparat_key")
