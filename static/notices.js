@@ -21,7 +21,7 @@
  }
  window.DRestreamNotice=show;
  // Preserve existing inline alerts and add a single toast for each failure.
- for(const item of document.querySelectorAll(".notice.bad,.notice.error,.auth-alert.error,.auth-alert.bad,.auth-error")){
+ for(const item of document.querySelectorAll(".notice.bad,.notice.error,.auth-alert-error,.auth-alert.error,.auth-alert.bad,.auth-error")){
    if(item.closest("template")||!item.textContent.trim())continue;
    show(item.textContent.trim(),"inline:"+item.textContent.trim());
  }
