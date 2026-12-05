@@ -512,3 +512,12 @@ Renewals retain their 30-day term. Lower tiers can be purchased after expiry;
 no automatic downgrade or refund. Only one open plan order per customer is
 allowed; existing historical orders remain available. Orders and journal
 entries retain their existing plan classification for financial reports.
+
+
+## v0.8.25 — node capacity fix
+Admission now checks CPU/RAM pressure separately from the available network
+budget. The existing 80% safety limit and conservative reservations are
+unchanged. The API reports network headroom rather than subtracting CPU/RAM
+percentages from bandwidth, and distinguishes actual saturation from
+insufficient bandwidth for the requested plan. Removed the master/foreign/
+unlimited subtitle; the metered Iran label remains for billing clarity.
