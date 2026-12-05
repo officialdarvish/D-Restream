@@ -1,0 +1,51 @@
+"""Localized HTTP failures: preserve status codes, never expose exception details."""
+from flask import g,request,current_app,jsonify
+from werkzeug.exceptions import HTTPException
+
+MESSAGES={
+    400:("اطلاعات واردشده معتبر نیست. فیلدها را بررسی کنید.","The submitted information is invalid. Check the fields and try again."),
+    401:("نشست شما معتبر نیست یا پایان یافته است. دوباره وارد شوید.","Your session is invalid or expired. Sign in again."),
+    403:("دسترسی مجاز نیست یا اعتبار فرم پایان یافته است. صفحه را تازه‌سازی کنید.","Access denied or the form expired. Refresh the page and try again."),
+    404:("مورد درخواستی پیدا نشد یا دیگر در دسترس نیست.","The requested resource was not found or is no longer available."),
+    405:("این عملیات برای این صفحه مجاز نیست.","This operation is not allowed for this page."),
+    409:("وضعیت درخواست تغییر کرده است. صفحه را به‌روزرسانی و دوباره بررسی کنید.","The request conflicts with the current state. Refresh and check your selections."),
+    413:("حجم درخواست بیش از حد مجاز است.","The request exceeds the permitted size."),
+    415:("قالب اطلاعات ارسالی پشتیبانی نمی‌شود.","The submitted data format is not supported."),
+    429:("تعداد درخواست‌ها زیاد است. کمی بعد دوباره تلاش کنید.","Too many requests. Try again shortly."),
+    500:("خطای داخلی سرویس رخ داد. دوباره تلاش کنید؛ در صورت تداوم با پشتیبانی تماس بگیرید.","An internal service error occurred. Try again or contact support if it persists."),
+    502:("ارتباط با سرویس مقصد برقرار نشد.","The upstream service could not be reached."),
+    503:("سرویس موقتاً در دسترس نیست. کمی بعد دوباره تلاش کنید.","The service is temporarily unavailable. Try again shortly."),
+    504:("زمان انتظار پاسخ سرویس پایان یافت.","The service response timed out."),
+}
+DETAILS={
+    "server_assigned":(409,"سرور دیگری به حساب شما اختصاص دارد. ابتدا پخش را متوقف و در اطلاعات ری‌استریم سرور قبلی را آزاد کنید.","A different server is assigned to your account. Stop streaming and release it from Restream information first.","/my-stream"),
+    "assigned_unavailable":(409,"سرور اختصاص‌یافته در دسترس نیست یا شرایط پلن و حجم را ندارد. پخش را متوقف کنید و سرور را آزاد کنید.","Your assigned server is unavailable or does not meet your plan or traffic requirements. Stop streaming and release it.","/my-stream"),
+    "node_unavailable":(409,"سرور انتخاب‌شده ظرفیت یا شرایط لازم را ندارد. وضعیت سرورها، حجم و اشتراک را بررسی کنید.","The selected server lacks capacity or is not eligible. Check server status, traffic and subscription.","/servers"),
+    "quota_exhausted":(409,"سهمیه ترافیک ورودی اشتراک تمام شده است. برای ادامه پخش اشتراک را تمدید یا ارتقا دهید.","Your subscription ingress quota is exhausted. Renew or upgrade your subscription to continue.","/subscriptions"),
+    "subscription_required":(403,"برای این عملیات اشتراک فعال لازم است.","An active subscription is required for this operation.","/subscriptions"),
+    "destination_limit":(409,"تعداد مقصدهای مجاز پلن شما تکمیل است. یک مقصد را حذف یا اشتراک را ارتقا دهید.","Your plan's destination limit has been reached. Remove a destination or upgrade your subscription.","/my-destinations"),
+    "destination_invalid":(400,"نام، پلتفرم، آدرس سرور یا کلید استریم معتبر نیست. اطلاعات رسمی مقصد را بررسی کنید.","The name, platform, server URL or stream key is invalid. Check the official destination details.","/my-destinations"),
+    "order_conflict":(409,"وضعیت سفارش تغییر کرده یا قبلاً بررسی شده است. فهرست تراکنش‌ها را تازه‌سازی کنید.","The order has changed or was already reviewed. Refresh the transaction list.","/transactions"),
+}
+def install_errors(app):
+    @app.errorhandler(HTTPException)
+    def localized_error(error):
+        status=error.code or 500
+        lang=getattr(g,"lang",request.cookies.get("dr_lang","fa"))
+        lang="en" if lang=="en" else "fa"
+        fa,en=MESSAGES.get(status,MESSAGES[500] if status>=500 else MESSAGES[400])
+        back="/" if getattr(g,"user",None) is not None else "/login"
+        code="http_"+str(status)
+        detail=DETAILS.get(error.description) if isinstance(error.description,str) else None
+        if detail and detail[0]==status:
+            _,fa,en,back=detail;code=error.description
+        message=en if lang=="en" else fa
+        response=error.get_response()
+        if request.path.startswith(("/api/","/preview/")) or request.accept_mimetypes.best=="application/json":
+            response.set_data(current_app.json.dumps(dict(error=code,message=message,status=status,action=back)))
+            response.content_type="application/json"
+        else:
+            # Render without the account/database context processor, including on DB failures.
+            response.set_data(current_app.jinja_env.get_template("error_notice.html").render(lang=lang,message=message,status=status,back=back))
+            response.content_type="text/html; charset=utf-8"
+        return response
