@@ -48,6 +48,83 @@ def oauth_read(platform,creds,url,params):
         except urllib.error.HTTPError as error:
             if error.code!=401 or attempt or not creds.get(platform+"_secret"):raise
             forget_token(platform,creds)
+KICK_EVENTS="https://api.kick.com/public/v1/events/subscriptions"
+KEY_LOCK=threading.Lock()
+KEY_CACHE=(0,None)
+
+def verify_dock_channel(platform,channel,creds):
+    """Validate actual API access, including offline channels."""
+    if platform=="youtube":
+        if not creds.get("youtube_key"):raise ValueError("credentials")
+        data=read_api("https://www.googleapis.com/youtube/v3/videos",
+            {"part":"liveStreamingDetails","id":channel,"key":creds["youtube_key"]})
+        if not any(r.get("id")==channel and r.get("liveStreamingDetails") for r in data.get("items",[])):
+            raise ValueError("channel")
+        return None,None
+    if platform not in ("kick","twitch") or not creds.get(platform+"_client") or not creds.get(platform+"_secret"):
+        raise ValueError("credentials")
+    if platform=="twitch":
+        data=oauth_read("twitch",creds,"https://api.twitch.tv/helix/users",{"login":channel})
+        if not data or not any(r.get("login","").lower()==channel for r in data.get("data",[])):
+            raise ValueError("channel")
+        return None,None
+    data=oauth_read("kick",creds,"https://api.kick.com/public/v1/channels",{"slug":channel})
+    items=[r for r in (data or {}).get("data",[]) if r.get("slug","").lower()==channel]
+    if not items:raise ValueError("channel")
+    bid=items[0].get("broadcaster_user_id")
+    if type(bid) is not int or not 0<bid<2**63:raise ValueError("channel")
+    existing=oauth_read("kick",creds,KICK_EVENTS,{"broadcaster_user_id":bid})
+    for item in (existing or {}).get("data",[]):
+        sid=item.get("id")
+        if item.get("event")=="chat.message.sent" and item.get("version")==1 and item.get("method")=="webhook" and item.get("broadcaster_user_id")==bid and valid_event_id(sid):
+            return bid,sid
+    token=app_token("kick",creds)
+    req=urllib.request.Request(KICK_EVENTS,data=json.dumps({"broadcaster_user_id":bid,
+        "events":[{"name":"chat.message.sent","version":1}],"method":"webhook"}).encode(),
+        headers={"Authorization":"Bearer "+token,"Content-Type":"application/json","Accept":"application/json"})
+    with OPENER.open(req,timeout=4) as response:raw=response.read(65537)
+    if len(raw)>65536:raise ValueError("subscription")
+    for item in json.loads(raw).get("data",[]):
+        if item.get("name")=="chat.message.sent" and item.get("version")==1 and not item.get("error") and valid_event_id(item.get("subscription_id")):
+            return bid,item["subscription_id"]
+    raise ValueError("subscription")
+
+def valid_event_id(value):
+    return isinstance(value,str) and re.fullmatch(r"[A-Za-z0-9_-]{1,100}",value) is not None
+
+def kick_public_key():
+    global KEY_CACHE
+    from cryptography.hazmat.primitives.serialization import load_pem_public_key
+    from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
+    with KEY_LOCK:
+        now=time.monotonic()
+        if KEY_CACHE[1] is not None and now-KEY_CACHE[0]<300:return KEY_CACHE[1]
+        req=urllib.request.Request("https://api.kick.com/public/v1/public-key",headers={"Accept":"application/json"})
+        with OPENER.open(req,timeout=4) as response:raw=response.read(65537)
+        if len(raw)>65536:raise ValueError("key")
+        pem=json.loads(raw)["data"]["public_key"] if raw.lstrip().startswith(b"{") else raw.decode()
+        key=load_pem_public_key(pem.encode())
+        if not isinstance(key,RSAPublicKey) or key.key_size<2048:raise ValueError("key")
+        KEY_CACHE=(now,key)
+        return key
+
+def verify_kick_event(headers,body,now=None):
+    import base64
+    from datetime import datetime
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import padding
+    mid=headers.get("Kick-Event-Message-Id","")
+    stamp=headers.get("Kick-Event-Message-Timestamp","")
+    sig=headers.get("Kick-Event-Signature","")
+    if not valid_event_id(mid) or len(stamp)>64 or not 1<=len(sig)<=2048:return False
+    try:
+        dt=datetime.fromisoformat(stamp.replace("Z","+00:00"))
+        if dt.tzinfo is None or abs((time.time() if now is None else now)-dt.timestamp())>600:return False
+        key=kick_public_key()
+        key.verify(base64.b64decode(sig,validate=True),(mid+"."+stamp+".").encode()+body,padding.PKCS1v15(),hashes.SHA256())
+        return True
+    except Exception:return False
+
 def overlay_digest(token):return hashlib.sha256(token.encode()).hexdigest()
 
 def init_audience(db):
@@ -58,6 +135,17 @@ def init_audience(db):
         user_id INTEGER NOT NULL REFERENCES users(id),name TEXT NOT NULL,value BLOB NOT NULL,
         PRIMARY KEY(user_id,name))""")
     db.execute("""CREATE TABLE IF NOT EXISTS audience_overlays(channel_id INTEGER PRIMARY KEY REFERENCES audience_channels(id) ON DELETE CASCADE, token_hash TEXT NOT NULL UNIQUE, token BLOB NOT NULL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS audience_docks(
+        channel_id INTEGER PRIMARY KEY REFERENCES audience_channels(id) ON DELETE CASCADE,
+        token_hash TEXT NOT NULL UNIQUE, token BLOB NOT NULL, verified INTEGER NOT NULL,
+        broadcaster INTEGER, subscription TEXT)""")
+    db.execute("CREATE INDEX IF NOT EXISTS audience_dock_subscription ON audience_docks(subscription)")
+    db.execute("""CREATE TABLE IF NOT EXISTS audience_dock_messages(
+        channel_id INTEGER NOT NULL REFERENCES audience_docks(channel_id) ON DELETE CASCADE,
+        event_id TEXT NOT NULL, sender TEXT NOT NULL, content TEXT NOT NULL, received INTEGER NOT NULL,
+        PRIMARY KEY(channel_id,event_id))""")
+    db.execute("""CREATE TABLE IF NOT EXISTS audience_dock_attempts(
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, attempted INTEGER NOT NULL)""")
 
 def parse_channel(raw):
     if not isinstance(raw,str) or len(raw)>500 or any(ord(c)<33 for c in raw):raise ValueError("invalid URL")
@@ -152,13 +240,17 @@ def install_audience(app,connect,box):
         with connect() as db:
             rows=[dict(r) for r in db.execute("SELECT id,platform,channel FROM audience_channels WHERE user_id=? ORDER BY id",(uid,))]
             configured={r[0] for r in db.execute("SELECT name FROM audience_credentials WHERE user_id=?",(uid,))}
+            docks={r["channel_id"]:r["token"] for r in db.execute("SELECT d.channel_id,d.token FROM audience_docks d JOIN audience_channels c ON c.id=d.channel_id WHERE c.user_id=?",(uid,))}
             overlays={r["channel_id"]:r["token"] for r in db.execute("SELECT o.channel_id,o.token FROM audience_overlays o JOIN audience_channels c ON c.id=o.channel_id WHERE c.user_id=?",(uid,))}
         for row in rows:
             row["watch"],row["chat"]=public_links(row["platform"],row["channel"],domain)
+            dock_token=box.decrypt(docks[row["id"]]).decode() if row["id"] in docks else None
+            row["combined"]=url_for("obs_dock",token=dock_token,_external=True,_scheme="https") if dock_token else None
             token=box.decrypt(overlays[row["id"]]).decode() if row["id"] in overlays else None
             row["overlay"]=url_for("obs_viewers",token=token,_external=True,_scheme="https") if token else None
             row["dock"]=(url_for("obs_chat",token=token,_external=True,_scheme="https") if token else None) if row["platform"] in ("youtube","twitch") else dock_link(row["platform"],row["channel"],domain)
-        return render_template("audience.html",page="audience",rows=rows,configured=configured)
+        return render_template("audience.html",page="audience",rows=rows,configured=configured,
+            kick_webhook=url_for("kick_chat_webhook",_external=True,_scheme="https"))
     @app.post("/audience/add")
     def audience_add():
         try:platform,channel=parse_channel(request.form.get("url","").strip())
@@ -173,6 +265,7 @@ def install_audience(app,connect,box):
     @app.post("/audience/<int:cid>/remove")
     def audience_remove(cid):
         with connect() as db:
+            db.execute("DELETE FROM audience_docks WHERE channel_id IN (SELECT id FROM audience_channels WHERE id=? AND user_id=?)",(cid,g.user["id"]))
             db.execute("DELETE FROM audience_overlays WHERE channel_id IN (SELECT id FROM audience_channels WHERE id=? AND user_id=?)",(cid,g.user["id"]))
             db.execute("DELETE FROM audience_channels WHERE id=? AND user_id=?",(cid,g.user["id"]))
         return redirect(url_for("audience"),303)
@@ -184,6 +277,9 @@ def install_audience(app,connect,box):
         with connect() as db:
             db.execute("BEGIN IMMEDIATE")
             for k,v in values.items():
+                if v or request.form.get("clear_"+k)=="yes":
+                    provider=k.split("_",1)[0]
+                    db.execute("DELETE FROM audience_docks WHERE channel_id IN (SELECT id FROM audience_channels WHERE user_id=? AND platform=?)",(uid,provider))
                 if request.form.get("clear_"+k)=="yes":db.execute("DELETE FROM audience_credentials WHERE user_id=? AND name=?",(uid,k))
                 elif v:db.execute("INSERT INTO audience_credentials VALUES (?,?,?) ON CONFLICT(user_id,name) DO UPDATE SET value=excluded.value",(uid,k,box.encrypt(v.encode())))
         with LOCK:
@@ -203,6 +299,100 @@ def install_audience(app,connect,box):
                 token=secrets.token_urlsafe(32)
                 db.execute("INSERT INTO audience_overlays VALUES (?,?,?) ON CONFLICT(channel_id) DO UPDATE SET token_hash=excluded.token_hash,token=excluded.token",(cid,overlay_digest(token),box.encrypt(token.encode())))
         return redirect(url_for("audience"),303)
+    @app.post("/audience/<int:cid>/dock")
+    def audience_dock(cid):
+        uid=g.user["id"]
+        with connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row=db.execute("SELECT platform,channel FROM audience_channels WHERE id=? AND user_id=?",(cid,uid)).fetchone()
+            if not row:abort(404)
+            if request.form.get("action")=="revoke":
+                db.execute("DELETE FROM audience_docks WHERE channel_id=?",(cid,))
+                return redirect(url_for("audience",notice="dock_revoked"),303)
+            if request.form.get("action")!="verify" or row["platform"] not in ("kick","twitch","youtube"):abort(400)
+            now=int(time.time())
+            old=db.execute("SELECT attempted FROM audience_dock_attempts WHERE user_id=?",(uid,)).fetchone()
+            if old and now-old[0]<10:return redirect(url_for("audience",notice="dock_busy"),303)
+            db.execute("INSERT INTO audience_dock_attempts VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET attempted=excluded.attempted",(uid,now))
+            prefix=row["platform"]+"_"
+            encrypted={r["name"]:bytes(r["value"]) for r in db.execute("SELECT name,value FROM audience_credentials WHERE user_id=?",(uid,)) if r["name"].startswith(prefix)}
+        if not SLOTS.acquire(blocking=False):return redirect(url_for("audience",notice="dock_busy"),303)
+        try:
+            creds={k:box.decrypt(v).decode() for k,v in encrypted.items()}
+            bid,subscription=verify_dock_channel(row["platform"],row["channel"],creds)
+        except Exception:
+            return redirect(url_for("audience",notice="dock_failed"),303)
+        finally:SLOTS.release()
+        with connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            latest={r["name"]:bytes(r["value"]) for r in db.execute("SELECT name,value FROM audience_credentials WHERE user_id=?",(uid,)) if r["name"].startswith(prefix)}
+            if latest!=encrypted or not db.execute("SELECT 1 FROM audience_channels WHERE id=? AND user_id=? AND platform=? AND channel=?",(cid,uid,row["platform"],row["channel"])).fetchone():
+                return redirect(url_for("audience",notice="dock_failed"),303)
+            token=secrets.token_urlsafe(32)
+            db.execute("DELETE FROM audience_docks WHERE channel_id=?",(cid,))
+            db.execute("INSERT INTO audience_docks VALUES (?,?,?,?,?,?)",(cid,overlay_digest(token),box.encrypt(token.encode()),int(time.time()),bid,subscription))
+        return redirect(url_for("audience",notice="dock_ready"),303)
+
+    def dock_row(token):
+        if not re.fullmatch(r"[A-Za-z0-9_-]{43}",token):abort(404)
+        with connect() as db:
+            row=db.execute("""SELECT c.id,c.user_id,c.platform,c.channel,d.subscription
+                FROM audience_docks d JOIN audience_channels c ON c.id=d.channel_id
+                JOIN users u ON u.id=c.user_id WHERE d.token_hash=?""",(overlay_digest(token),)).fetchone()
+        if not row:abort(404)
+        return row
+
+    @app.get("/obs/dock/<token>")
+    def obs_dock(token):
+        row=dock_row(token)
+        domain=request.host.split(":")[0].lower()
+        if not re.fullmatch(r"[a-z0-9.-]{1,253}",domain):abort(400)
+        _,chat=public_links(row["platform"],row["channel"],domain)
+        return render_template("obs_dock.html",platform=row["platform"],channel=row["channel"],
+            chat=chat,chat_link=dock_link(row["platform"],row["channel"],domain),
+            status_url=url_for("obs_dock_status",token=token),messages_url=url_for("obs_dock_messages",token=token))
+
+    @app.get("/api/obs/dock/<token>")
+    def obs_dock_status(token):
+        row=dock_row(token)
+        return status(row["user_id"],row["id"])
+
+    @app.get("/api/obs/dock/<token>/messages")
+    def obs_dock_messages(token):
+        row=dock_row(token)
+        with connect() as db:
+            messages=[dict(r) for r in db.execute("""SELECT event_id,sender,content,received
+                FROM audience_dock_messages WHERE channel_id=? AND received>=?
+                ORDER BY received DESC,rowid DESC LIMIT 100""",(row["id"],int(time.time())-3600))]
+        return jsonify(messages=list(reversed(messages)))
+
+    @app.post("/api/audience/kick-webhook")
+    def kick_chat_webhook():
+        if request.headers.get("Kick-Event-Type")!="chat.message.sent" or request.headers.get("Kick-Event-Version")!="1":abort(400)
+        sid=request.headers.get("Kick-Event-Subscription-Id","")
+        if not valid_event_id(sid):abort(400)
+        with connect() as db:
+            if not db.execute("SELECT 1 FROM audience_docks WHERE subscription=?",(sid,)).fetchone():
+                return "",204
+        body=request.get_data(cache=False)
+        if not verify_kick_event(request.headers,body):abort(403)
+        try:
+            event=json.loads(body)
+            bid=event["broadcaster"]["user_id"];slug=event["broadcaster"]["channel_slug"]
+            mid=event["message_id"];sender=event["sender"]["username"];content=event["content"]
+            if type(bid) is not int or not 0<bid<2**63 or not valid_event_id(mid) or not isinstance(slug,str) or not isinstance(sender,str) or not isinstance(content,str):raise ValueError()
+        except (ValueError,TypeError,KeyError):abort(400)
+        now=int(time.time())
+        with connect() as db:
+            rows=db.execute("""SELECT d.channel_id FROM audience_docks d JOIN audience_channels c ON c.id=d.channel_id
+                WHERE d.subscription=? AND d.broadcaster=? AND c.platform='kick' AND c.channel=?""",(sid,bid,slug.lower())).fetchall()
+            for row in rows:
+                cid=row[0]
+                db.execute("INSERT OR IGNORE INTO audience_dock_messages VALUES (?,?,?,?,?)",(cid,mid,sender[:80],content[:2000],now))
+                db.execute("""DELETE FROM audience_dock_messages WHERE channel_id=? AND
+                    (received<? OR rowid NOT IN (SELECT rowid FROM audience_dock_messages WHERE channel_id=? ORDER BY received DESC,rowid DESC LIMIT 100))""",(cid,now-3600,cid))
+        return "",204
+
     def overlay_row(token):
         if not re.fullmatch(r"[A-Za-z0-9_-]{43}",token):abort(404)
         with connect() as db:
