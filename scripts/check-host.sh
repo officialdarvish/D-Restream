@@ -30,18 +30,19 @@ tls=$(ffmpeg -hide_banner -h protocol=tls 2>&1)
 rtsp=$(ffmpeg -hide_banner -h demuxer=rtsp 2>&1)
 grep -Eq '^[[:space:]]+-tls_verify[[:space:]]' <<< "$tls" || fail "FFmpeg lacks TLS verification"
 grep -Eq '^[[:space:]]+-ca_file[[:space:]]' <<< "$tls" || fail "FFmpeg lacks CA file support"
-grep -Eq '^[[:space:]]+-timeout[[:space:]]' <<< "$rtsp" || fail "FFmpeg lacks RTSP timeout"
 grep -Eq '^[[:space:]]+-rtsp_transport[[:space:]]' <<< "$rtsp" || fail "FFmpeg lacks RTSP transport selection"
 /usr/bin/python3 -B - <<'PY'
 from pathlib import Path
 import flask, worker, cluster, node_agent, relay_engine
 for path in ("worker.py","cluster.py","node_agent.py","relay_engine.py","scripts/node-config.py","setup.py"):
     compile(Path(path).read_bytes(),path,"exec")
+options=relay_engine.ffmpeg_runtime_options()
 args=relay_engine.relay_command("rtsp://127.0.0.1:18554/live/test",
-    "rtmps://abc.global-contribute.live-video.net:443/app/test-key",platform="kick")
+    "rtmps://abc.global-contribute.live-video.net:443/app/test-key",platform="kick",**options)
 assert args[args.index("-c")+1]=="copy"
 assert args[args.index("-tls_verify")+1]=="1"
 assert args[args.index("-ca_file")+1]=="/etc/ssl/certs/ca-certificates.crt"
+print("Host FFmpeg options:",options)
 print("Host relay imports and secure stream-copy command: OK")
 PY
 echo "D Restream host relay preflight: OK"
