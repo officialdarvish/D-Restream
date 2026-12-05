@@ -15,6 +15,21 @@ def api(token,method,data):
         if not result.get("ok"):raise ValueError("Telegram API rejected request")
         return result["result"]
     except Exception:raise RuntimeError("Telegram API request failed") from None
+def send_log_document(token,tid,filename,content,count):
+    if not re.fullmatch(r"[0-9]{5,20}:[A-Za-z0-9_-]{20,100}",token) or type(tid) is not int or tid<=0 or not re.fullmatch(r"d-restream-[0-9]{8}-[0-9]{6}Z\.log",filename) or not isinstance(content,bytes) or len(content)>512*1024:
+        raise ValueError("invalid log document")
+    boundary="DRestream"+secrets.token_hex(16)
+    parts=[]
+    for name,value in (("chat_id",str(tid)),("caption","D Restream | گزارش خطاهای عملیاتی\nتعداد رویدادها: "+str(count))):
+        parts.append(("--"+boundary+"\r\nContent-Disposition: form-data; name=\""+name+"\"\r\n\r\n"+value+"\r\n").encode())
+    parts.append(("--"+boundary+"\r\nContent-Disposition: form-data; name=\"document\"; filename=\""+filename+"\"\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n").encode()+content+b"\r\n")
+    body=b"".join(parts)+("--"+boundary+"--\r\n").encode()
+    req=urllib.request.Request("https://api.telegram.org/bot"+token+"/sendDocument",data=body,headers={"Content-Type":"multipart/form-data; boundary="+boundary})
+    try:
+        with OPENER.open(req,timeout=12) as res:result=json.loads(res.read(1024*1024))
+        if not result.get("ok"):raise ValueError()
+    except Exception:raise RuntimeError("Telegram document delivery failed") from None
+
 def btn(text,action):return {"text":text,"callback_data":action}
 def link(text,url):return {"text":text,"url":url}
 def state(db,tid,step="",value=""):
@@ -219,6 +234,8 @@ def flush(connect,box,token,bot_id):
         except Exception:
             with connect() as db:db.execute("UPDATE tg_outbox SET attempts=attempts+1,next_attempt=? WHERE id=?",(int(time.time())+min(3600,15*2**min(r["attempts"],8)),r["id"]))
 def run(connect,box):
+    from diagnostics import LOCAL
+    failed=False
     while True:
         try:
             with connect() as db:
@@ -232,7 +249,11 @@ def run(connect,box):
                 except Exception:logging.warning("Telegram update failed; retrying without exposing details");break
                 with connect() as db:db.execute("INSERT INTO tg_runtime VALUES ('offset',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(str(update["update_id"]+1),))
             with connect() as db:db.execute("INSERT INTO tg_runtime VALUES ('last_ok',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(str(int(time.time())),))
+            if failed:LOCAL.add("telegram_recovered")
+            failed=False
         except Exception:
+            if not failed:LOCAL.add("telegram_failed",reason="transport")
+            failed=True
             logging.warning("D Restream Telegram connection unavailable; retrying")
             time.sleep(8)
 

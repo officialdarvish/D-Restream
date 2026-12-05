@@ -20,6 +20,7 @@ from flask import Flask, abort, redirect, render_template, request, Response, ur
 from waitress import serve
 from contextlib import contextmanager
 from relay_engine import Relay as SharedRelay, ERROR_LABELS, kick_server
+from diagnostics import LOCAL as DIAGNOSTICS, run as diagnostics_run
 from traffic_stats import admin_input, admin_output
 from portal import init_portal, install_portal
 from cluster import init_cluster, install_cluster, aparat_target, AparatTargetError
@@ -155,10 +156,15 @@ def measure_input(sample, now):
 
 def supervise():
     global online, preview, preview_retry
+    media_failed=False
+    cycle_failed=False
     while True:
         try:
             sample = input_sample()
             live = None if sample is None else sample.get('ready') is True
+            if sample is None and not media_failed:DIAGNOSTICS.add('media_failed',reason='unavailable')
+            elif sample is not None and media_failed:DIAGNOSTICS.add('media_recovered')
+            media_failed=sample is None
             with LOCK, connect() as db:
                 online = live
                 now = time.monotonic()
@@ -168,6 +174,7 @@ def supervise():
                 if preview is not None:
                     relay = preview.relay
                     if live is not True or relay.proc.poll() is not None or now - (relay.last or relay.started) > 30:
+                        if live is True:DIAGNOSTICS.add("preview_failed",**relay.failure_report(now))
                         preview.stop()
                         preview = None
                         preview_retry = now + 5
@@ -175,17 +182,20 @@ def supervise():
                     try:
                         preview = Preview()
                     except Exception:
+                        DIAGNOSTICS.add("preview_failed",reason="start")
                         preview_retry = now + 10
                 enabled = {r["id"]: r for r in db.execute("SELECT * FROM destinations WHERE enabled=1")}
                 for i, job in list(jobs.items()):
                     admin_output(db,job,wall_now)
-                    if job.output_health(now)["state"]=="sending":relay_errors.pop(i,None)
+                    if job.output_health(now)["state"]=="sending" and relay_errors.pop(i,None):
+                        DIAGNOSTICS.add("relay_recovered",destination=i,platform=enabled[i]["platform"] if i in enabled else None)
                     stalled = job.stalled(now)
                     if i not in enabled or live is not True or job.proc.poll() is not None or stalled:
                         failed = i in enabled and live is True
                         if failed:
                             diagnostic=job.failure_report(now)
                             relay_errors[i] = diagnostic["reason"]
+                            DIAGNOSTICS.add("relay_failed",destination=i,platform=enabled[i]["platform"],**diagnostic)
                             app.logger.warning("Relay destination %s: %s", i, json.dumps(diagnostic,sort_keys=True))
                         else:
                             relay_errors.pop(i, None)
@@ -200,9 +210,14 @@ def supervise():
                                 jobs[i] = Relay(BOX.decrypt(row["target"]).decode(), platform=row["platform"])
                             except Exception:
                                 relay_errors[i] = "start"
+                                DIAGNOSTICS.add("relay_start_failed",destination=i,platform=row["platform"],reason="start")
                                 app.logger.warning("Relay destination %s: start", i)
                                 retry[i] = now + 15
+            if cycle_failed:DIAGNOSTICS.add("supervisor_recovered")
+            cycle_failed=False
         except Exception:
+            if not cycle_failed:DIAGNOSTICS.add("supervisor_failed",reason="unknown")
+            cycle_failed=True
             # Do not log command arguments, keys, or decrypted targets.
             app.logger.warning("Relay supervision failed; retrying.")
         time.sleep(3)
@@ -239,6 +254,7 @@ def compressed_static():
 
 @app.after_request
 def headers(response):
+    if response.status_code>=500:DIAGNOSTICS.add("http_error",status=response.status_code)
     # Never cache HTML, authenticated API or private media. Static assets contain no user data.
     if request.endpoint=="static" and response.status_code in (200,304):
         response.headers["Cache-Control"]="public, max-age=86400" if not request.args.get("v") else "public, max-age=604800"
@@ -380,4 +396,5 @@ if __name__ == "__main__":
     threading.Thread(target=supervise, daemon=True).start()
     from telegram_bot import run as telegram_run
     threading.Thread(target=telegram_run,args=(connect,BOX),daemon=True,name='telegram-bot').start()
+    threading.Thread(target=diagnostics_run,args=(connect,BOX),daemon=True,name="operational-reporter").start()
     serve(app, host="0.0.0.0", port=8080, threads=4)

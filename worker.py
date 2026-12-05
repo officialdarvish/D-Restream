@@ -6,6 +6,8 @@ from urllib.parse import urlsplit
 from node_agent import sample, NoRedirect
 from cluster import output_url, CUSTOMER_PLATFORMS
 from relay_engine import Relay, kick_target
+from diagnostics import EventBuffer
+EVENTS=EventBuffer()
 
 API="http://127.0.0.1:19997/v3"
 OPENER=urllib.request.build_opener(NoRedirect())
@@ -123,6 +125,7 @@ def reconcile(desired, ready):
             if wanted.get(k)==j[1]:
                 diagnostic=relay.failure_report(now)
                 output_errors[k]=diagnostic["reason"]
+                EVENTS.add("relay_failed",destination=k[1],platform=j[1][1],**diagnostic)
                 print("Relay destination",k[1],"platform="+str(j[1][1]),json.dumps(diagnostic,sort_keys=True),flush=True)
             else:
                 output_errors.pop(k,None)
@@ -134,15 +137,16 @@ def reconcile(desired, ready):
         try:
             target=kick_target(url) if platform=="kick" else url
             if not safe_output(target,platform):
-                output_errors[k]="policy";print("Relay destination",k[1],"policy",flush=True)
+                output_errors[k]="policy";EVENTS.add("relay_policy_failed",destination=k[1],platform=platform,reason="policy");print("Relay destination",k[1],"policy",flush=True)
                 continue
         except ValueError:
+            output_errors[k]="policy";EVENTS.add("relay_policy_failed",destination=k[1],platform=platform,reason="policy")
             print("Relay destination",k[1],"policy",flush=True)
             continue
         source="rtsp://reader:"+reader_secret+"@127.0.0.1:18554/"+k[0]
         try: jobs[k]=(Relay(source,target=target,platform=platform),(url,platform),desired[k[0]]["id"])
         except (OSError,ValueError):
-            output_errors[k]="start";print("Relay destination",k[1],"start",flush=True)
+            output_errors[k]="start";EVENTS.add("relay_start_failed",destination=k[1],platform=platform,reason="start");print("Relay destination",k[1],"start",flush=True)
     for k in list(retry):
         if k not in wanted: retry.pop(k,None)
     for k in list(output_errors):
@@ -157,7 +161,7 @@ def health_report(current,ready):
             item=dict(uid=s["id"],destination=k[1],state="connecting" if path in ready else "waiting",profile=profile,error=None)
             if path in ready and job and job[1]==(target["url"],target.get("platform")):
                 item.update(job[0].output_health())
-                if item["state"]=="sending":output_errors.pop(k,None)
+                if item["state"]=="sending" and output_errors.pop(k,None):EVENTS.add("relay_recovered",destination=k[1],platform=target.get("platform"))
             if path in ready and item["state"]!="sending" and k in output_errors:
                 item.update(state="retrying",error=output_errors[k])
             result.append(item)
@@ -165,7 +169,9 @@ def health_report(current,ready):
     return result
 
 def main():
-    global allowed,last_contact,status,api_secret,reader_secret,admission_open
+    global allowed,last_contact,status,api_secret,reader_secret,admission_open,EVENTS
+    directory=os.getenv("STATE_DIRECTORY")
+    if directory:EVENTS=EventBuffer(Path(directory)/"pending-events.json")
     conf=json.loads((Path(os.environ["CREDENTIALS_DIRECTORY"])/"node.json").read_text())
     api_secret=hmac.new(conf["token"].encode(),b"local-api",hashlib.sha256).hexdigest()
     reader_secret=hmac.new(conf["token"].encode(),b"local-reader",hashlib.sha256).hexdigest()
@@ -179,6 +185,7 @@ def main():
     prev=sample(iface)
     poll_error=None
     media_error=False
+    cycle_failed=False
     while True:
         time.sleep(5)
         try:
@@ -187,11 +194,13 @@ def main():
             prev=cur
             try:
                 rows=paths();media_ready=True
-                if media_error:print("Local MediaMTX status recovered",flush=True)
+                if media_error:
+                    EVENTS.add("media_recovered");print("Local MediaMTX status recovered",flush=True)
                 media_error=False
             except Exception as exc:
                 rows=[];media_ready=False
-                if not media_error:print("Local MediaMTX status failed: "+poll_error_category(exc),flush=True)
+                if not media_error:
+                    EVENTS.add("media_failed",reason=poll_error_category(exc));print("Local MediaMTX status failed: "+poll_error_category(exc),flush=True)
                 media_error=True
             ready={r["name"] for r in rows if r.get("ready")}
             with LOCK: current=dict(allowed)
@@ -205,7 +214,8 @@ def main():
                 collect_output(key,job)
             batch=list(output_pending.values())[:100]
             try:
-                result=call(endpoint+"/api/cluster/poll",dict(metrics,active=active,ready=media_ready,max_outputs=5,usage=usage,meter_version=1,egress_usage=batch,output_health=health_report(current,ready)),conf["token"])
+                result=call(endpoint+"/api/cluster/poll",dict(metrics,active=active,ready=media_ready,max_outputs=5,usage=usage,meter_version=1,egress_usage=batch,output_health=health_report(current,ready),diagnostics=EVENTS.batch()),conf["token"])
+                EVENTS.ack(result.get("diagnostics_ack"))
                 if result.get("media_usage_version")==1:
                     for item in batch:
                         output_pending.pop(item["session"],None)
@@ -214,11 +224,13 @@ def main():
                     allowed=desired;last_contact=time.monotonic()
                     admission_open=result.get("admission_open",True) is True
                 metrics["load"]=result.get("load")
-                if poll_error:print("Master poll recovered",flush=True)
+                if poll_error:
+                    EVENTS.add("master_poll_recovered");print("Master poll recovered",flush=True)
                 poll_error=None
             except Exception as exc:
                 category=poll_error_category(exc)
-                if poll_error!=category:print("Master poll failed: "+category,flush=True)
+                if poll_error!=category:
+                    EVENTS.add("master_poll_failed",reason=category);print("Master poll failed: "+category,flush=True)
                 poll_error=category
                 with LOCK:
                     admission_open=False
@@ -239,7 +251,11 @@ def main():
             reconcile(desired,ready)
             with LOCK:
                 status=dict(metrics,ready=media_ready,master_error=poll_error,master_connected=bool(last_contact and time.monotonic()-last_contact<20),admission_open=admission_open,capacity=conf["capacity"],users=[{"id":s["id"],"username":s["username"]} for k,s in desired.items() if k in ready],outputs=len(jobs))
+            if cycle_failed:EVENTS.add("worker_cycle_recovered")
+            cycle_failed=False
         except Exception:
+            if not cycle_failed:EVENTS.add("worker_cycle_failed",reason="unknown")
+            cycle_failed=True
             with LOCK:
                 allowed={};last_contact=0;admission_open=False;status={"ready":False,"users":[]}
             for key,job in list(jobs.items()): stop(job,key)

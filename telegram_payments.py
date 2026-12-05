@@ -8,6 +8,8 @@ from billing import PLANS,catalog,entitlement,activate_plan,activate_upgrade,pla
 from traffic_stats import init_traffic_stats, add_daily
 
 def init_telegram(db):
+    from diagnostics import init as init_diagnostics
+    init_diagnostics(db)
     init_traffic_stats(db)
     db.execute("CREATE TABLE IF NOT EXISTS tg_settings(key TEXT PRIMARY KEY,value BLOB NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS tg_links(user_id INTEGER PRIMARY KEY REFERENCES users(id),telegram_id INTEGER NOT NULL UNIQUE)")
@@ -252,10 +254,16 @@ def install_telegram(app,connect,box):
                         if old and str(old)!=str(meta["id"]):
                             db.execute("DELETE FROM tg_links");db.execute("DELETE FROM tg_codes");db.execute("DELETE FROM tg_state");db.execute("DELETE FROM tg_runtime");db.execute("DELETE FROM tg_outbox WHERE sent=0")
                         put(db,"token",box.encrypt(token.encode()));put(db,"bot_id",str(meta["id"]));put(db,"bot_name",meta["username"])
-                    for k,v in (("card",card),("cardholder",holder),("site",site),("support",support),("enabled","1" if request.form.get("enabled") and setting(db,"token") else "0"),("chat_payments","1" if request.form.get("chat_payments") else "0")):put(db,k,v)
+                    for k,v in (("card",card),("cardholder",holder),("site",site),("support",support),("enabled","1" if request.form.get("enabled") and setting(db,"token") else "0"),("chat_payments","1" if request.form.get("chat_payments") else "0"),("diagnostics_enabled","1" if request.form.get("diagnostics_enabled") else "0")):put(db,k,v)
                 return redirect(url_for("telegram_settings"),303)
         with connect() as db:
             cfg=config(db);plans,traffic=catalog(db)
+            from diagnostics import runtime
+            cfg["diagnostics_enabled"]=setting(db,"diagnostics_enabled","1")
+            cfg["diagnostics_linked"]=owner_chat(db) is not None
+            cfg["diagnostics_pending"]=db.execute("SELECT count(*) FROM operational_events WHERE sent=0").fetchone()[0]
+            cfg["diagnostics_last_sent"]=runtime(db,"last_sent")
+            cfg["diagnostics_attempts"]=runtime(db,"attempts")
             last=db.execute("SELECT value FROM tg_runtime WHERE key=\'last_ok\'").fetchone()
             cfg["online"]=bool(last and cfg["enabled"]=="1" and int(time.time())-int(last[0])<60)
         return render_template("telegram_settings.html",page="telegram_settings",cfg=cfg,plans=plans,traffic=traffic,error=error)

@@ -271,6 +271,8 @@ def install_cluster(app, connect, box):
             pressure=node_pressure(latest)
             admission_open=bool(ready and not latest["maintenance"] and pressure is not None and pressure<LOAD_LIMIT)
             record_output_health(db,nid,data.get("output_health",[]),now)
+            from diagnostics import record_optional
+            diagnostics_ack=record_optional(db,nid,data.get("diagnostics",[]),now)
             streams=[]
             for row in db.execute("SELECT s.*,u.username FROM cluster_streams s JOIN users u ON u.id=s.user_id WHERE s.node_id=? AND s.expires>?",(nid,now)):
                 account,limit=entitlement(db,row["user_id"],now)
@@ -283,7 +285,7 @@ def install_cluster(app, connect, box):
                 targets=[{"id":r["id"],"url":box.decrypt(r["target"]).decode(),"platform":r["platform"]} for r in db.execute("SELECT id,target,platform FROM cluster_destinations WHERE user_id=? AND enabled=1 ORDER BY id LIMIT ?",(row["user_id"],limit))]
                 streams.append(dict(id=row["user_id"],username=row["username"],key=box.decrypt(row["secret"]).decode(),targets=targets,metered=True,remaining_bytes=remaining))
             db.execute("UPDATE nodes SET active_users=(SELECT count(*) FROM cluster_streams WHERE node_id=? AND active=1) WHERE id=?",(nid,nid))
-        return jsonify(streams=streams,media_usage_version=1,admission_open=admission_open,load=pressure)
+        return jsonify(streams=streams,media_usage_version=1,admission_open=admission_open,load=pressure,diagnostics_ack=diagnostics_ack)
 
     @app.post("/api/cluster/domain")
     def cluster_domain():

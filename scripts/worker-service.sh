@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 cd /opt/d-restream
 install -d -m 0755 /usr/local/lib/d-restream-worker
-install -m 0644 worker.py node_agent.py cluster.py relay_engine.py /usr/local/lib/d-restream-worker/
+install -m 0644 worker.py node_agent.py cluster.py relay_engine.py diagnostics.py /usr/local/lib/d-restream-worker/
 # Smoke-test the exact installed host bundle without panel-only site packages.
 # Fail before restarting the running worker if imports are broken.
 /usr/bin/python3 -B -S -c 'import sys; sys.path.insert(0,"/usr/local/lib/d-restream-worker"); import worker; print("Worker runtime imports OK")'
@@ -14,6 +14,8 @@ Wants=network-online.target
 [Service]
 Type=simple
 DynamicUser=yes
+StateDirectory=d-restream-worker
+StateDirectoryMode=0700
 LoadCredential=node.json:/etc/d-restream-node/node.json
 ExecStart=/usr/bin/python3 /usr/local/lib/d-restream-worker/worker.py
 Restart=always

@@ -139,7 +139,7 @@ class ClusterTest(unittest.TestCase):
         import pathlib,shutil,subprocess,sys,tempfile
         root=pathlib.Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as directory:
-            for name in ("worker.py","node_agent.py","cluster.py","relay_engine.py"):
+            for name in ("worker.py","node_agent.py","cluster.py","relay_engine.py","diagnostics.py"):
                 shutil.copyfile(root/name,pathlib.Path(directory)/name)
             result=subprocess.run([sys.executable,"-B","-S","-c","import worker; from cluster import domain_ok; assert domain_ok('node.example.com')"],cwd=directory,capture_output=True,text=True,timeout=10)
             self.assertEqual(result.returncode,0,result.stderr)
