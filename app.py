@@ -179,12 +179,14 @@ def supervise():
                 enabled = {r["id"]: r for r in db.execute("SELECT * FROM destinations WHERE enabled=1")}
                 for i, job in list(jobs.items()):
                     admin_output(db,job,wall_now)
+                    if job.output_health(now)["state"]=="sending":relay_errors.pop(i,None)
                     stalled = job.stalled(now)
                     if i not in enabled or live is not True or job.proc.poll() is not None or stalled:
                         failed = i in enabled and live is True
                         if failed:
-                            relay_errors[i] = "stalled" if stalled and job.proc.poll() is None else (job.error or "unknown")
-                            app.logger.warning("Relay destination %s: %s", i, relay_errors[i])
+                            diagnostic=job.failure_report(now)
+                            relay_errors[i] = diagnostic["reason"]
+                            app.logger.warning("Relay destination %s: %s", i, json.dumps(diagnostic,sort_keys=True))
                         else:
                             relay_errors.pop(i, None)
                         job.stop()

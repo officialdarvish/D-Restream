@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 ERROR_LABELS = {
     "tls": "TLS certificate or handshake error",
-    "closed": "Connection closed by peer or transport; verify the destination URL and stream key",
+    "closed": "Media connection closed; check relay network and input/output diagnostics",
     "dns": "DNS resolution error",
     "timeout": "Connection timeout",
     "authentication": "Destination rejected authentication",
@@ -35,6 +35,15 @@ def error_category(line):
         ("input", r"404 not found|no such file|could not find codec parameters|invalid data found"),
     )
     return next((code for code, pattern in rules if re.search(pattern, message)), "unknown")
+
+def error_stage(line):
+    """Classify explicit FFmpeg input/output context without retaining the line."""
+    message=line.lower()
+    if re.search(r"\[in#\d+[/ @]|\[rtsp @|rtsp://|error (?:opening|reading) input|error (?:during )?demuxing|error reading (?:header|packet)|input stream.*(?:error|end of file)",message):
+        return "input"
+    if re.search(r"\[out#\d+[/ @]|\[flv @|rtmps?://|error (?:opening|writing) output|error (?:writing|muxing) (?:a )?packet|error writing trailer",message):
+        return "output"
+    return "unknown"
 
 def kick_server(server):
     """Normalize only official Kick ingest hosts, never arbitrary destinations."""
@@ -102,6 +111,8 @@ def relay_command(source, target=None, *, hls_dir=None, platform=None,
 class Relay:
     def __init__(self, source, target=None, hls_dir=None, platform=None):
         self.error = None
+        self.error_stage = "unknown"
+        self.error_cause = None
         self.usage_id = uuid.uuid4().hex
         self.total_bytes = None
         self.last = 0.0
@@ -118,13 +129,16 @@ class Relay:
                                      stderr=subprocess.PIPE, text=True, errors="replace", bufsize=1)
         self.progress_thread = threading.Thread(target=self.read_progress, daemon=True)
         self.progress_thread.start()
-        threading.Thread(target=self.read_errors, daemon=True).start()
+        self.error_thread = threading.Thread(target=self.read_errors, daemon=True)
+        self.error_thread.start()
 
     def read_errors(self):
         # Never retain raw FFmpeg diagnostics: URLs can contain stream keys.
         with self.proc.stderr as pipe:
             for line in pipe:
-                category = error_category(line)
+                cause = error_category(line)
+                stage = error_stage(line)
+                category = "input" if stage=="input" and cause in ("closed","connection","timeout","authentication","input") else cause
                 # Keep the more actionable cause when FFmpeg follows it with a
                 # generic I/O error. Never persist raw stderr or a stream URL.
                 priority = {"unknown": 0, "connection": 1, "closed": 2,
@@ -132,6 +146,21 @@ class Relay:
                             "codec": 4, "authentication": 5, "tls": 5}
                 if self.error is None or priority.get(category, 0) >= priority.get(self.error, 0):
                     self.error = category
+                    self.error_cause = cause
+                    self.error_stage = stage
+
+    def failure_report(self, now=None):
+        """Safe bounded snapshot after FFmpeg exits; never include command or stderr."""
+        now=time.monotonic() if now is None else now
+        code=self.proc.poll()
+        if code is not None:
+            self.error_thread.join(timeout=.5)
+            self.progress_thread.join(timeout=.5)
+        with self.stats_lock:
+            return dict(reason="stalled" if code is None else (self.error or "unknown"),
+                        stage=self.error_stage,cause=self.error_cause or "unknown",
+                        exit=code,elapsed_s=max(0,round(now-self.started)),
+                        frames=self.frames,bytes=self.total_bytes or 0)
 
     def stalled(self, now=None):
         return (time.monotonic() if now is None else now) - (self.last or self.started) > 30
@@ -191,4 +220,5 @@ class Relay:
                 self.proc.kill()
                 self.proc.wait()
         self.progress_thread.join(timeout=1)
+        self.error_thread.join(timeout=1)
 

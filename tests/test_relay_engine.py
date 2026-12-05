@@ -103,3 +103,44 @@ class RelayEngineTest(unittest.TestCase):
             self.assertEqual(args[args.index("-c")+1],"copy")
             self.assertEqual(args[args.index("-tls_verify")+1],"1")
         with self.assertRaises(RuntimeError):parse_ffmpeg_options("  -timeout <int> listen timeout","")
+
+    def test_explicit_input_and_output_error_context(self):
+        import io
+        from types import SimpleNamespace
+        from relay_engine import error_stage
+        for line,expected in (
+            ("[rtsp @ 0x123] Connection reset by peer","input"),
+            ("[in#0/rtsp @ 0x123] Error during demuxing: End of file","input"),
+            ("[out#0/flv @ 0x123] Error writing trailer: Broken pipe","output"),
+            ("rtmps://example.com/app/SECRET: Connection reset by peer","output"),
+            ("[tls @ 0x123] Error in the pull function.","unknown"),
+        ):
+            self.assertEqual(error_stage(line),expected)
+        relay=Relay.__new__(Relay)
+        relay.error=None
+        relay.proc=SimpleNamespace(stderr=io.StringIO("[in#0/rtsp @ 0x123] Error during demuxing: End of file\nrtmps://example.com/app/SECRET: Input/output error\n"))
+        relay.read_errors()
+        self.assertEqual((relay.error,relay.error_stage,relay.error_cause),("input","input","closed"))
+
+    def test_failure_report_waits_for_stderr_and_never_exposes_keys(self):
+        import threading
+        from unittest.mock import Mock
+        relay=Relay.__new__(Relay)
+        relay.proc=Mock()
+        relay.proc.poll.return_value=1
+        relay.error_thread=Mock()
+        relay.progress_thread=Mock()
+        relay.stats_lock=threading.Lock()
+        relay.started=10
+        relay.frames=120
+        relay.total_bytes=12345
+        relay.error=None
+        relay.error_cause=None
+        relay.error_stage="unknown"
+        def drain(timeout):
+            relay.error="closed"
+            relay.error_stage="output"
+            relay.error_cause="closed"
+        relay.error_thread.join.side_effect=drain
+        self.assertEqual(relay.failure_report(20),dict(reason="closed",stage="output",cause="closed",exit=1,elapsed_s=10,frames=120,bytes=12345))
+        relay.error_thread.join.assert_called_once_with(timeout=.5)

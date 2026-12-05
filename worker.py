@@ -121,11 +121,12 @@ def reconcile(desired, ready):
         relay=j[0]
         if wanted.get(k)!=j[1] or relay.proc.poll() is not None or relay.stalled(now):
             if wanted.get(k)==j[1]:
-                category="stalled" if relay.proc.poll() is None else (relay.error or "unknown")
-                output_errors[k]=category
-                print("Relay destination",k[1],category,flush=True)
+                diagnostic=relay.failure_report(now)
+                output_errors[k]=diagnostic["reason"]
+                print("Relay destination",k[1],"platform="+str(j[1][1]),json.dumps(diagnostic,sort_keys=True),flush=True)
             else:
                 output_errors.pop(k,None)
+                print("Relay destination",k[1],"stopped: input unavailable or assignment changed" if k[0] not in ready else "stopped: destination changed or disabled",flush=True)
             stop(j,k);jobs.pop(k);retry[k]=now+5
     for k,(url,platform) in wanted.items():
         if k in jobs or retry.get(k,0)>now: continue
@@ -156,6 +157,7 @@ def health_report(current,ready):
             item=dict(uid=s["id"],destination=k[1],state="connecting" if path in ready else "waiting",profile=profile,error=None)
             if path in ready and job and job[1]==(target["url"],target.get("platform")):
                 item.update(job[0].output_health())
+                if item["state"]=="sending":output_errors.pop(k,None)
             if path in ready and item["state"]!="sending" and k in output_errors:
                 item.update(state="retrying",error=output_errors[k])
             result.append(item)
@@ -176,14 +178,21 @@ def main():
     threading.Thread(target=server.serve_forever,daemon=True).start()
     prev=sample(iface)
     poll_error=None
+    media_error=False
     while True:
         time.sleep(5)
         try:
             cur=sample(iface); dt=cur[0]-prev[0]; total=cur[1]-prev[1]
             metrics={"rx":max(0,(cur[3]-prev[3])*8/dt/1e6),"tx":max(0,(cur[4]-prev[4])*8/dt/1e6),"cpu":max(0,min(100,100*(1-(cur[2]-prev[2])/max(total,1)))),"ram":max(0,min(100,cur[5]))}
             prev=cur
-            try: rows=paths();media_ready=True
-            except Exception: rows=[];media_ready=False
+            try:
+                rows=paths();media_ready=True
+                if media_error:print("Local MediaMTX status recovered",flush=True)
+                media_error=False
+            except Exception as exc:
+                rows=[];media_ready=False
+                if not media_error:print("Local MediaMTX status failed: "+poll_error_category(exc),flush=True)
+                media_error=True
             ready={r["name"] for r in rows if r.get("ready")}
             with LOCK: current=dict(allowed)
             active=[v["id"] for k,v in current.items() if k in ready]
