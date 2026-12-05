@@ -39,9 +39,9 @@ class PortalTest(unittest.TestCase):
             r=self.client.post(path+"?lang=en",base_url=self.base,headers=headers,data={"csrf":csrf,**data})
             self.assertEqual(r.status_code,400,(path,r.get_data(as_text=True)))
             self.assertEqual(r.json["error"],code)
-        with patch("telegram_payments.api",side_effect=RuntimeError("secret-token-example")):
+        with patch("telegram_bot.OPENER.open",side_effect=RuntimeError("secret-token-example")):
             for lang in ("fa","en"):
-                r=self.client.post("/admin/telegram?lang="+lang,base_url=self.base,headers=headers,data={"csrf":csrf,"token":"example","site":"https://example.com"})
+                r=self.client.post("/admin/telegram?lang="+lang,base_url=self.base,headers=headers,data={"csrf":csrf,"token":"12345:"+"a"*30,"site":"https://example.com"})
                 self.assertEqual(r.status_code,400)
                 self.assertEqual(r.json["error"],"bot_token_invalid")
                 self.assertEqual(r.json["action"],"/admin/telegram")
