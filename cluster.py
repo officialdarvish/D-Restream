@@ -79,7 +79,10 @@ def output_url(platform, server, key):
 
 def reservations(db,now):
     return {r[0]:r[1] for r in db.execute("""SELECT s.node_id,SUM(CASE u.plan WHEN 'bronze' THEN 2 WHEN 'silver' THEN 3 WHEN 'gold' THEN 4 WHEN 'platinum' THEN 5 ELSE 0 END)
-        FROM cluster_streams s JOIN users u ON u.id=s.user_id WHERE s.expires>? AND u.subscription_start<=? AND u.subscription_end>? GROUP BY s.node_id""",(now,now,now))}
+        FROM cluster_streams s JOIN users u ON u.id=s.user_id
+        LEFT JOIN plan_quotas q ON q.user_id=u.id AND q.subscription_start=u.subscription_start AND q.plan=u.plan
+        WHERE s.expires>? AND u.subscription_start<=? AND u.subscription_end>?
+        AND (q.user_id IS NULL OR q.used_bytes<q.total_bytes) GROUP BY s.node_id""",(now,now,now))}
 def node_network_used(db,row,now,reserved=None):
     if any(row[k] is None for k in ("rx","tx")) or not row["capacity"] or row["capacity"]<=0:return None
     reserved=reservations(db,now) if reserved is None else reserved
@@ -237,6 +240,7 @@ def install_cluster(app, connect, box):
                     continue
                 targets=[{"id":r["id"],"url":box.decrypt(r["target"]).decode(),"platform":r["platform"]} for r in db.execute("SELECT id,target,platform FROM cluster_destinations WHERE user_id=? AND enabled=1 ORDER BY id LIMIT ?",(row["user_id"],limit))]
                 streams.append(dict(id=row["user_id"],username=row["username"],key=box.decrypt(row["secret"]).decode(),targets=targets,metered=True,remaining_bytes=remaining))
+            db.execute("UPDATE nodes SET active_users=(SELECT count(*) FROM cluster_streams WHERE node_id=? AND active=1) WHERE id=?",(nid,nid))
         return jsonify(streams=streams,media_usage_version=1)
 
     @app.post("/api/cluster/domain")
