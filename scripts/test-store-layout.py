@@ -131,7 +131,7 @@ def main():
                 assert page.locator(".tm-card").count()==3
                 assert page.locator(".tm-card .tm-status.tm-on").count()==2
                 assert page.locator(".tm-card .tm-status.tm-off").count()==1
-                assert page.locator(".tm-card").last.locator(".tm-card-actions button").is_disabled()
+                assert page.locator(".tm-card").last.locator(".tm-card-actions form button").is_disabled()
                 assert page.locator(".tm-kpi").count()==4
                 assert page.locator("[data-edit-trigger]").first.is_visible()
                 page.locator("[data-edit-trigger]").first.click()
