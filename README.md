@@ -461,3 +461,22 @@ surfaces, form controls and table styling. Existing account data,
 traffic measurements, 10-minute chart refresh, streaming and authorization
 behavior remain unchanged. No new dependency or fabricated metric.
 Role/navigation tests check that the removed header does not return.
+
+
+## v0.8.22 — verified private OBS audience dock
+Save API credentials and a channel, then select Verify & create OBS link.
+The server validates the provider API and creates a per-channel random,
+revocable URL for OBS Docks > Custom Browser Docks. Twitch and YouTube
+show their official chat embeds and the existing viewer API (60-second
+cache). Kick needs a dedicated developer app with webhooks enabled and the
+Webhook URL displayed in the panel. Verification resolves the broadcaster
+and registers/reuses chat.message.sent via the official Events API. Signed
+messages are scoped by subscription and broadcaster, deduplicated and
+limited to the latest 100, available for up to one hour, polled every 3 s.
+Chat starts with new messages; no historical import or chat posting.
+Revocation or credential changes remove the local dock and its stored chat;
+Kick subscriptions may remain at the provider, so disable/remove them in
+the developer app if no longer used. Existing legacy separate OBS links
+remain available. Aparat has its official control-room link only; TeleLive
+has no verified audience integration. Actual OBS/third-party API and webhook
+delivery need live verification. Keep bearer URLs private.
