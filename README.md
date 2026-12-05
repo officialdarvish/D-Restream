@@ -533,6 +533,8 @@ Host workers use the distro Python and FFmpeg packages, including the
 Python 3.14 environment on Resolute. A runtime preflight checks Python,
 Flask imports, source compilation, CA trust and required FFmpeg
 RTMP/RTMPS/TLS/RTSP capabilities before creating or restarting the relay.
+The relay detects old/new FFmpeg RTSP timeout and optional stats_period
+flags once per process; secure stream-copy remains unchanged.
 The node updater repairs missing distro dependencies without forcing a
 Python replacement or pip installs into the system environment. The
 main panel intentionally retains its existing Debian/Python 3.12 Docker
