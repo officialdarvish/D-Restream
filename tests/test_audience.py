@@ -50,3 +50,32 @@ class AudienceTests(unittest.TestCase):
         self.assertEqual(token.call_count,2)
         forget.assert_called_once_with("kick",creds)
         self.assertEqual(read.call_args.args[2]["Authorization"],"Bearer renewed")
+
+
+    def test_signed_kick_webhook(self):
+        import time,base64
+        from datetime import datetime,timezone
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import rsa,padding
+        from audience import verify_kick_event
+        key=rsa.generate_private_key(public_exponent=65537,key_size=2048)
+        now=int(time.time())
+        stamp=datetime.fromtimestamp(now,timezone.utc).isoformat()
+        body=b'{"content":"message"}'
+        signature=key.sign(("event-id."+stamp+".").encode()+body,padding.PKCS1v15(),hashes.SHA256())
+        headers={"Kick-Event-Message-Id":"event-id","Kick-Event-Message-Timestamp":stamp,"Kick-Event-Signature":base64.b64encode(signature).decode()}
+        with patch("audience.kick_public_key",return_value=key.public_key()):
+            self.assertTrue(verify_kick_event(headers,body,now))
+            self.assertFalse(verify_kick_event(headers,body+b"!",now))
+            self.assertFalse(verify_kick_event(headers,body,now+601))
+            self.assertFalse(verify_kick_event({**headers,"Kick-Event-Message-Id":"different"},body,now))
+
+    @patch("audience.oauth_read")
+    def test_verify_kick_reuses_registered_subscription(self,read):
+        from audience import verify_dock_channel
+        read.side_effect=[
+            {"data":[{"slug":"demo","broadcaster_user_id":123}]},
+            {"data":[{"event":"chat.message.sent","method":"webhook","version":1,"id":"sub-test","broadcaster_user_id":123}]}
+        ]
+        self.assertEqual(verify_dock_channel("kick","demo",{"kick_client":"client","kick_secret":"secret"}),(123,"sub-test"))
+        with self.assertRaises(ValueError):verify_dock_channel("kick","demo",{})
