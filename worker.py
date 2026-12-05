@@ -15,7 +15,6 @@ last_contact=0
 status={"ready":False,"users":[]}
 jobs={}
 retry={}
-samples={}
 output_pending={}
 output_errors={}
 api_secret=""
@@ -194,22 +193,17 @@ def main():
                     if time.monotonic()-last_contact>=20: allowed={}
                     desired={k:v for k,v in allowed.items() if not v.get("metered",False)}
                     allowed=desired
-            # Drop released, revoked or excessive-rate publishers. The first
-            # sample establishes a baseline; enforce a conservative 8 Mbps cap.
+            # No fixed bitrate cap: authorize by lease and measured ingress quota.
+            # A missing meter or revoked authorization stops publication.
             for row in rows:
                 path=row["name"]
                 if not row.get("ready"): continue
                 count=row.get("inboundBytes",row.get("bytesReceived"))
-                old=samples.get(path)
-                samples[path]=(time.monotonic(),count)
-                excessive=type(count) is int and old and type(old[1]) is int and count>=old[1] and (count-old[1])*8/max(time.monotonic()-old[0],.1)>8_800_000
                 metered=desired.get(path,{}).get("metered",False)
                 sid=(row.get("source") or {}).get("id","")
                 no_meter=metered and (type(count) is not int or count<0 or not re.fullmatch(r"[a-fA-F0-9-]{36}",sid))
-                if path not in desired or excessive or no_meter:
+                if path not in desired or no_meter:
                     ready.discard(path);kick(row)
-            for path in list(samples):
-                if path not in ready: samples.pop(path,None)
             reconcile(desired,ready)
             with LOCK:
                 status=dict(metrics,ready=media_ready,master_connected=time.monotonic()-last_contact<20,capacity=conf["capacity"],users=[{"id":s["id"],"username":s["username"]} for k,s in desired.items() if k in ready],outputs=len(jobs))
