@@ -76,7 +76,7 @@ class PortalTest(unittest.TestCase):
             r=self.client.get("/admin/traffic?lang="+lang,base_url=self.base)
             self.assertEqual(r.status_code,200)
             self.assertIn('data-package-id="'+str(pid)+'"',r.get_data(as_text=True))
-            self.assertIn("traffic-admin.css?v=0840",r.get_data(as_text=True))
+            self.assertIn("traffic-admin.css?v=0841",r.get_data(as_text=True))
         self.assertEqual(self.client.post("/admin/traffic",base_url=self.base,headers=headers,data={"csrf":"wrong","action":"enable","id":pid,"revision":6}).status_code,403)
         username="pkgcustomer"+secrets.token_hex(4)
         with connect() as db:

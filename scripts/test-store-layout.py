@@ -133,8 +133,8 @@ def main():
                 assert page.locator(".tm-card .tm-status.tm-off").count()==1
                 assert page.locator(".tm-card").last.locator(".tm-card-actions button").is_disabled()
                 assert page.locator(".tm-kpi").count()==4
-                assert page.locator(".tm-edit").first.locator("summary").is_visible()
-                page.locator(".tm-edit").first.locator("summary").click()
+                assert page.locator("[data-edit-trigger]").first.is_visible()
+                page.locator("[data-edit-trigger]").first.click()
                 editor=page.locator(".tm-edit").first.locator("form")
                 assert editor.locator("[name=gb]").input_value()=="100"
                 assert editor.locator("[name=price]").input_value()=="150000"
@@ -147,7 +147,7 @@ def main():
                 assert editor.locator("[data-selected-count]").inner_text()=="2"
                 errors=page.evaluate("""() => {
                     const problems=[],root=document.querySelector('.tm-admin'),r=root.getBoundingClientRect();
-                    for(const e of root.querySelectorAll('.tm-kpi,.tm-card,.tm-editor,.tm-fields,.tm-node,.tm-input,.tm-status,.tm-node-toolbar,.tm-form-footer')){
+                    for(const e of root.querySelectorAll('.tm-kpi,.tm-card,.tm-record,.tm-card-head,.tm-facts,.tm-scope,.tm-card-actions,.tm-editor,.tm-fields,.tm-node,.tm-input,.tm-status,.tm-node-toolbar,.tm-form-footer')){
                         if(!e.getClientRects().length)continue;
                         const b=e.getBoundingClientRect();
                         if(b.left<r.left-1||b.right>r.right+1||e.scrollWidth>e.clientWidth+2)problems.push(e.className);
@@ -156,6 +156,18 @@ def main():
                     return problems;
                 }""")
                 assert not errors,(lang,width,errors)
+                assert page.locator(".tm-card").first.evaluate("(e)=>Math.abs(e.getBoundingClientRect().width-e.parentElement.getBoundingClientRect().width)<2")
+                assert editor.locator("[name=gb]").evaluate("(e)=>getComputedStyle(e).backgroundImage==='none'")
+                editor.locator("[name=price]").fill("987654")
+                editor.locator("[data-cancel-edit]").click()
+                assert not editor.is_visible()
+                page.locator("[data-edit-trigger]").first.click()
+                assert editor.locator("[name=price]").input_value()=="150000"
+                assert editor.locator("[data-selected-count]").inner_text()=="3"
+                editor.locator("[data-select=none]").click()
+                editor.locator("button[type=submit]").click()
+                assert page.locator(".dr-notice-stack .dr-notice").count()==1
+                page.locator(".dr-notice-close").click()
                 assert not any(0x660<=ord(c)<=0x669 or 0x6f0<=ord(c)<=0x6f9 for c in page.locator(".tm-admin").inner_text()),(lang,width)
                 count+=1
         print("PASS: traffic administration in both languages and five viewport sizes")

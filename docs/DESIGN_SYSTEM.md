@@ -32,3 +32,5 @@ All application failures use the localized shared `DRestreamNotice` component. U
 
 ## Traffic administration
 Use the scoped `traffic-admin.css` layout, shared checkbox tokens, native expandable editors and consistent Latin digits. Validate active packages have at least one registered server; allow disabled packages with no servers. Changes are transactional, use an optimistic revision to avoid lost edits, and only affect future purchases. Existing orders keep their stored price, volume and server scope; reject stale storefront quotes even when the price remains unchanged. Disabling sales is reversible and does not delete order history.
+
+Traffic management uses full-width records rather than expanding grid cards. Keep input unit shells independent of shared input chrome, use real labels and unique IDs, align the edit/availability actions, and retain native details as the no-script fallback. Cancel explicitly resets unsaved form changes.
