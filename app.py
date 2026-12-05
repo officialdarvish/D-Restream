@@ -209,6 +209,8 @@ install_cluster(app, connect, BOX)
 install_billing(app, connect)
 install_telegram(app, connect, BOX)
 install_audience(app, connect, BOX)
+from error_notices import install_errors
+install_errors(app)
 
 @app.before_request
 def compressed_static():
