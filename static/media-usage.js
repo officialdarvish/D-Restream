@@ -34,18 +34,37 @@
     const axis=by("usage-axis"),bars=by("usage-bars"),table=by("usage-table-body");
     axis.replaceChildren();bars.replaceChildren();table.replaceChildren();
     for(let i=4;i>=0;i--)axis.append(make("span","",fmt(scale*i/4)));
+    const ns="http://www.w3.org/2000/svg";
+    function svg(tag,attrs){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));return node}
+    const chart=svg("svg",{viewBox:"0 0 600 184",preserveAspectRatio:"none",class:"usage-line-chart","aria-hidden":"true"});
+    const colors={ingress:"#55c7ff",egress:"#b18bff"};
+    // Separate contiguous segments: never connect across unrecorded dates.
+    for(const key of ["egress","ingress"]){
+      let segment=[];
+      const draw=()=>{
+        if(!segment.length)return;
+        const path=segment.map((p,i)=>(i?"L":"M")+p.join(" ")).join(" ");
+        if(segment.length>1){
+          const area=path+" L"+segment[segment.length-1][0]+" 184 L"+segment[0][0]+" 184 Z";
+          chart.append(svg("path",{d:area,fill:colors[key],opacity:".09"}));
+          chart.append(svg("path",{d:path,fill:"none",stroke:colors[key],"stroke-width":"2.2","vector-effect":"non-scaling-stroke","stroke-linejoin":"round","stroke-linecap":"round"}));
+        }
+        for(const [x,y] of segment)chart.append(svg("circle",{cx:x,cy:y,r:3.2,fill:colors[key],stroke:"#17243a","stroke-width":"1","vector-effect":"non-scaling-stroke"}));
+        segment=[];
+      };
+      d.days.forEach((day,i)=>{
+        if(day[key]===null||!Number.isFinite(day[key])){draw();return;}
+        segment.push([30+i*60,184- Math.max(0,Math.min(1,day[key]/scale))*184]);
+      });
+      draw();
+    }
+    bars.append(chart);
     for(const x of d.days){
       const group=make("div","usage-group"+(x.day===d.selected?" is-selected":""));
       const pair=make("div","usage-pair");
       const desc=fmtDay(x.day,true)+" · "+tr("ورودی: ","Ingress: ")+fmt(x.ingress)+" · "+tr("خروجی: ","Egress: ")+fmt(x.egress);
       group.title=desc;group.setAttribute("aria-label",desc);
       if(x.ingress===null&&x.egress===null)pair.append(make("span","usage-missing","—"));
-      else for(const [key,cls] of [["ingress","in"],["egress","out"]]){
-        const bar=make("span","usage-bar "+cls);
-        bar.style.height=(x[key]===null?0:Math.min(100,x[key]/scale*100))+"%";
-        if(x[key]>0)bar.style.minHeight="2px";
-        pair.append(bar);
-      }
       group.append(pair,make("small","",fmtDay(x.day)));bars.append(group);
       const row=make("tr");for(const value of [fmtDay(x.day,true),fmt(x.ingress),fmt(x.egress)])row.append(make("td","",value));table.append(row);
     }
