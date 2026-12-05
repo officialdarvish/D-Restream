@@ -203,6 +203,15 @@ def supervise():
 @app.before_request
 def request_timer():
     g.request_start=time.monotonic()
+
+install_portal(app, connect, BOX, PASSWORD, CSRF)
+install_cluster(app, connect, BOX)
+install_billing(app, connect)
+install_telegram(app, connect, BOX)
+install_audience(app, connect, BOX)
+
+@app.before_request
+def compressed_static():
     # Only public build-time text assets, never private HTML, API or preview.
     # Byte-range requests use the original file.
     if request.endpoint=="static" and request.method in ("GET","HEAD"):
@@ -218,12 +227,6 @@ def request_timer():
                     mimetype=mimetypes.guess_type(filename)[0] or "application/octet-stream",conditional=True)
                 response.headers["Content-Encoding"]="gzip"
                 return response
-
-install_portal(app, connect, BOX, PASSWORD, CSRF)
-install_cluster(app, connect, BOX)
-install_billing(app, connect)
-install_telegram(app, connect, BOX)
-install_audience(app, connect, BOX)
 
 @app.after_request
 def headers(response):
