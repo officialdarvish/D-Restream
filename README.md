@@ -552,3 +552,29 @@ This isolated Docker smoke test is not a full VPS installation, systemd,
 certificate issuance or OBS broadcast test. Those require a real Ubuntu
 host and a dedicated test domain. No OS release upgrade is performed by
 D Restream; back up existing installations before changing the host OS.
+
+
+## v0.8.27 — ingress quota and localized notifications
+Each customer plan includes decimal GB of OBS ingress, shared across all
+nodes: Bronze 200, Silver 250, Gold 300, Platinum 350. Outbound copies
+do not count against this allowance. Existing active subscriptions receive
+their full allowance on first use after upgrading; historical bytes are
+not retroactively charged. Renewal adds one full allowance and 30 days;
+an upgrade adds the tier's quota difference and the existing two-day gift.
+A new subscription after expiry starts a fresh allowance. Administrative
+extensions of active subscriptions do not add quota. Existing Iran traffic
+packages are preserved as a separate additional condition on Iran nodes.
+Quota is measured by the existing authenticated cumulative MediaMTX
+ingress samples; duplicate reports do not debit twice. At exhaustion the
+master stops authorizing the stream on the next poll and prevents new
+allocation. Sampling is not byte-exact: very short sessions, final bytes
+between samples and temporary network failures can leave discrepancies.
+The fixed worker 8.8 Mbps input rejection is removed. Capacity admission
+still reserves bandwidth and keeps the 80% load threshold; providers, VPS
+network and hardware remain physical constraints. Update every worker to
+remove the old bitrate restriction. HTTP application errors now have
+localized safe messages and status-preserving JSON; browser forms for
+stream allocation/destinations and payment actions show in-page toasts.
+Other HTTP navigation failures show a localized notification page.
+Existing inline error notices also surface as toasts. External reverse
+proxy errors are outside Flask's control.
