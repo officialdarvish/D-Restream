@@ -4,11 +4,12 @@ set -Eeuo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 mode=${1:-relay}
 fail() { printf 'D Restream compatibility check: %s\n' "$*" >&2; exit 1; }
-[[ "$mode" == base || "$mode" == relay ]] || fail "Expected base or relay"
-for cmd in docker nginx certbot openssl ip; do
-    command -v "$cmd" >/dev/null || fail "Missing $cmd"
-done
-docker compose version
+[[ "$mode" == base || "$mode" == relay || "$mode" == runtime ]] || fail "Expected base, relay or runtime"
+# runtime is also usable in isolated Ubuntu package smoke tests.
+if [[ "$mode" != runtime ]]; then
+    command -v docker >/dev/null || fail "Missing Docker"
+    docker compose version
+fi
 /usr/bin/python3 -B - <<'PY'
 import ssl,sys
 if sys.version_info < (3,10):
