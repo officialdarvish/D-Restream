@@ -480,3 +480,22 @@ the developer app if no longer used. Existing legacy separate OBS links
 remain available. Aparat has its official control-room link only; TeleLive
 has no verified audience integration. Actual OBS/third-party API and webhook
 delivery need live verification. Keep bearer URLs private.
+
+
+## v0.8.23 — Velocity UI and guided audience setup
+The subscription and audience pages use a new page-scoped visual layer.
+Four original metallic vector tier emblems (128 × 128, about 1.5 KB each
+uncompressed) are served locally. Pricing, 30-day terms, plan restrictions,
+CSRF and order flow are unchanged. The audience page adds a four-step
+setup guide, provider-specific credential links, a copyable Kick webhook
+and Twitch example redirect URL, Google API enablement and credential
+links, and OBS instructions. Provider consoles require their own login.
+The existing private OBS dock remains separate from credential storage.
+Public CSS/JS/SVG are gzip-compressed once at container build; the server
+negotiates encoding, varies cache responses and preserves private no-store.
+The main dashboard loads HLS only when preview is available and the page
+is visible; admin destinations do not download the unused player. Traffic
+chart CSS is loaded only on home; the new visual CSS only on the two pages.
+Expensive backdrop blur is removed from common panel surfaces. No new
+third-party dependency. Browser speed improvements are not measured yet;
+verify in DevTools on the deployed server.
