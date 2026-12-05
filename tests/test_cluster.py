@@ -58,20 +58,46 @@ class ClusterTest(unittest.TestCase):
         finally:db.close()
 
 
-    def test_capacity_checks_network_separately_from_cpu_and_ram(self):
+    def test_live_capacity_from_idle_headroom(self):
         from cluster import candidates, node_pressure, node_free_bandwidth
         node=dict(id=1,domain="node.example.com",relay_ready=1,maintenance=0,last_seen=100,
-                  capacity=100,rx=10,tx=10,cpu=52,ram=20,worker_outputs=5,
-                  traffic_mode="foreign",meter_version=1)
-        self.assertEqual(node_pressure(None,node,100,{}),52)
-        self.assertEqual(node_free_bandwidth(None,node,100,{}),70)
-        for outputs in (2,3,4,5):
-            self.assertEqual(candidates(None,100,outputs,rows=[node],reserved={}),[node])
-        self.assertEqual(candidates(None,100,5,rows=[{**node,"cpu":20,"ram":52}],reserved={}),[{**node,"cpu":20,"ram":52}])
-        # Preserve the network safety margin and existing reservations.
-        for change in ({"tx":52},{"cpu":80},{"ram":80},{"worker_outputs":3},
-                       {"last_seen":80},{"maintenance":1},{"relay_ready":0},
-                       {"traffic_mode":"iran"},{"rx":None}):
-            self.assertEqual(candidates(None,100,5,rows=[{**node,**change}],reserved={}),[])
-        self.assertEqual(candidates(None,100,5,rows=[node],reserved={1:4}),[])
-        self.assertEqual(candidates(None,100,5,rows=[node],reserved={1:2}),[node])
+                  capacity=100,rx=10,tx=10,cpu=52,ram=30,worker_outputs=5,
+                  traffic_mode="foreign",meter_version=1,base_cpu=52,base_ram=30,
+                  base_rx=10,base_tx=10,load_active=0)
+        self.assertEqual(node_pressure(node),0)
+        self.assertEqual(node_free_bandwidth(node),90)
+        for outputs in range(1,6):
+            self.assertEqual(candidates(None,100,outputs,rows=[node]),[node])
+        active={**node,"load_active":1,"ram":65,"tx":46}
+        self.assertEqual(node_pressure(active),50)
+        self.assertEqual(candidates(None,100,5,rows=[active]),[active])
+        full={**active,"tx":82}
+        self.assertEqual(node_pressure(full),80)
+        self.assertEqual(candidates(None,100,5,rows=[full]),[])
+        below={**active,"tx":81.9}
+        self.assertLess(node_pressure(below),80)
+        self.assertEqual(candidates(None,100,5,rows=[below]),[below])
+        self.assertEqual(node_pressure({**full,"load_active":0}),0)
+        self.assertEqual(node_pressure({**node,"ram":100}),100)
+        self.assertEqual(node_pressure({**active,"base_cpu":None}),65)
+        for change in ({"worker_outputs":3},{"last_seen":80},{"maintenance":1},
+                       {"relay_ready":0},{"traffic_mode":"iran"},{"rx":None},
+                       {"meter_version":0}):
+            self.assertEqual(candidates(None,100,5,rows=[{**node,**change}]),[])
+
+    def test_baseline_freezes_during_broadcast_and_refreshes_when_idle(self):
+        import sqlite3
+        from cluster import update_node_baseline
+        db=sqlite3.connect(":memory:");db.row_factory=sqlite3.Row
+        db.execute("CREATE TABLE nodes(id INTEGER PRIMARY KEY,base_cpu REAL,base_ram REAL,base_rx REAL,base_tx REAL,load_active INTEGER)")
+        db.execute("INSERT INTO nodes VALUES (1,NULL,NULL,NULL,NULL,0)")
+        def poll(cpu,active,ready=True):
+            row=db.execute("SELECT * FROM nodes").fetchone()
+            update_node_baseline(db,row,dict(cpu=cpu,ram=30,rx=1,tx=2),active,ready)
+            return tuple(db.execute("SELECT base_cpu,load_active FROM nodes").fetchone())
+        self.assertEqual(poll(20,0),(20,0))
+        self.assertEqual(poll(80,1),(20,1))
+        self.assertEqual(poll(65,0),(20,0))
+        self.assertEqual(poll(90,0,False),(20,0))
+        self.assertEqual(poll(25,0),(25,0))
+        db.close()
