@@ -5,17 +5,26 @@
  const labels={sending:["ارسال فعال","Sending"],connecting:["در حال اتصال","Connecting"],retrying:["تلاش مجدد","Retrying"],waiting:["منتظر OBS","Waiting for OBS"],disabled:["غیرفعال","Disabled"],unknown:["وضعیت نامشخص","Status unknown"],online:["ورودی OBS فعال","OBS input active"],idle:["بدون خروجی در حال ارسال","No sending outputs"]};
  const adminStates={"ارسال فعال":"sending","در حال اتصال":"connecting","در انتظار اتصال":"connecting","در حال تلاش مجدد":"retrying","انتظار ورودی":"waiting","خاموش":"disabled"};
  const video=document.getElementById("overview-preview"),empty=document.getElementById("overview-preview-empty");
- let player=null,current=null,busy=false,timer=null;
+ let player=null,current=null,busy=false,timer=null,loader=null;
+ function loadHls(){
+   if(window.Hls)return Promise.resolve();
+   if(!loader)loader=new Promise((resolve,reject)=>{const script=document.createElement("script");script.src="/static/hls.min.js?v=1.7.4";script.onload=resolve;script.onerror=()=>{script.remove();loader=null;reject(Error("HLS load"));};document.head.append(script);});
+   return loader;
+ }
  const format=new Intl.NumberFormat(fa?"fa-IR":"en-US",{maximumFractionDigits:1});
  const clock=new Intl.DateTimeFormat(fa?"fa-IR":"en-GB",{timeStyle:"short",timeZone:"Asia/Tehran"});
  const num=n=>Number.isFinite(n)?format.format(n):"—";
  function state(el,value){if(!Object.hasOwn(labels,value))value="unknown";el.dataset.state=value;el.querySelector("span").textContent=tr(...labels[value]);}
  function reset(){if(!video)return;if(player){player.destroy();player=null;}video.pause();video.removeAttribute("src");video.load();current=null;empty.hidden=false;}
  if(video){video.addEventListener("playing",()=>{empty.hidden=true});video.addEventListener("loadeddata",()=>{empty.hidden=true});video.addEventListener("error",reset);}
- function attach(url){
+ async function attach(url){
    if(!video||current===url)return;
    reset();if(!url)return;
    current=url;
+   if(!window.Hls&&!video.canPlayType("application/vnd.apple.mpegurl")){
+     try{await loadHls()}catch{if(current===url){current=null;empty.querySelector("span").textContent=tr("بارگذاری پلیر ناموفق؛ تلاش مجدد","Player load failed; retrying");}return;}
+     if(current!==url||document.hidden)return;
+   }
    if(window.Hls&&Hls.isSupported()){
      player=new Hls({enableWorker:false,liveSyncDurationCount:3,maxBufferLength:12});
      player.on(Hls.Events.ERROR,(_,data)=>{if(data.fatal)reset()});
