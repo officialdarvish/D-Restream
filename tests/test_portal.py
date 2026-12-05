@@ -48,8 +48,8 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art"',html)
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
-                    self.assertIn('portal.css?v=088',html)
-                    self.assertIn('v0.8.28',html)
+                    self.assertIn('portal.css?v=0828',html)
+                    self.assertIn('v0.8.29',html)
                     self.assertIn('auth.js?v=085',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
@@ -193,7 +193,7 @@ class PortalTest(unittest.TestCase):
                 self.assertNotIn("/static/hls.min.js",html)
 
     def test_static_cache_only(self):
-        with self.client.get("/static/portal.css?v=088",base_url=self.base) as r:
+        with self.client.get("/static/portal.css?v=0828",base_url=self.base) as r:
             self.assertEqual(r.status_code,200)
             self.assertIn("public",r.headers["Cache-Control"])
             self.assertIn("max-age=604800",r.headers["Cache-Control"])
