@@ -605,3 +605,12 @@ for new publishers. Running streams are not revoked solely because of load.
 Existing leases and quota rules remain intact. Polling means there is a
 short reaction delay; simultaneous starts can temporarily exceed the limit.
 Update master first, then all nodes. No reinstall or new token is required.
+
+
+## v0.8.29 — master update regression fix
+Synchronize the authentication and cache tests with the existing portal.css
+revision 0828. Update the foreign-node traffic tests to require metering,
+while preserving the absence of a separate Iran-package requirement.
+The subscription ingress quota remains enforced on all nodes. No changes to
+runtime admission, stream relay, stylesheet content, or database schema.
+The updater still requires all tests to pass before deploying the panel.
