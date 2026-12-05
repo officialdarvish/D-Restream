@@ -49,7 +49,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
                     self.assertIn('portal.css?v=088',html)
-                    self.assertIn('v0.8.20',html)
+                    self.assertIn('v0.8.21',html)
                     self.assertIn('auth.js?v=085',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
@@ -154,7 +154,21 @@ class PortalTest(unittest.TestCase):
             for lang in ("fa","en"):
                 response=self.client.get("/?lang="+lang,base_url=self.base)
                 self.assertEqual(response.status_code,200)
-                self.assertEqual(re.findall(r'data-nav="([^"]+)"',response.get_data(as_text=True)),expected)
+                html=response.get_data(as_text=True)
+                self.assertEqual(re.findall(r'data-nav="([^"]+)"',html),expected)
+                for endpoint in expected:
+                    with app.test_request_context():
+                        from flask import url_for
+                        path=url_for("index",page=endpoint) if endpoint in ("stream","destinations") else url_for(endpoint)
+                    with self.subTest(role=username,lang=lang,path=path):
+                        page_response=self.client.get(path,base_url=self.base,query_string={"lang":lang})
+                        self.assertEqual(page_response.status_code,200)
+                        page_html=page_response.get_data(as_text=True)
+                        self.assertNotIn('class="workspace-topbar"',page_html)
+                        self.assertNotIn('id="workspace-clock"',page_html)
+                        self.assertIn('class="page-title-sr"',page_html)
+                        self.assertIn('id="menu"',page_html)
+                        self.assertIn('/static/precision.css?v=0821',page_html)
             if username=="navcustomer":
                 for path in ("/my-stream","/my-destinations","/profile","/transactions"):
                     self.assertEqual(self.client.get(path,base_url=self.base).status_code,200)
@@ -298,9 +312,12 @@ class PortalTest(unittest.TestCase):
                     self.assertIn("/static/panel.css?v=0811",html)
                     self.assertIn('id="panel-sidebar"',html)
                     self.assertIn('class="sidebar-profile"',html)
-                    self.assertIn('/static/precision.css?v=0820',html)
-                    self.assertIn('class="workspace-topbar"',html)
-                    self.assertIn('id="workspace-clock"',html)
+                    self.assertIn('/static/precision.css?v=0821',html)
+                    self.assertNotIn('class="workspace-topbar"',html)
+                    self.assertNotIn('id="workspace-clock"',html)
+                    self.assertNotIn('/static/precision.js',html)
+                    self.assertIn('class="page-title-sr"',html)
+                    self.assertIn('id="menu"',html)
                     self.assertNotIn('class="panel-header"',html)
                     self.assertNotIn('class="dash-identity"',html)
     def test_server_rename_and_new_subscription_result(self):
