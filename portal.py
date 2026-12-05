@@ -226,13 +226,13 @@ def install_portal(app, connect, box, password, csrf_secret):
                 return redirect(url_for("home"))
             return auth_page("login")
         if not guest_valid():
-            return auth_page("login",tr("فرم منقضی شده؛ دوباره تلاش کنید.","Form expired; please try again."),400)
+            return auth_page("login",tr("اعتبار فرم به پایان رسیده است؛ دوباره تلاش کنید.","Form expired; please try again."),400)
         username=request.form.get("username","").strip()
         value=request.form.get("password","")
         if len(username)>24 or len(value)>256:
             return auth_page("login",tr("ورودی نامعتبر است.","Invalid input."),400)
         if not rate("login-global",120,900) or not rate("login:"+username.lower(),8,900):
-            return auth_page("login",tr("تلاش بیش از حد؛ بعداً امتحان کنید.","Too many attempts; try later."),429)
+            return auth_page("login",tr("تعداد تلاش‌ها بیش از حد مجاز است؛ بعداً دوباره تلاش کنید.","Too many attempts; try later."),429)
         with connect() as db:
             row=db.execute("SELECT id,password_hash,role FROM users WHERE username=?",(username,)).fetchone()
         try:
@@ -260,7 +260,7 @@ def install_portal(app, connect, box, password, csrf_secret):
         if request.method=="GET":
             return auth_page("register")
         if not guest_valid():
-            return auth_page("register",tr("فرم منقضی شده است.","Form expired."),400)
+            return auth_page("register",tr("اعتبار فرم به پایان رسیده است.","Form expired."),400)
         if not rate("register-global",30,3600):
             return auth_page("register",tr("بعداً تلاش کنید.","Try again later."),429)
         first=request.form.get("first_name","").strip()

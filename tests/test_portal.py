@@ -281,7 +281,7 @@ class PortalTest(unittest.TestCase):
             r=self.client.get("/login?lang="+lang,base_url=self.base)
             self.assertEqual(r.status_code,200)
             html=r.get_data(as_text=True)
-            self.assertIn("/static/typography.css?v=088",html)
+            self.assertIn("/static/typography.css?v=0837",html)
             self.assertIn('/static/fonts/'+font+'?v=088',html)
             self.assertNotIn("iranian-sans.ttf",html)
         for font in ("noto-sans-arabic-arabic-wght-normal.woff2","noto-sans-arabic-latin-wght-normal.woff2","noto-sans-latin-wght-normal.woff2"):
@@ -289,7 +289,7 @@ class PortalTest(unittest.TestCase):
                 self.assertEqual(r.status_code,200)
                 self.assertEqual(r.data[:4],b"wOF2")
                 self.assertIn("public",r.headers["Cache-Control"])
-        with self.client.get("/static/typography.css?v=088",base_url=self.base) as r:
+        with self.client.get("/static/typography.css?v=0837",base_url=self.base) as r:
             self.assertEqual(r.status_code,200)
             css=r.get_data(as_text=True)
         import re
@@ -304,7 +304,7 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         profile=self.client.get("/profile",base_url=self.base).get_data(as_text=True)
         self.assertNotIn("/admin/appearance/font",profile)
-        self.assertIn("/static/typography.css?v=088",profile)
+        self.assertIn("/static/typography.css?v=0837",profile)
     def test_audience_and_extension_permissions(self):
         import secrets,time
         from audience import init_audience

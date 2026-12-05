@@ -126,7 +126,7 @@ def handle(connect,box,token,update):
             if quote["amount"] is None:continue
             label="ارتقا" if quote["action"]=="upgrade" else "تمدید" if quote["action"]=="renew" else "خرید"
             rows.append([btn(TIER_ICONS[k]+" "+p["fa"]+" · "+label+" · "+money(quote["amount"]),"plan:"+k)])
-        return render(token,tid,"💎 عضویت D Restream\n\nخرید یا تمدید: ۳۰ روز\nارتقا: مابه‌التفاوت کامل + اعتبار باقی‌مانده + ۲ روز هدیه\nپلن ارزان‌تر بعد از انقضا قابل خرید است.",rows,mid)
+        return render(token,tid,"💎 عضویت D Restream\n\nخرید یا تمدید: ۳۰ روز\nارتقا: مابه‌التفاوت کامل + اعتبار باقی‌مانده + ۲ روز هدیه\nخرید اشتراک ارزان‌تر پس از پایان اعتبار اشتراک فعلی امکان‌پذیر است.",rows,mid)
     if action=="traffic" or action.startswith(("volume:","buy_volume:")):
         return render(token,tid,"📦 بسته‌های حجم اختصاصی سرورها\n\nبسته‌های قابل خرید و سرورهای مجاز را در وب‌سایت مشاهده کنید.",[[link("مشاهده بسته‌ها",site+"/traffic")]],mid)
     plan_choice=action[5:] if action.startswith("plan:") else ""
@@ -135,9 +135,9 @@ def handle(connect,box,token,update):
             acct,limit=entitlement(db,uid)
             plans,_=catalog(db)
         p=plans[plan_choice];quote=plan_quote(acct,limit,plans,plan_choice)
-        if quote["amount"] is None:return render(token,tid,"این پلن در حال حاضر قابل خرید نیست.",[[link("پنل اشتراک",site+"/subscriptions")]],mid,back="plans")
+        if quote["amount"] is None:return render(token,tid,"این اشتراک در حال حاضر قابل خرید نیست.",[[link("پنل اشتراک",site+"/subscriptions")]],mid,back="plans")
         term="حفظ اعتبار باقی‌مانده + ۲ روز هدیه" if quote["action"]=="upgrade" else "۳۰ روز"
-        text=f"{TIER_ICONS[plan_choice]} اشتراک {p['fa']}\n\nاعتبار: {term}\nمقصد هم‌زمان: {p['outputs']}\nمبلغ: {money(quote['amount'])}\n\n🌍 سهمیه ورودی پلن: {p['ingress_gb']} GB\nبیت‌ریت بدون سقف ثابت"
+        text=f"{TIER_ICONS[plan_choice]} اشتراک {p['fa']}\n\nاعتبار: {term}\nمقصد هم‌زمان: {p['outputs']}\nمبلغ: {money(quote['amount'])}\n\n🌍 سهمیهٔ ورودی اشتراک: {p['ingress_gb']} GB\nبیت‌ریت بدون سقف ثابت"
         path="/subscriptions";buy="buy:"+plan_choice+":"+str(quote["amount"]);back="plans"
         if cfg["chat_payments"]!="1":return render(token,tid,text,[[link("ادامه خرید در وب‌سایت",site+path)]],mid,back=back)
         return render(token,tid,text,[[btn("ادامه پرداخت",buy)]],mid,back=back)
@@ -196,7 +196,7 @@ def handle(connect,box,token,update):
         try:
             with connect() as db:
                 db.execute("BEGIN IMMEDIATE");attach_receipt(db,box,uid,int(selected[0]),photo["file_id"],photo["file_unique_id"],int(cfg["bot_id"]));state(db,tid)
-            return render(token,tid,"✅ رسید دریافت شد.\n\nسفارش شما در انتظار بررسی مدیر کل است. نتیجه پس از بررسی اعلام می‌شود.",[[link("پیگیری وضعیت سفارش",site+"/transactions")]])
+            return render(token,tid,"✅ رسید دریافت شد.\n\nسفارش شما در انتظار بررسی مدیرکل است. نتیجه پس از بررسی اعلام می‌شود.",[[link("پیگیری وضعیت سفارش",site+"/transactions")]])
         except ValueError:return render(token,tid,"⚠️ رسید تکراری یا سفارش نامعتبر است.\n\nوضعیت سفارش را از تاریخچه بررسی کنید.",[[link("تاریخچه تراکنش‌ها",site+"/transactions")]])
     # Stale buttons from pre-upgrade menus must return safely to the new menu.
     return render(token,tid,"برای ادامه، منوی اصلی را انتخاب کنید.",[[btn("🏠 منوی اصلی","home")]],back=None)
