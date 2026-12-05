@@ -644,3 +644,11 @@ validation remains enabled. Distinct server/key errors do not expose secrets.
 See https://support.aparat.com/kb/articles/pdf/nginx for the documented URL.
 The legacy hostname and expanded key syntax are compatibility allowances,
 not verified live credentials. Update master and every worker.
+
+
+## v0.8.32 — master test packaging hotfix
+Include worker.py and node_agent.py in the panel image so the existing
+Aparat worker-policy regression test imports the actual worker code.
+Neither module starts its service on import; the panel entrypoint is
+unchanged. All existing tests remain mandatory before deployment.
+No database, relay, validation, or UI behavior changes in this hotfix.
