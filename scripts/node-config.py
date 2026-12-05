@@ -25,7 +25,7 @@ def main():
         if FILE.exists(): raise SystemExit("Existing node credentials; refusing to overwrite.")
         domain=sys.argv[2]
         endpoint=input("Master HTTPS URL [https://stream.botgiftshop.ir]: ").strip().rstrip("/") or "https://stream.botgiftshop.ir"
-        country=input("Server location [1=Outside Iran (unlimited), 2=Iran (metered), default 1]: ").strip() or "1"
+        country=input("Server location [1=Outside Iran (subscription quota), 2=Iran (metered), default 1]: ").strip() or "1"
         if country not in ("1","2"):raise SystemExit("Invalid location")
         mode="iran" if country=="2" else "foreign"
         code=getpass.getpass("One-time node enrollment code: ").strip()
