@@ -48,7 +48,35 @@ def issue_code(connect):
         db.execute("INSERT INTO enrollment_codes VALUES (?,?)",(digest(value),int(time.time())+900))
     return value
 
+class AparatTargetError(ValueError):
+    """Safe, field-specific validation code; never contains a stream key."""
+
+def aparat_target(server,key):
+    if not isinstance(server,str) or not isinstance(key,str):
+        raise AparatTargetError("aparat_server")
+    server,key=server.strip(),key.strip()
+    if not server or len(server)>400 or any(c.isspace() or ord(c)<32 or ord(c)==127 for c in server):
+        raise AparatTargetError("aparat_server")
+    try:
+        p=urlsplit(server)
+        host=p.hostname
+        if (p.scheme!="rtmp" or host not in ("rtmp.cdn.asset.aparat.com","rtmp.asset.aparat.com")
+                or p.username is not None or p.password is not None or p.query or p.fragment
+                or p.port not in (None,443) or p.path.rstrip("/")!="/event"
+                or not re.fullmatch(r"[A-Za-z0-9.-]+(?::443)?",p.netloc)):
+            raise ValueError()
+    except ValueError:
+        raise AparatTargetError("aparat_server") from None
+    # URI-safe single stream name, including common token/query punctuation.
+    # No slashes, whitespace, fragments, controls or arbitrary FFmpeg options.
+    if not 1<=len(key)<=min(600,800-len(server)) or not re.fullmatch(r"[A-Za-z0-9._~!def output_url(platform, server, key):'()*+,;=:@?%-]+",key):
+        raise AparatTargetError("aparat_key")
+    if re.search(r"%(?![0-9A-Fa-f]{2})|%(?:0[0-9a-f]|1[0-9a-f]|20|23|2f|5c|7f)",key,re.I):
+        raise AparatTargetError("aparat_key")
+    return "rtmp://"+host+":443/event/"+key
+
 def output_url(platform, server, key):
+    if platform=="aparat":return aparat_target(server,key)
     # No arbitrary outbound targets for public accounts; restrict ports/hosts.
     if not isinstance(server,str) or not isinstance(key,str) or len(server)+len(key)>800 or any(c.isspace() or ord(c)<32 or ord(c)==127 for c in server):
         raise ValueError()
@@ -62,12 +90,10 @@ def output_url(platform, server, key):
     if p.scheme not in ("rtmp","rtmps") or p.username or p.password or p.query or p.fragment:
         raise ValueError()
     ports=(None,1935 if p.scheme=="rtmp" else 443)
-    if platform=="aparat" and p.scheme=="rtmp":ports=(443,)
     if platform=="telelive" and p.scheme=="rtmps":ports=(1936,)
     if p.port not in ports:
         raise ValueError()
-    ok=(platform=="aparat" and p.scheme=="rtmp" and host=="rtmp.cdn.asset.aparat.com" and p.path.rstrip("/")=="/event"
-        or platform=="telelive" and host=="live.telelivee.ir" and p.path.rstrip("/")=="/live"
+    ok=(platform=="telelive" and host=="live.telelivee.ir" and p.path.rstrip("/")=="/live"
         or platform=="youtube" and host in ("a.rtmp.youtube.com","b.rtmp.youtube.com","a.rtmps.youtube.com","b.rtmps.youtube.com") and p.path.rstrip("/")=="/live2"
         or platform=="twitch" and (host=="live.twitch.tv" or re.fullmatch(r"live-[a-z0-9-]+\.twitch\.tv",host) or re.fullmatch(r"[a-z0-9-]+(?:\.global-contribute|\.contribute)\.live-video\.net",host)) and p.path.rstrip("/")=="/app"
         or platform=="kick" and p.scheme=="rtmps" and re.fullmatch(r"[a-z0-9-]+\.global-contribute\.live-video\.net",host) and p.path.rstrip("/")=="/app")
@@ -345,6 +371,7 @@ def install_cluster(app, connect, box):
         platform=request.form.get("platform","")
         name=CUSTOMER_PLATFORMS.get(platform,"")
         try: target=output_url(platform,request.form.get("server",""),request.form.get("key",""))
+        except AparatTargetError as exc:abort(400,description=str(exc))
         except (ValueError,TypeError): abort(400,description="destination_invalid")
         with connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -366,6 +393,7 @@ def install_cluster(app, connect, box):
             if platform not in CUSTOMER_PLATFORMS or bool(server)!=bool(key):
                 return redirect(url_for("user_destinations",edit_notice="invalid"),303)
             try:target=output_url(platform,server,key) if server else None
+            except AparatTargetError as exc:abort(400,description=str(exc))
             except (ValueError,TypeError):
                 return redirect(url_for("user_destinations",edit_notice="invalid"),303)
             with connect() as db:
