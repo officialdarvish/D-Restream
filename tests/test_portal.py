@@ -49,7 +49,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
                     self.assertIn('portal.css?v=0828',html)
-                    self.assertIn('v0.8.30',html)
+                    self.assertIn('v0.8.31',html)
                     self.assertIn('auth.js?v=085',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
@@ -529,6 +529,27 @@ class PortalTest(unittest.TestCase):
         with connect() as db:
             added=db.execute("SELECT id,name FROM cluster_destinations WHERE user_id=? AND id!=?",(uid,i)).fetchone()
             self.assertEqual(added["name"],"YouTube")
+            db.execute("DELETE FROM cluster_destinations WHERE id=?",(added["id"],))
+        endpoint="/my-stream/destinations"
+        aparat={"csrf":csrf,"platform":"aparat","server":" rtmp://rtmp.cdn.asset.aparat.com/event/ ","key":" sample.key?token=abc&event=9 "}
+        for lang in ("fa","en"):
+            for field,value,code in (("server","rtmp://127.0.0.1/event","aparat_server"),("key","secret/path","aparat_key")):
+                result=self.client.post(endpoint+"?lang="+lang,base_url=self.base,data={**aparat,field:value},headers={"Accept":"application/json"})
+                self.assertEqual(result.status_code,400)
+                self.assertEqual(result.json["error"],code)
+                self.assertIn("آپارات" if lang=="fa" else "Aparat",result.json["message"])
+                self.assertNotIn("secret/path",result.get_data(as_text=True))
+            result=self.client.post(endpoint+"?lang="+lang,base_url=self.base,data={**aparat,"server":"rtmp://127.0.0.1/event"})
+            self.assertEqual(result.status_code,400)
+            html=result.get_data(as_text=True)
+            self.assertIn('class="dr-notice-title"',html)
+            self.assertIn("notices.css?v=0831",html)
+            self.assertIn("آپارات" if lang=="fa" else "Aparat",html)
+        result=self.client.post(endpoint,base_url=self.base,data=aparat)
+        self.assertEqual(result.status_code,303)
+        with connect() as db:
+            added=db.execute("SELECT id,target FROM cluster_destinations WHERE user_id=? AND platform='aparat'",(uid,)).fetchone()
+            self.assertEqual(BOX.decrypt(added["target"]),b"rtmp://rtmp.cdn.asset.aparat.com:443/event/sample.key?token=abc&event=9")
             db.execute("DELETE FROM cluster_destinations WHERE id=?",(added["id"],))
             db.execute("UPDATE users SET subscription_end=? WHERE id=?",(now-1,uid))
         self.assertEqual(self.client.post(path,base_url=self.base,data=data).status_code,403)
