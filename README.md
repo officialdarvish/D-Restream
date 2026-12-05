@@ -3,7 +3,7 @@
 Private, self-hosted RTMP multistreaming for authorized broadcasting destinations.
 پنل اختصاصی ری‌استریم؛ یک ورودی OBS و چند خروجی RTMP/RTMPS مستقل.
 
-## Quick install (Ubuntu 22.04 / 24.04)
+## Quick install (Ubuntu 22.04 / 24.04 / 26.04)
 
 Run as root in Bash. Since the repository is private, create a fine-grained GitHub
 token scoped to this repository with Contents: Read-only. The command prompts
@@ -21,7 +21,7 @@ d-restream named Compose data volume. Back up these files and volume first.
 For a previous manual installation, update in its original directory instead;
 do not start both stacks on the same ports.
 
-## Manual install on Ubuntu 22.04 / 24.04
+## Manual install on Ubuntu 22.04 / 24.04 / 26.04
 
 Requires Docker Engine, Docker Compose v2, Git and Python 3 on the host.
 
@@ -229,7 +229,7 @@ Master retains existing administrator ingest. New relay nodes are separate. Publ
 
 ### Private Quick Install (new VPS)
 
-On Ubuntu 22.04/24.04, run as root. The installer asks Master or Node, domain
+On Ubuntu 22.04/24.04/26.04, run as root. The installer asks Master or Node, domain
 and any necessary secret once. A DNS A record and accessible TCP 80 are required
 before certificate issuance. For master allow HTTPS 443; node RTMPS uses TCP
 11936. Do not proxy the node through an HTTP-only CDN. The master control
@@ -521,3 +521,32 @@ unchanged. The API reports network headroom rather than subtracting CPU/RAM
 percentages from bandwidth, and distinguishes actual saturation from
 insufficient bandwidth for the requested plan. Removed the master/foreign/
 unlimited subtitle; the metered Iran label remains for billing clarity.
+
+
+## v0.8.26 — Ubuntu 26.04 LTS host support
+The private Master/Node installer accepts Ubuntu Server 22.04 (jammy),
+24.04 (noble) and 26.04 (resolute). Docker uses the official repository for
+the actual Ubuntu release, not packages from a different release.
+See https://docs.docker.com/engine/install/ubuntu/ and
+https://documentation.ubuntu.com/release-notes/26.04/summary-for-lts-users/.
+Host workers use the distro Python and FFmpeg packages, including the
+Python 3.14 environment on Resolute. A runtime preflight checks Python,
+Flask imports, source compilation, CA trust and required FFmpeg
+RTMP/RTMPS/TLS/RTSP capabilities before creating or restarting the relay.
+The node updater repairs missing distro dependencies without forcing a
+Python replacement or pip installs into the system environment. The
+main panel intentionally retains its existing Debian/Python 3.12 Docker
+image and pinned MediaMTX image. Existing keys, database, domain, ports,
+stream-copy behavior and enrollment protocol are unchanged.
+Run the repeatable package/runtime check from a trusted development clone:
+
+```bash
+bash scripts/test-ubuntu-compat.sh 26.04
+# Or check all three supported LTS package environments:
+bash scripts/test-ubuntu-compat.sh
+```
+
+This isolated Docker smoke test is not a full VPS installation, systemd,
+certificate issuance or OBS broadcast test. Those require a real Ubuntu
+host and a dedicated test domain. No OS release upgrade is performed by
+D Restream; back up existing installations before changing the host OS.
