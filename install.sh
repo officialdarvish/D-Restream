@@ -20,7 +20,7 @@ if [[ -e "$root" ]]; then
     echo "Existing installation found. Use d restream update; do not reinstall."
     exit 1
 fi
-printf '\nD RESTREAM SETUP · v0.8.27\n1) Master (management website)\n2) Node (relay server)\n'
+printf '\nD RESTREAM SETUP · v0.8.28\n1) Master (management website)\n2) Node (relay server)\n'
 read -rp 'Select role [1/2]: ' choice
 case "$choice" in 1) role=master;; 2) role=node;; *) exit 1;; esac
 read -rp 'Domain (DNS A record must point here): ' domain
@@ -87,7 +87,7 @@ else
     install -m 0700 scripts/node-renew.sh /etc/letsencrypt/renewal-hooks/deploy/d-restream-node
     bash scripts/install-cli.sh
     for attempt in $(seq 1 12); do
-        if curl -fsS http://127.0.0.1:19090/status | python3 -c 'import json,sys;d=json.load(sys.stdin);sys.exit(not(d.get("ready") and d.get("master_connected")))'; then
+        if bash scripts/node-status.sh ready; then
             echo "Node installed and connected to master: rtmps://$domain:11936/live"
             echo "Allow TCP 11936 in the provider firewall. Check the master dashboard."
             exit 0
@@ -95,5 +95,7 @@ else
         sleep 5
     done
     echo "Node installed but readiness not confirmed. Run d restream menu and check status." >&2
+    systemctl --no-pager is-active d-restream-worker.service || true
+    echo "Inspect worker: journalctl -u d-restream-worker.service -n 50 --no-pager" >&2
     exit 1
 fi
