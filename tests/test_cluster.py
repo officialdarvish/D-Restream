@@ -56,3 +56,22 @@ class ClusterTest(unittest.TestCase):
             self.assertEqual(customer_health(db,1,100)["12"]["state"],"disabled")
             self.assertEqual(customer_health(db,1,121)["10"]["state"],"unknown")
         finally:db.close()
+
+
+    def test_capacity_checks_network_separately_from_cpu_and_ram(self):
+        from cluster import candidates, node_pressure, node_free_bandwidth
+        node=dict(id=1,domain="node.example.com",relay_ready=1,maintenance=0,last_seen=100,
+                  capacity=100,rx=10,tx=10,cpu=52,ram=20,worker_outputs=5,
+                  traffic_mode="foreign",meter_version=1)
+        self.assertEqual(node_pressure(None,node,100,{}),52)
+        self.assertEqual(node_free_bandwidth(None,node,100,{}),70)
+        for outputs in (2,3,4,5):
+            self.assertEqual(candidates(None,100,outputs,rows=[node],reserved={}),[node])
+        self.assertEqual(candidates(None,100,5,rows=[{**node,"cpu":20,"ram":52}],reserved={}),[{**node,"cpu":20,"ram":52}])
+        # Preserve the network safety margin and existing reservations.
+        for change in ({"tx":52},{"cpu":80},{"ram":80},{"worker_outputs":3},
+                       {"last_seen":80},{"maintenance":1},{"relay_ready":0},
+                       {"traffic_mode":"iran"},{"rx":None}):
+            self.assertEqual(candidates(None,100,5,rows=[{**node,**change}],reserved={}),[])
+        self.assertEqual(candidates(None,100,5,rows=[node],reserved={1:4}),[])
+        self.assertEqual(candidates(None,100,5,rows=[node],reserved={1:2}),[node])
