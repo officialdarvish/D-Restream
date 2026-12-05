@@ -49,7 +49,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
                     self.assertIn('portal.css?v=088',html)
-                    self.assertIn('v0.8.19',html)
+                    self.assertIn('v0.8.20',html)
                     self.assertIn('auth.js?v=085',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
@@ -227,6 +227,32 @@ class PortalTest(unittest.TestCase):
             self.assertEqual(db.execute("SELECT subscription_end FROM users WHERE id=?",(two,)).fetchone()[0],old+5*86400)
             self.assertEqual(db.execute("SELECT count(*) FROM extension_audit WHERE batch=?",(data["nonce"],)).fetchone()[0],1)
         self.assertEqual(self.client.post("/admin/subscriptions",base_url=self.base,data={"csrf":token,"scope":"all","days":"5","nonce":secrets.token_urlsafe(24)}).status_code,400)
+    def test_precision_dashboard_scope(self):
+        from app import BOX
+        import time
+        with connect() as db:
+            for username in ("precisionone","precisiontwo"):
+                db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",(username,"A","B","2000-01-01",username+"@example.com",PH.hash("test-user-password"),1))
+            ids=[db.execute("SELECT id FROM users WHERE username=?",(u,)).fetchone()[0] for u in ("precisionone","precisiontwo")]
+            target=BOX.encrypt(b"rtmps://abc.global-contribute.live-video.net:443/app/hidden-test-key")
+            for uid,name in zip(ids,("Precision own destination","Precision other destination")):
+                db.execute("INSERT INTO cluster_destinations(user_id,platform,target,enabled,name) VALUES (?,?,?,?,?)",(uid,"kick",target,1,name))
+        self.assertEqual(self.sign_in("precisionone","test-user-password").status_code,303)
+        for lang in ("fa","en"):
+            html=self.client.get("/?lang="+lang,base_url=self.base).get_data(as_text=True)
+            self.assertIn('id="overview-live"',html)
+            self.assertIn('id="overview-outputs"',html)
+            self.assertIn("Precision own destination",html)
+            self.assertNotIn("Precision other destination",html)
+            self.assertNotIn("hidden-test-key",html)
+            self.assertNotIn('id="overview-preview"',html)
+            self.assertIn('/static/overview.js?v=0820',html)
+        self.client=app.test_client()
+        self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
+        html=self.client.get("/",base_url=self.base).get_data(as_text=True)
+        self.assertIn('id="overview-preview"',html)
+        self.assertNotIn("Precision own destination",html)
+        self.assertNotIn("hidden-test-key",html)
     def test_sidebar_profile_roles_and_entitlement(self):
         import time
         now=int(time.time())
@@ -272,6 +298,9 @@ class PortalTest(unittest.TestCase):
                     self.assertIn("/static/panel.css?v=0811",html)
                     self.assertIn('id="panel-sidebar"',html)
                     self.assertIn('class="sidebar-profile"',html)
+                    self.assertIn('/static/precision.css?v=0820',html)
+                    self.assertIn('class="workspace-topbar"',html)
+                    self.assertIn('id="workspace-clock"',html)
                     self.assertNotIn('class="panel-header"',html)
                     self.assertNotIn('class="dash-identity"',html)
     def test_server_rename_and_new_subscription_result(self):
