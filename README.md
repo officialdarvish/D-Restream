@@ -681,3 +681,14 @@ with an explicit receipt button; only the linked account can attach the
 receipt. Existing owner review and retry queue are retained. The Telegram
 traffic menu links to the web catalog. Full end-to-end live Telegram and
 Docker deployment tests must be confirmed on the master.
+
+
+## v0.8.35 — portable static MIME types and release QA
+Explicitly register WebP and WOFF2 MIME types, independent of OS MIME databases.
+Keep the existing subscription artwork checks and add GET, HEAD, byte-range,
+missing-file and security-header regression tests. No payment, quota or relay
+behavior changes. The full suite remains a mandatory deployment gate.
+Every change should be staged on a QA branch and pass the entire Docker
+regression suite before promotion to main. Syntax checks and a clean image
+build complement the suite; actual third-party stream and payment smoke tests
+remain separate and must not be reported as passed without live verification.

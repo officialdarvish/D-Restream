@@ -49,7 +49,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
                     self.assertIn('portal.css?v=0828',html)
-                    self.assertIn('v0.8.34',html)
+                    self.assertIn('v0.8.35',html)
                     self.assertIn('auth.js?v=085',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
@@ -162,6 +162,32 @@ class PortalTest(unittest.TestCase):
         with self.client.get("/login",base_url=self.base,headers={"Accept-Encoding":"gzip"}) as page:
             self.assertEqual(page.headers["Cache-Control"],"no-store")
             self.assertNotIn("Content-Encoding",page.headers)
+
+    def test_webp_asset_headers_and_ranges(self):
+        for name in ("bronze","silver","gold","platinum"):
+            url="/static/tiers/"+name+".webp?v=0833"
+            with self.subTest(asset=name):
+                with self.client.get(url,base_url=self.base) as asset:
+                    self.assertEqual(asset.status_code,200)
+                    self.assertEqual(asset.mimetype,"image/webp")
+                    self.assertEqual(asset.headers["X-Content-Type-Options"],"nosniff")
+                    self.assertTrue(asset.data.startswith(b"RIFF"))
+                    self.assertEqual(asset.data[8:12],b"WEBP")
+                    size=len(asset.data)
+                    self.assertEqual(int(asset.headers["Content-Length"]),size)
+                with self.client.head(url,base_url=self.base) as head:
+                    self.assertEqual(head.status_code,200)
+                    self.assertEqual(head.mimetype,"image/webp")
+                    self.assertEqual(int(head.headers["Content-Length"]),size)
+                    self.assertEqual(head.data,b"")
+                with self.client.get(url,base_url=self.base,headers={"Range":"bytes=0-11"}) as part:
+                    self.assertEqual(part.status_code,206)
+                    self.assertEqual(part.mimetype,"image/webp")
+                    self.assertEqual(part.data[:4],b"RIFF")
+                    self.assertEqual(part.data[8:12],b"WEBP")
+        with self.client.get("/static/tiers/missing-qa-test.webp",base_url=self.base) as missing:
+            self.assertEqual(missing.status_code,404)
+            self.assertEqual(missing.headers["Cache-Control"],"no-store")
 
     def test_velocity_membership_and_guides(self):
         with connect() as db:

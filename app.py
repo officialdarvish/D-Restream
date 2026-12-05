@@ -28,6 +28,10 @@ from audience import init_audience, install_audience
 from telegram_payments import init_telegram, install_telegram
 from flask import g
 
+# Slim images may lack /etc/mime.types. Register the formats we actually ship.
+# Werkzeug uses this registry when serving Flask's public static assets.
+mimetypes.add_type("image/webp", ".webp", strict=True)
+mimetypes.add_type("font/woff2", ".woff2", strict=True)
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
 PASSWORD = os.environ["PANEL_PASSWORD"]
