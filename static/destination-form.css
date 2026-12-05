@@ -1,0 +1,21 @@
+/* Shared add/edit destination form: equal columns, bilingual and responsive. */
+.panel-ui main .destination-add-surface{padding:18px;margin:12px 0 20px;border:1px solid #405574;border-radius:14px;background:linear-gradient(145deg,#21324b,#142238)}
+.panel-ui main .destination-add-surface .surface-heading{align-items:center;margin-bottom:16px;gap:12px}
+.destination-add-surface .surface-heading h3{margin:0 0 3px;font-size:16px}.destination-add-surface .surface-heading small{display:block;color:#b8c9df;font-size:12px}
+.panel-ui main .destination-form{display:grid;gap:14px;margin:0;min-width:0}
+.panel-ui main .destination-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:end}
+.panel-ui main .destination-field{display:flex;flex-direction:column;justify-content:flex-end;gap:8px;min-width:0;margin:0;padding:0}
+.destination-field-label{display:flex;gap:7px;align-items:center;min-height:26px;font-size:13px;font-weight:600;line-height:1.55;color:#dce7f8}
+.destination-field-label .ui-icon{width:17px;height:17px;flex:none;color:#a6c5f9}
+.panel-ui main .destination-field :is(input,select){display:block;box-sizing:border-box;width:100%;min-width:0;height:46px;min-height:46px;max-height:46px;margin:0;padding:0 12px;border:1px solid #526686;border-radius:9px;background:#0e1b30;color:#f0f5ff;font-size:13px;line-height:normal;box-shadow:none}
+.panel-ui main .destination-field :is(input,select):focus{outline:2px solid #8eb6f5;outline-offset:2px}
+.panel-ui main .destination-field input::placeholder{color:#93a6c4;font-size:12px;opacity:1}
+.panel-ui main .destination-help{margin:0;line-height:1.8;font-size:12px;overflow-wrap:anywhere}
+.panel-ui main .destination-form-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid #3c506f;padding-top:12px}
+.panel-ui main .destination-form-actions button{min-height:44px;min-width:152px;display:inline-flex;align-items:center;justify-content:center;gap:8px;margin-inline-start:auto}
+.destination-form-actions button .ui-icon{width:18px;height:18px}
+.panel-ui main .destination-record .destination-edit{flex-basis:100%;min-width:0}
+.panel-ui main .destination-edit .destination-edit-form{margin-top:12px;padding:16px;border:1px solid #405574;border-radius:12px;background:#142238}
+.panel-ui main .destination-edit-form h3{margin:0;font-size:15px}
+@media(max-width:1000px){.panel-ui main .destination-fields{grid-template-columns:1fr}}
+@media(max-width:520px){.panel-ui main .destination-add-surface,.panel-ui main .destination-edit .destination-edit-form{padding:12px}.panel-ui main .destination-form-actions button{width:100%;margin:0}}
