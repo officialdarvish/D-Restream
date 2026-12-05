@@ -22,7 +22,7 @@ from contextlib import contextmanager
 from relay_engine import Relay as SharedRelay, ERROR_LABELS, kick_server
 from traffic_stats import admin_input, admin_output
 from portal import init_portal, install_portal
-from cluster import init_cluster, install_cluster
+from cluster import init_cluster, install_cluster, aparat_target, AparatTargetError
 from billing import init_billing, install_billing
 from audience import init_audience, install_audience
 from telegram_payments import init_telegram, install_telegram
@@ -80,6 +80,7 @@ def init_db():
         db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
 
 def target_url(server, key, platform=None):
+    if platform=="aparat":return aparat_target(server,key)
     server, key = server.strip(), key.strip()
     if not server or not key or len(server) + len(key) > 1024:
         raise ValueError("آدرس یا کلید نامعتبر است.")
@@ -306,11 +307,11 @@ def add():
     name = PLATFORMS[platform]
     try:
         url = target_url(request.form.get("server", ""), request.form.get("key", ""), platform)
-    except ValueError:
-        return redirect(url_for("index", page="destinations", error="آدرس یا کلید استریم نامعتبر است."), code=303)
+    except AparatTargetError as exc:abort(400,description=str(exc))
+    except ValueError:abort(400,description="destination_invalid")
     with LOCK, connect() as db:
         if db.execute("SELECT COUNT(*) FROM destinations").fetchone()[0] >= MAX_DESTINATIONS:
-            return redirect(url_for("index", page="destinations", error="ظرفیت مقصدها تکمیل است."), code=303)
+            abort(409,description="destination_limit")
         db.execute("INSERT INTO destinations(name,target,platform) VALUES (?,?,?)", (name, BOX.encrypt(url.encode()), platform))
     return redirect(url_for("index", page="destinations"), code=303)
 
@@ -328,6 +329,7 @@ def change(i, action):
             return redirect(url_for("index", page="destinations", edit_notice="invalid"),303)
         try:
             target = target_url(server,key,platform) if server else None
+        except AparatTargetError as exc:abort(400,description=str(exc))
         except ValueError:
             return redirect(url_for("index", page="destinations", edit_notice="invalid"),303)
         with LOCK:
