@@ -1,0 +1,27 @@
+name: Full regression
+on:
+  push:
+    branches:
+      - main
+      - 'qa/**'
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate shell scripts
+        run: |
+          bash -n install.sh
+          find scripts -type f -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
+      - name: Validate JavaScript
+        run: find static -type f -name '*.js' -print0 | xargs -0 -r -n1 node --check
+      - name: Build production image
+        run: docker build --tag d-restream-qa .
+      - name: Run every regression test in the production image
+        run: docker run --rm -e PYTHONDONTWRITEBYTECODE=1 d-restream-qa python -m unittest discover -s /app/tests -v
