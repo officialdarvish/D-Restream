@@ -20,10 +20,11 @@ if [[ ! -s "$conf" ]]; then
   if ss -H -ltn "sport = :$port" | grep -q .; then echo "Master relay port $port occupied"; exit 1; fi
  done
 fi
-if ! command -v ffmpeg >/dev/null || ! python3 -c 'import flask' >/dev/null 2>&1; then
+if ! command -v ffmpeg >/dev/null || ! /usr/bin/python3 -B -c 'import flask' >/dev/null 2>&1; then
  apt-get update -qq
  apt-get install -y --no-install-recommends ffmpeg python3-flask
 fi
+bash scripts/check-host.sh relay
 install -d -m 0700 /etc/d-restream-node runtime/node
 if [[ ! -s "$conf" ]]; then
  iface=$(ip -j route get 1.1.1.1 | python3 -c 'import sys,json;print(json.load(sys.stdin)[0]["dev"])')
