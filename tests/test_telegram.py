@@ -75,3 +75,21 @@ class TelegramTest(unittest.TestCase):
         record_usage(self.db,1,[item],1);record_usage(self.db,1,[item],2)
         item["bytes"]=1200;record_usage(self.db,1,[item],3)
         self.assertEqual(self.db.execute("SELECT ingress_bytes FROM usage_totals WHERE user_id=2").fetchone()[0],1200)
+
+
+    def test_ingress_quota_counts_once_across_nodes(self):
+        from billing import quota_state,GB
+        self.db.execute("UPDATE users SET plan='bronze',subscription_start=1,subscription_end=1000 WHERE id=2")
+        self.db.execute("INSERT INTO cluster_streams VALUES (2,1)")
+        item=dict(uid=2,session="a"*36,bytes=70*GB)
+        record_usage(self.db,1,[item],10)
+        record_usage(self.db,1,[item],11)
+        record_usage(self.db,9,[item],12)
+        self.assertEqual(quota_state(self.db,2)["remaining"],130*GB)
+        item["bytes"]=100*GB
+        record_usage(self.db,1,[item],13)
+        self.db.execute("UPDATE cluster_streams SET node_id=2 WHERE user_id=2")
+        self.db.execute("UPDATE users SET traffic_bytes=? WHERE id=2",(150*GB,))
+        record_usage(self.db,2,[dict(uid=2,session="b"*36,bytes=100*GB)],14,metered=True)
+        self.assertEqual(quota_state(self.db,2),dict(total=200*GB,used=200*GB,remaining=0))
+        self.assertEqual(self.db.execute("SELECT traffic_bytes FROM users WHERE id=2").fetchone()[0],50*GB)
