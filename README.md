@@ -419,3 +419,15 @@ verification, watchdog, retries, traffic accounting, all five customer
 platforms and output health remain in place. Older workers may still
 transcode until updated; legacy health reports are explicitly labeled.
 Update master and remote workers, then verify actual broadcast reception.
+
+
+## v0.8.19 — sidebar account card
+A compact bilingual account card above sign-out displays the authenticated
+username, actual email when present, role, current subscription, remaining
+days and output entitlement. Owners and administrators see their actual
+management role and the shared admin destination limit, not a fictional
+paid subscription or expiry. The sidebar navigation, access controls,
+language selector and CSRF-protected sign-out remain unchanged. The card
+uses local SVG/CSS, logical RTL/LTR layout, keyboard focus styling and
+scrollable navigation on shorter displays; no remote avatar or new
+dependency is required. Account values are refreshed on page render.
