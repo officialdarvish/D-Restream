@@ -101,3 +101,36 @@ class ClusterTest(unittest.TestCase):
         self.assertEqual(poll(90,0,False),(20,0))
         self.assertEqual(poll(25,0),(25,0))
         db.close()
+
+
+    def test_aparat_paste_normalization(self):
+        from cluster import AparatTargetError
+        key="sample.name_42~abc+def?token=abc%3D&event=9"
+        for host in ("rtmp.cdn.asset.aparat.com","rtmp.asset.aparat.com"):
+            for suffix in ("/event","/event/",":443/event",":443/event/"):
+                self.assertEqual(output_url("aparat","  rtmp://"+host+suffix+"\n"," "+key+"\n"),
+                                 "rtmp://"+host+":443/event/"+key)
+        for server in ("rtmp://127.0.0.1:443/event",
+                       "rtmp://rtmp.cdn.asset.aparat.com.evil.test:443/event",
+                       "rtmp://rtmp.cdn.asset.aparat.com:1935/event",
+                       "rtmp://rtmp.cdn.asset.aparat.com:443/wrong",
+                       "rtmp://user@rtmp.cdn.asset.aparat.com:443/event",
+                       "rtmps://rtmp.cdn.asset.aparat.com:443/event"):
+            with self.assertRaisesRegex(AparatTargetError,"^aparat_server$"):
+                output_url("aparat",server,key)
+        for bad in ("","a/b","a\\b","a#b","a b","a\nb","abc%2Fdef","a%00b","a%20b","a%zz","rtmp://private"):
+            with self.assertRaisesRegex(AparatTargetError,"^aparat_key$"):
+                output_url("aparat","rtmp://rtmp.cdn.asset.aparat.com:443/event",bad)
+        # Other platforms keep their previous strict key syntax.
+        with self.assertRaises(ValueError):
+            output_url("twitch","rtmp://live.twitch.tv/app",key)
+
+    def test_aparat_worker_policy(self):
+        from unittest.mock import patch
+        from worker import safe_output
+        url=output_url("aparat","rtmp://rtmp.cdn.asset.aparat.com/event","sample.key?token=abc&event=9")
+        with patch("worker.socket.getaddrinfo",return_value=[(2,1,6,"",("8.8.8.8",0))]):
+            self.assertTrue(safe_output(url,"aparat"))
+            self.assertFalse(safe_output(url,"twitch"))
+        with patch("worker.socket.getaddrinfo",return_value=[(2,1,6,"",("127.0.0.1",0))]):
+            self.assertFalse(safe_output(url,"aparat"))
