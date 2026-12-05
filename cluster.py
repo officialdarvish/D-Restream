@@ -321,7 +321,7 @@ def install_cluster(app, connect, box):
                 # A lease is sticky; never silently move a broadcast.
                 node=db.execute("SELECT * FROM nodes WHERE id=?",(old["node_id"],)).fetchone()
                 if desired not in ("auto",str(old["node_id"])):abort(409,description="server_assigned")
-                if not node or node["maintenance"] or not node["relay_ready"] or not node["last_seen"] or now-node["last_seen"]>=20 or node["worker_outputs"]<limit or not traffic_allowed(node,account["traffic_bytes"]):abort(409,description="assigned_unavailable")
+                if not node or node["maintenance"] or not node["relay_ready"] or not node["last_seen"] or now-node["last_seen"]>=20 or node["worker_outputs"]<limit or not traffic_allowed(node,account["traffic_bytes"]) or node_pressure(node) is None or node_pressure(node)>=LOAD_LIMIT:abort(409,description="assigned_unavailable")
                 db.execute("UPDATE cluster_streams SET expires=? WHERE user_id=?",(now+LEASE,uid))
                 return redirect(url_for("my_stream"),303)
             rows=candidates(db,now,limit,account["traffic_bytes"])
