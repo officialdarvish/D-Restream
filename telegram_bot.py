@@ -1,6 +1,6 @@
 """Single lightweight Telegram long-polling thread; no inbound webhook or extra dependency."""
 import json,re,time,secrets,logging,urllib.request,urllib.error
-from billing import catalog,entitlement,PLANS,traffic_ready
+from billing import catalog,entitlement,PLANS,traffic_ready,plan_quote
 from telegram_payments import setting,put,config,consume_code,new_order,attach_receipt,review,usage
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -34,8 +34,10 @@ TIER_ICONS={"bronze":"🥉","silver":"🥈","gold":"🥇","platinum":"💎"}
 def product_name(kind,product):
     return PLANS[product]["fa"] if kind=="plan" and product in PLANS else product+" GB | ترافیک ایران" if kind=="traffic" else "سفارش"
 def payment_message(order,cfg):
+    upgrade=(f"ارتقا از {PLANS[order['upgrade_from']]['fa']} به {PLANS[order['product']]['fa']}\n"
+        "مابه‌التفاوت کامل + حفظ اعتبار باقی‌مانده + ۲ روز هدیه پس از تأیید\n") if order["upgrade_from"] else ""
     return (f"💳 پرداخت سفارش #{order['id']}\n\n"
-        f"سرویس: {product_name(order['kind'],order['product'])}\n"
+        f"سرویس: {product_name(order['kind'],order['product'])}\n"+upgrade+
         f"مبلغ نهایی: {money(order['amount'])}\n\n"
         f"شماره کارت:\n{order['card']}\n"
         f"دارنده کارت: {cfg['cardholder'] or '—'}\n\n"
@@ -114,7 +116,16 @@ def handle(connect,box,token,update):
         except (ValueError,PermissionError):return render(token,tid,"ℹ️ این سفارش قبلاً بررسی شده یا نیازمند رسیدگی در سایت است.",[[link("بررسی سفارش",site+"/transactions")]])
     if not customer:return render(token,tid,"این بخش برای حساب کاربری عادی است.",message=mid)
     if action=="plans":
-        return render(token,tid,"💎 عضویت D Restream\n\nاشتراک متناسب با تعداد مقصدهای پخش خود را انتخاب کنید.\n\n🗓 اعتبار هر اشتراک: 30 روز\n🌍 ترافیک سرورهای خارج: نامحدود با اشتراک فعال",[[btn(TIER_ICONS[k]+" "+p["fa"]+" · "+money(p["price"]),"plan:"+k)] for k,p in plans.items()],mid)
+        with connect() as db:
+            acct,limit=entitlement(db,uid)
+            plans,_=catalog(db)
+        rows=[]
+        for k,p in plans.items():
+            quote=plan_quote(acct,limit,plans,k)
+            if quote["amount"] is None:continue
+            label="ارتقا" if quote["action"]=="upgrade" else "تمدید" if quote["action"]=="renew" else "خرید"
+            rows.append([btn(TIER_ICONS[k]+" "+p["fa"]+" · "+label+" · "+money(quote["amount"]),"plan:"+k)])
+        return render(token,tid,"💎 عضویت D Restream\n\nخرید یا تمدید: ۳۰ روز\nارتقا: مابه‌التفاوت کامل + اعتبار باقی‌مانده + ۲ روز هدیه\nپلن ارزان‌تر بعد از انقضا قابل خرید است.",rows,mid)
     if action=="traffic":
         text="📦 بسته‌های ترافیک ایران\n\nحجم فقط برای سرورهای ایران محاسبه می‌شود.\n"
         if not ready_traffic:return render(token,tid,text+"\n⏳ خرید بسته موقتاً در دسترس نیست؛ هنوز نود ایران آماده نیست.",[[link("مشاهده بسته‌ها",site+"/traffic")]],mid)
@@ -124,21 +135,32 @@ def handle(connect,box,token,update):
     if plan_choice in plans or (volume_choice.isascii() and volume_choice.isdigit() and int(volume_choice) in traffic):
         is_plan=plan_choice in plans
         if is_plan:
-            p=plans[plan_choice];text=f"{TIER_ICONS[plan_choice]} اشتراک {p['fa']}\n\nاعتبار: 30 روز\nمقصد هم‌زمان: {p['outputs']}\nمبلغ: {money(p['price'])}\n\n🌍 ترافیک خارج نامحدود"
-            path="/subscriptions";buy="buy:"+plan_choice;back="plans"
+            with connect() as db:
+                acct,limit=entitlement(db,uid)
+                plans,_=catalog(db)
+            p=plans[plan_choice];quote=plan_quote(acct,limit,plans,plan_choice)
+            if quote["amount"] is None:return render(token,tid,"این پلن در حال حاضر قابل خرید نیست.",[[link("پنل اشتراک",site+"/subscriptions")]],mid,back="plans")
+            term="حفظ اعتبار باقی‌مانده + ۲ روز هدیه" if quote["action"]=="upgrade" else "۳۰ روز"
+            text=f"{TIER_ICONS[plan_choice]} اشتراک {p['fa']}\n\nاعتبار: {term}\nمقصد هم‌زمان: {p['outputs']}\nمبلغ: {money(quote['amount'])}\n\n🌍 ترافیک خارج نامحدود"
+            path="/subscriptions";buy="buy:"+plan_choice+":"+str(quote["amount"]);back="plans"
         else:
             gb=int(volume_choice);text=f"📦 بسته ترافیک ایران\n\nحجم: {gb} GB\nمبلغ: {money(traffic[gb])}"
             path="/traffic";buy="buy_volume:"+volume_choice;back="traffic"
         if cfg["chat_payments"]!="1":return render(token,tid,text,[[link("ادامه خرید در وب‌سایت",site+path)]],mid,back=back)
         return render(token,tid,text,[[btn("ادامه پرداخت",buy)]],mid,back=back)
     if action.startswith("buy:") or action.startswith("buy_volume:"):
-        is_plan=action.startswith("buy:");product=action.split(":",1)[1]
+        is_plan=action.startswith("buy:");product=action.split(":",1)[1];amount=0
+        if is_plan:
+            parts=product.split(":")
+            if len(parts)!=2 or not re.fullmatch(r"[0-9]{1,9}",parts[1]):
+                return render(token,tid,"لطفاً پلن را دوباره انتخاب کنید.",[[btn("پلن‌ها","plans")]],mid)
+            product,amount=parts[0],int(parts[1])
         path="/subscriptions" if is_plan else "/traffic"
         if cfg["chat_payments"]!="1":return render(token,tid,"برای خرید به پنل وب مراجعه کنید.",[[link("ادامه خرید",site+path)]],mid)
         try:
             with connect() as db:
                 db.execute("BEGIN IMMEDIATE")
-                order=new_order(db,uid,"plan" if is_plan else "traffic",product,0,"tg_"+str(update["update_id"])+"_"+str(tid)+"_order")
+                order=new_order(db,uid,"plan" if is_plan else "traffic",product,amount,"tg_"+str(update["update_id"])+"_"+str(tid)+"_order")
                 if order["status"]!="awaiting":raise ValueError("order already submitted")
                 state(db,tid,"receipt",str(order["id"]))
             return show_order(token,tid,order,cfg,mid)
