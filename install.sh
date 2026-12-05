@@ -7,13 +7,20 @@ export -n DR_TOKEN
 [[ $EUID -eq 0 ]] || { echo "Run as root"; exit 1; }
 [[ -t 0 ]] || { echo "Interactive terminal required"; exit 1; }
 . /etc/os-release
-[[ $ID == ubuntu && ( $VERSION_ID == 22.04 || $VERSION_ID == 24.04 ) ]] || { echo "Ubuntu 22.04 or 24.04 required"; exit 1; }
+[[ $ID == ubuntu ]] || { echo "Ubuntu Server 22.04, 24.04 or 26.04 LTS required"; exit 1; }
+case "$VERSION_ID" in
+    22.04) docker_suite=jammy;;
+    24.04) docker_suite=noble;;
+    26.04) docker_suite=resolute;;
+    *) echo "Ubuntu Server 22.04, 24.04 or 26.04 LTS required"; exit 1;;
+esac
+[[ "${VERSION_CODENAME:-}" == "$docker_suite" ]] || { echo "Unexpected Ubuntu release codename"; exit 1; }
 root=/opt/d-restream
 if [[ -e "$root" ]]; then
     echo "Existing installation found. Use d restream update; do not reinstall."
     exit 1
 fi
-printf '\nD RESTREAM SETUP · v0.7.0 beta\n1) Master (management website)\n2) Node (relay server)\n'
+printf '\nD RESTREAM SETUP · v0.8.26\n1) Master (management website)\n2) Node (relay server)\n'
 read -rp 'Select role [1/2]: ' choice
 case "$choice" in 1) role=master;; 2) role=node;; *) exit 1;; esac
 read -rp 'Domain (DNS A record must point here): ' domain
@@ -32,7 +39,7 @@ if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; t
     install -m 0755 -d /etc/apt/keyrings
     curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/drestream-docker.asc
     chmod a+r /etc/apt/keyrings/drestream-docker.asc
-    printf 'deb [arch=%s signed-by=/etc/apt/keyrings/drestream-docker.asc] https://download.docker.com/linux/ubuntu %s stable\n' "$(dpkg --print-architecture)" "$VERSION_CODENAME" > /etc/apt/sources.list.d/drestream-docker.list
+    printf 'deb [arch=%s signed-by=/etc/apt/keyrings/drestream-docker.asc] https://download.docker.com/linux/ubuntu %s stable\n' "$(dpkg --print-architecture)" "$docker_suite" > /etc/apt/sources.list.d/drestream-docker.list
     apt-get update -qq
     apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 fi
@@ -47,6 +54,7 @@ unset DR_TOKEN
 GIT_TERMINAL_PROMPT=0 git -c credential.helper= -c "credential.helper=$helper" -c credential.useHttpPath=true clone https://github.com/officialdarvish/D-Restream.git "$root"
 cd "$root"
 chmod 0700 "$root"
+bash scripts/check-host.sh "$([[ "$role" == node ]] && echo relay || echo base)"
 git config --local --add credential.helper ''
 git config --local --add credential.helper "$helper"
 git config --local credential.useHttpPath true
