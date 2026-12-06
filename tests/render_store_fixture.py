@@ -25,6 +25,16 @@ def main():
                 r=t.client.get(route+"?lang="+lang,base_url=t.base)
                 assert r.status_code==200,(name,tier,lang,r.status_code)
                 (out/(name+"-"+tier+"-"+lang+".html")).write_text(r.get_data(as_text=True),encoding="utf-8")
+    from app import BOX
+    from platform_chat import digest_token
+    token="K"*43
+    with connect() as db:db.execute("INSERT INTO platform_chat_links(user_id,platform,slug,token_hash,token) VALUES (?,'kick','layout-kick',?,?)",(uid,digest_token(token),BOX.encrypt(token.encode())))
+    for lang in ("fa","en"):
+        panel=t.client.get("/platform-chat?lang="+lang,base_url=t.base)
+        dock=app.test_client().get("/chat-dock?lang="+lang,base_url=t.base)
+        assert panel.status_code==dock.status_code==200
+        (out/("platform-chat-"+lang+".html")).write_text(panel.get_data(as_text=True),encoding="utf-8")
+        (out/("platform-chat-dock-"+lang+".html")).write_text(dock.get_data(as_text=True),encoding="utf-8")
     for lang in ("fa","en"):
         guest=app.test_client()
         guest.get("/login?lang="+lang,base_url=t.base)

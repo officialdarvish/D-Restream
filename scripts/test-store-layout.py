@@ -180,6 +180,31 @@ def main():
                 assert not any(0x660<=ord(c)<=0x669 or 0x6f0<=ord(c)<=0x6f9 for c in page.locator(".tm-admin").inner_text()),(lang,width)
                 count+=1
         print("PASS: traffic administration in both languages and five viewport sizes")
+        for lang in ("fa","en"):
+            for width in (320,768,1280):
+                p=browser.new_page(viewport={"width":width,"height":620})
+                errors=[];requests=[];revoked=[False]
+                p.on("pageerror",lambda e:errors.append(str(e)))
+                p.on("request",lambda r:requests.append(r.url))
+                p.goto(f"http://127.0.0.1:{server.server_port}/platform-chat-{lang}.html",wait_until="load")
+                assert p.locator("[data-chat-url]").input_value().endswith("#"+"K"*43)
+                assert p.locator(".pc-card").evaluate("(e)=>e.scrollWidth<=e.clientWidth+2")
+                assert p.locator(".pc-add").evaluate("(e)=>e.scrollWidth<=e.clientWidth+2")
+                def feed(route):
+                    assert route.request.post_data_json["token"]=="K"*43
+                    if revoked[0]:route.fulfill(status=404,json={"error":"http_404"})
+                    else:route.fulfill(json={"slug":"layout-kick","state":"connected","version":"one","messages":[{"seq":1,"sender":"viewer","content":"<script>safe text</script>"}]})
+                p.route("**/api/chat-dock",feed)
+                p.goto(f"http://127.0.0.1:{server.server_port}/platform-chat-dock-{lang}.html#"+"K"*43,wait_until="load")
+                p.locator("#pc-messages article").wait_for()
+                assert p.locator("#pc-messages article span").inner_text()=="<script>safe text</script>"
+                assert p.locator("body").evaluate("(e)=>e.scrollWidth<=e.clientWidth+2")
+                assert not any("kick.com" in u or "pusher.com" in u for u in requests)
+                revoked[0]=True
+                p.wait_for_function("document.querySelector('#pc-messages').children.length===0",timeout=10000)
+                assert not errors,errors
+                p.close();count+=2
+        print("PASS: platform chat links and private read-only OBS dock, both languages")
         browser.close()
     server.shutdown()
     print(f"PASS: {count} Chromium layouts, all plan states and both languages")

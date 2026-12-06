@@ -21,7 +21,7 @@
    const title=document.createElement("strong");title.className="dr-notice-title";title.textContent=tr("خطا در انجام عملیات","Unable to complete operation");
    const body=document.createElement("div");body.className="dr-notice-text";
    const p=document.createElement("p");p.textContent=message;body.append(p);
-   if(typeof action==="string"&&/^\/(?:servers|my-stream|my-destinations|manage\/destinations|subscriptions|traffic|admin\/traffic|admin\/telegram|admin\/subscriptions|admin\/billing|transactions|login|register|telegram|profile)?$/.test(action)&&action!==location.pathname){
+   if(typeof action==="string"&&/^\/(?:servers|my-stream|my-destinations|manage\/destinations|subscriptions|traffic|admin\/traffic|admin\/telegram|admin\/subscriptions|admin\/billing|transactions|login|register|platform-chat|telegram|profile)?$/.test(action)&&action!==location.pathname){
      const a=document.createElement("a");a.className="dr-notice-action";a.href=action;a.textContent=tr("رفتن به بخش مربوطه","Open relevant page");body.append(a);
    }
    const close=document.createElement("button");close.type="button";close.className="dr-notice-close";close.append(glyph("close"));close.setAttribute("aria-label",tr("بستن اعلان","Dismiss notification"));
@@ -111,7 +111,7 @@
  document.addEventListener("submit",async e=>{
    const form=e.target;if(e.defaultPrevented||!(form instanceof HTMLFormElement)||form.method.toLowerCase()!=="post"||form.target||!document.body.classList.contains("panel-ui"))return;
    const url=new URL(form.action,location.href);
-   if(url.origin!==location.origin||!/^\/(?:my-stream(?:\/.*)?|destinations(?:\/\d+\/(?:edit|enable|disable|delete))?|servers\/preference|admin\/nodes\/\d+\/[a-z_]+|admin\/traffic|admin\/subscriptions|admin\/telegram|admin\/prices|telegram\/unlink|logout|card\/order|card\/\d+\/cancel|admin\/card\/\d+\/(?:approve|reject))$/.test(url.pathname))return;
+   if(url.origin!==location.origin||!/^\/(?:my-stream(?:\/.*)?|destinations(?:\/\d+\/(?:edit|enable|disable|delete))?|servers\/preference|admin\/nodes\/\d+\/[a-z_]+|admin\/traffic|admin\/subscriptions|admin\/telegram|admin\/prices|platform-chat\/(?:add|\d+\/(?:remove|rotate))|telegram\/unlink|logout|card\/order|card\/\d+\/cancel|admin\/card\/\d+\/(?:approve|reject))$/.test(url.pathname))return;
    if(form.dataset.noticeBusy==="1"){e.preventDefault();return;}
    const submitter=e.submitter;
    let data;

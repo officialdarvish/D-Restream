@@ -294,8 +294,8 @@ class PortalTest(unittest.TestCase):
         with connect() as db:
             for username,role in (("navcustomer","user"),("navadmin","admin")):
                 db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created,role) VALUES (?,?,?,?,?,?,?,?)",(username,"A","B","2000-01-01",username+"@example.com",PH.hash("test-user-password"),1,role))
-        expected_user=["home","servers","user_destinations","my_stream","subscriptions","traffic_shop","telegram_link","transactions","profile"]
-        expected_admin=["home","servers","destinations","telegram_link","transactions","billing_admin","traffic_admin","profile","stream","subscription_admin"]
+        expected_user=["home","servers","user_destinations","my_stream","platform_chat","subscriptions","traffic_shop","telegram_link","transactions","profile"]
+        expected_admin=["home","servers","destinations","platform_chat","telegram_link","transactions","billing_admin","traffic_admin","profile","stream","subscription_admin"]
         for username,password,expected in (("navcustomer","test-user-password",expected_user),("navadmin","test-user-password",expected_admin),("Darvish","test-admin-secret",expected_admin+["user_directory","telegram_settings"])):
             self.client=app.test_client()
             self.assertEqual(self.sign_in(username,password).status_code,303)
@@ -691,6 +691,52 @@ class PortalTest(unittest.TestCase):
                     self.assertNotIn("چت و بینندگان",html)
                     self.assertNotIn("Chat &amp; viewers",html)
                     self.assertIn("frame-ancestors 'none'",home.headers["Content-Security-Policy"])
+
+    def test_platform_chat_private_links(self):
+        from unittest.mock import patch
+        from app import BOX
+        import re
+        self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
+        owner=self.client
+        def csrf(client):
+            with connect() as db:return db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(client.get_cookie("dr_session").value),)).fetchone()[0]
+        with connect() as db:
+            db.execute("INSERT INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",("chatlinkqa","A","B","2000-01-01","chatlinkqa@example.com",PH.hash("test-user-password"),1))
+        url="https://kick.com/popout/darviishh/chat"
+        self.assertEqual(owner.post("/platform-chat/add",base_url=self.base,data={"csrf":"wrong","url":url}).status_code,403)
+        self.assertEqual(owner.post("/platform-chat/add",base_url=self.base,data={"csrf":csrf(owner),"url":"https://localhost/chat"},headers={"Accept":"application/json"}).json["error"],"platform_chat_invalid")
+        self.assertEqual(owner.post("/platform-chat/add",base_url=self.base,data={"csrf":csrf(owner),"url":url}).status_code,303)
+        with connect() as db:
+            row=db.execute("SELECT * FROM platform_chat_links WHERE slug='darviishh'").fetchone()
+            cid=row["id"];token=BOX.decrypt(row["token"]).decode()
+            self.assertNotEqual(row["token"],token.encode())
+        self.assertEqual(owner.post("/platform-chat/add",base_url=self.base,data={"csrf":csrf(owner),"url":url}).status_code,303)
+        with connect() as db:self.assertEqual(db.execute("SELECT count(*) FROM platform_chat_links WHERE slug='darviishh'").fetchone()[0],1)
+        for lang in ("fa","en"):
+            page=owner.get("/platform-chat?lang="+lang,base_url=self.base)
+            self.assertEqual(page.status_code,200)
+            self.assertIn("https://localhost/chat-dock#"+token,page.get_data(as_text=True))
+            self.assertIn("no-store",page.headers["Cache-Control"])
+        guest=app.test_client()
+        self.assertEqual(guest.get("/chat-dock",base_url=self.base).status_code,200)
+        self.assertEqual(guest.get("/platform-chat",base_url=self.base).status_code,302)
+        self.assertEqual(guest.post("/api/chat-dock",base_url=self.base,json={"token":"bad"}).status_code,404)
+        with patch("platform_chat.room_snapshot",return_value={"state":"connected","version":"abc","messages":[{"seq":1,"sender":"viewer","content":"hello"}]}) as room:
+            response=guest.post("/api/chat-dock",base_url=self.base,json={"token":token})
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(response.json["messages"][0]["content"],"hello")
+            room.assert_called_once_with("darviishh")
+        self.client=app.test_client()
+        self.assertEqual(self.sign_in("chatlinkqa","test-user-password").status_code,303)
+        self.assertNotIn(token,self.client.get("/platform-chat",base_url=self.base).get_data(as_text=True))
+        self.assertEqual(self.client.post("/platform-chat/"+str(cid)+"/remove",base_url=self.base,data={"csrf":csrf(self.client)}).status_code,404)
+        self.assertEqual(owner.post("/platform-chat/"+str(cid)+"/rotate",base_url=self.base,data={"csrf":csrf(owner)}).status_code,303)
+        self.assertEqual(guest.post("/api/chat-dock",base_url=self.base,json={"token":token}).status_code,404)
+        with connect() as db:new=BOX.decrypt(db.execute("SELECT token FROM platform_chat_links WHERE id=?",(cid,)).fetchone()[0]).decode()
+        with patch("platform_chat.room_snapshot",return_value={"state":"blocked","version":"","messages":[]}):
+            self.assertEqual(guest.post("/api/chat-dock",base_url=self.base,json={"token":new}).json["state"],"blocked")
+        self.assertEqual(owner.post("/platform-chat/"+str(cid)+"/remove",base_url=self.base,data={"csrf":csrf(owner)}).status_code,303)
+        self.assertEqual(guest.post("/api/chat-dock",base_url=self.base,json={"token":new}).status_code,404)
 
     def test_guest_and_owner(self):
         self.assertEqual(self.client.get("/",base_url=self.base).status_code,302)

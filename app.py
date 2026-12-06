@@ -23,6 +23,7 @@ from relay_engine import Relay as SharedRelay, ERROR_LABELS, kick_server
 from diagnostics import LOCAL as DIAGNOSTICS, run as diagnostics_run
 from traffic_stats import admin_input, admin_output
 from portal import init_portal, install_portal
+from platform_chat import init_chat, install_chat
 from cluster import init_cluster, install_cluster, aparat_target, AparatTargetError
 from billing import init_billing, install_billing
 from telegram_payments import init_telegram, install_telegram
@@ -91,6 +92,7 @@ def init_db():
         init_cluster(db)
         init_telegram(db)
         remove_retired_audience(db)
+        init_chat(db)
         db.execute("CREATE TABLE IF NOT EXISTS destinations (id INTEGER PRIMARY KEY, name TEXT NOT NULL, target BLOB NOT NULL, enabled INTEGER NOT NULL DEFAULT 0)")
         columns = {r["name"] for r in db.execute("PRAGMA table_info(destinations)")}
         if "platform" not in columns:
@@ -242,6 +244,7 @@ def request_timer():
     g.request_start=time.monotonic()
 
 install_portal(app, connect, BOX, PASSWORD, CSRF)
+install_chat(app, connect, BOX)
 install_cluster(app, connect, BOX)
 install_billing(app, connect)
 install_telegram(app, connect, BOX)
