@@ -1,5 +1,6 @@
 """Shared stream-copy sender for all platforms and HLS preview."""
 import re
+import ipaddress
 from functools import lru_cache
 import subprocess
 import threading
@@ -27,7 +28,7 @@ def error_category(line):
     rules = (
         ("dns", r"getaddrinfo|name or service not known|resolve hostname|temporary failure in name resolution|failed to resolve"),
         ("timeout", r"timed out|timeout"),
-        ("authentication", r"unauthorized|forbidden|authentication|invalid stream key|publish.*denied|netstream.publish.badname"),
+        ("authentication", r"unauthorized|forbidden|authentication|invalid stream key|publish.*denied|netstream.publish.badname|netstream.publish.denied"),
         ("codec", r"codec.*not supported|unsupported codec|not compatible with flv|could not find tag for codec"),
         ("tls", r"certificate|handshake (?:failed|error|failure)|error (?:in|during) (?:the )?handshake|alert (?:handshake|unknown ca|bad certificate)|hostname mismatch"),
         ("closed", r"error in the pull function|error in the push function|end of file|unexpected eof|connection (?:closed|reset)|broken pipe|premature termination|non-properly terminated"),
@@ -88,8 +89,12 @@ def relay_command(source, target=None, *, hls_dir=None, platform=None,
         raise ValueError("Exactly one output required")
     if rtsp_timeout not in ("-timeout","-stimeout"):raise ValueError("Invalid RTSP timeout option")
     args = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
-            "-rtsp_transport", "tcp", rtsp_timeout, "10000000", "-i", source,
-            "-map", "0:v:0", "-map", "0:a:0?"]
+            "-rtsp_transport", "tcp", rtsp_timeout, "10000000"]
+    # RTSP is already live-paced. Avoid -re, which can starve live inputs.
+    # Bound initial analysis for Kick to reduce the buffered startup burst.
+    if platform=="kick" and hls_dir is None:
+        args += ["-analyzeduration", "2000000", "-probesize", "2000000"]
+    args += ["-i", source, "-map", "0:v:0", "-map", "0:a:0?"]
     if platform == "kick" and hls_dir is None:
         target = kick_target(target)
     args += ["-c", "copy"]
@@ -103,7 +108,7 @@ def relay_command(source, target=None, *, hls_dir=None, platform=None,
     scheme = urlsplit(target).scheme
     if scheme not in ("rtmp", "rtmps"):
         raise ValueError("Unsupported output protocol")
-    args += ["-f", "flv", "-rw_timeout", "15000000"]
+    args += ["-f", "flv", "-flvflags", "no_duration_filesize", "-rw_timeout", "15000000"]
     if scheme == "rtmps":
         args += ["-tls_verify", "1", "-ca_file", "/etc/ssl/certs/ca-certificates.crt"]
     return args + [target]
@@ -144,7 +149,7 @@ class Relay:
                 priority = {"unknown": 0, "connection": 1, "closed": 2,
                             "input": 3, "timeout": 3, "dns": 4,
                             "codec": 4, "authentication": 5, "tls": 5}
-                if self.error is None or priority.get(category, 0) >= priority.get(self.error, 0):
+                if self.error is None or priority.get(category, 0) > priority.get(self.error, 0) or (category==self.error and stage!="unknown" and getattr(self,"error_stage","unknown")=="unknown"):
                     self.error = category
                     self.error_cause = cause
                     self.error_stage = stage
@@ -222,3 +227,45 @@ class Relay:
         self.progress_thread.join(timeout=1)
         self.error_thread.join(timeout=1)
 
+
+def retry_delay(platform, attempts):
+    return min(30,5*2**min(max(attempts-1,0),3)) if platform=="kick" else 5
+
+def parse_tcp_snapshot(output):
+    """Parse only outbound public FFmpeg sockets; never retain addresses."""
+    result={}
+    lines=output.splitlines()
+    for i,line in enumerate(lines):
+        match=re.match(r"^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S+)\s+.*",line)
+        pid=re.search(r'"ffmpeg",pid=(\d+)',line)
+        if not match or not pid or i+1>=len(lines):continue
+        remote=match[4]
+        try:
+            host,port=remote.rsplit(":",1)
+            address=ipaddress.ip_address(host.strip("[]").split("%")[0])
+            if not address.is_global or not 1<=int(port)<=65535:continue
+        except ValueError:continue
+        info=lines[i+1].strip()
+        if not info or re.match(r"^\d+\s+\d+\s+",info):continue
+        cc=info.split()[0]
+        item=dict(tcp_family="ipv"+str(address.version),tcp_cc=cc if cc in ("cubic","bbr","reno") else "other",tcp_sendq=int(match[2]))
+        for source,key in (("notsent","tcp_notsent"),("cwnd","tcp_cwnd"),("bytes_acked","tcp_acked_bytes")):
+            value=re.search(r"(?:^|\s)"+source+r":(\d+)",info)
+            if value:item[key]=int(value[1])
+        retrans=re.search(r"(?:^|\s)retrans:\d+/(\d+)",info)
+        if retrans:item["tcp_retrans"]=int(retrans[1])
+        rtt=re.search(r"(?:^|\s)rtt:([\d.]+)/",info)
+        if rtt:item["tcp_rtt_ms"]=round(float(rtt[1]))
+        rate=re.search(r"(?:^|\s)delivery_rate\s+([\d.]+)([KMG]?)bps",info,re.I)
+        if rate:item["tcp_delivery_kbps"]=round(float(rate[1])*{"":.001,"k":1,"m":1000,"g":1000000}[rate[2].lower()])
+        p=int(pid[1])
+        if p not in result or item["tcp_sendq"]>result[p]["tcp_sendq"]:result[p]=item
+    return result
+
+def tcp_snapshot():
+    try:
+        return parse_tcp_snapshot(subprocess.check_output(
+            ["ss","-H","-t","-i","-n","-p","state","established"],
+            stderr=subprocess.DEVNULL,text=True,errors="replace",timeout=.5))
+    except (OSError,ValueError,subprocess.SubprocessError):
+        return {}

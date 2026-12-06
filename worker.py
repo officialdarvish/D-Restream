@@ -7,6 +7,7 @@ from node_agent import sample, NoRedirect
 from cluster import output_url, CUSTOMER_PLATFORMS
 from relay_engine import Relay, kick_target
 from diagnostics import EventBuffer
+from relay_engine import tcp_snapshot, retry_delay
 EVENTS=EventBuffer()
 
 API="http://127.0.0.1:19997/v3"
@@ -20,6 +21,10 @@ jobs={}
 retry={}
 output_pending={}
 output_errors={}
+network_samples={}
+network_alerts={}
+retry_attempts={}
+retry_targets={}
 api_secret=""
 reader_secret=""
 
@@ -119,19 +124,37 @@ def reconcile(desired, ready):
         if path not in ready: continue
         for t in s["targets"][:5]:
             wanted[(path,t["id"])]=(t["url"],t.get("platform"))
+    # One bounded socket query per cycle, never expose addresses or command lines.
+    sockets=tcp_snapshot() if jobs else {}
     for k,j in list(jobs.items()):
         relay=j[0]
+        metrics=sockets.get(relay.proc.pid)
+        if metrics:
+            network_samples[k]=(relay.proc.pid,now,metrics)
+            if metrics.get("tcp_notsent",0)>=512*1024 and now-network_alerts.get(k,-1e9)>=60:
+                network_alerts[k]=now
+                EVENTS.add("relay_congested",destination=k[1],platform=j[1][1],**metrics)
+        if now-relay.started>=60 and relay.output_health(now)["state"]=="sending":retry_attempts.pop(k,None)
         if wanted.get(k)!=j[1] or relay.proc.poll() is not None or relay.stalled(now):
             if wanted.get(k)==j[1]:
                 diagnostic=relay.failure_report(now)
+                sample=network_samples.get(k)
+                if sample and sample[0]==relay.proc.pid and now-sample[1]<=15:
+                    diagnostic.update(sample[2],tcp_sample_age_s=round(now-sample[1]))
                 output_errors[k]=diagnostic["reason"]
+                retry_attempts[k]=retry_attempts.get(k,0)+1
                 EVENTS.add("relay_failed",destination=k[1],platform=j[1][1],**diagnostic)
                 print("Relay destination",k[1],"platform="+str(j[1][1]),json.dumps(diagnostic,sort_keys=True),flush=True)
             else:
                 output_errors.pop(k,None)
                 print("Relay destination",k[1],"stopped: input unavailable or assignment changed" if k[0] not in ready else "stopped: destination changed or disabled",flush=True)
-            stop(j,k);jobs.pop(k);retry[k]=now+5
+            stop(j,k);jobs.pop(k)
+            network_samples.pop(k,None);network_alerts.pop(k,None)
+            if wanted.get(k)==j[1]:retry[k]=now+retry_delay(j[1][1],retry_attempts[k])
+            else:retry.pop(k,None);retry_attempts.pop(k,None)
     for k,(url,platform) in wanted.items():
+        if retry_targets.get(k)!=(url,platform):
+            retry_targets[k]=(url,platform);retry.pop(k,None);retry_attempts.pop(k,None)
         if k in jobs or retry.get(k,0)>now: continue
         retry[k]=now+10
         try:
@@ -149,6 +172,9 @@ def reconcile(desired, ready):
             output_errors[k]="start";EVENTS.add("relay_start_failed",destination=k[1],platform=platform,reason="start");print("Relay destination",k[1],"start",flush=True)
     for k in list(retry):
         if k not in wanted: retry.pop(k,None)
+    for mapping in (retry_attempts,retry_targets,network_samples,network_alerts):
+        for k in list(mapping):
+            if k not in wanted:mapping.pop(k,None)
     for k in list(output_errors):
         if k not in wanted: output_errors.pop(k,None)
 

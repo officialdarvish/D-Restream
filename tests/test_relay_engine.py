@@ -62,7 +62,12 @@ class RelayEngineTest(unittest.TestCase):
         for flag in ("-vf","-af","-c:v","-c:a","-b:v","-b:a","-r","-s",
                      "-maxrate","-minrate","-bufsize","-g","-ar","-ac","-pix_fmt","-force_key_frames"):
             self.assertNotIn(flag,c)
-        self.assertEqual(c,relay_command(source,c[-1],platform="twitch"))
+        self.assertEqual(c[c.index("-analyzeduration")+1],"2000000")
+        self.assertEqual(c[c.index("-probesize")+1],"2000000")
+        self.assertLess(c.index("-probesize"),c.index("-i"))
+        self.assertNotIn("-re",c)
+        self.assertNotIn("-analyzeduration",relay_command(source,c[-1],platform="twitch"))
+        self.assertEqual(c[c.index("-flvflags")+1],"no_duration_filesize")
     def test_kick_normalizes_and_restricts(self):
         expected="rtmps://abc.global-contribute.live-video.net:443/app/key"
         for u in ("rtmps://abc.global-contribute.live-video.net/key",
@@ -144,3 +149,30 @@ class RelayEngineTest(unittest.TestCase):
         relay.error_thread.join.side_effect=drain
         self.assertEqual(relay.failure_report(20),dict(reason="closed",stage="output",cause="closed",exit=1,elapsed_s=10,frames=120,bytes=12345))
         relay.error_thread.join.assert_called_once_with(timeout=.5)
+
+    def test_tcp_snapshot_parser_no_sensitive_output(self):
+        from relay_engine import parse_tcp_snapshot
+        sample = """0 1845960 65.1.1.1:58754 185.1.1.1:443 users:(("ffmpeg",pid=1593715,fd=5))
+ cubic rtt:96.936/4.504 cwnd:5 bytes_acked:32153821 delivery_rate 614704bps retrans:0/64 notsent:1838720
+0 12745 [2001:4860::1]:53812 [2600:f0f0::1]:443 users:(("ffmpeg",pid=1594195,fd=5))
+ bbr rtt:25.093/0.107 cwnd:1163 delivery_rate 25.69Mbps bytes_acked:3634763 notsent:0
+0 0 127.0.0.1:40000 127.0.0.1:18554 users:(("ffmpeg",pid=1593715,fd=4))
+ cubic rtt:0.1/0.1 cwnd:10
+"""
+        data=parse_tcp_snapshot(sample)
+        self.assertEqual(data[1593715],dict(tcp_family="ipv4",tcp_cc="cubic",tcp_sendq=1845960,tcp_rtt_ms=97,tcp_cwnd=5,tcp_acked_bytes=32153821,tcp_delivery_kbps=615,tcp_retrans=64,tcp_notsent=1838720))
+        self.assertEqual(data[1594195]["tcp_family"],"ipv6")
+        self.assertEqual(data[1594195]["tcp_delivery_kbps"],25690)
+        self.assertNotIn("185.1.1.1",str(data))
+
+    def test_retry_backoff_only_for_kick(self):
+        from relay_engine import retry_delay
+        self.assertEqual([retry_delay("kick",n) for n in range(1,7)],[5,10,20,30,30,30])
+        self.assertEqual(retry_delay("aparat",5),5)
+
+    def test_socket_query_failure_is_nonfatal(self):
+        from unittest.mock import patch
+        import subprocess
+        from relay_engine import tcp_snapshot
+        with patch("relay_engine.subprocess.check_output",side_effect=subprocess.TimeoutExpired("ss",.5)):
+            self.assertEqual(tcp_snapshot(),{})

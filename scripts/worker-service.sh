@@ -28,6 +28,7 @@ KillMode=control-group
 [Install]
 WantedBy=multi-user.target
 EOF
+bash scripts/network-tuning.sh || echo "WARNING: optional TCP tuning unavailable; continuing with existing network settings." >&2
 systemctl daemon-reload
 systemctl enable --now d-restream-worker.service
 systemctl restart d-restream-worker.service

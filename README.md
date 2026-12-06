@@ -704,3 +704,7 @@ fields and quota policy are unchanged. Reviewed Persian UI copy across
 customer and administrator views, including common dynamic labels.
 Browser regression checks exercise every plan state in Persian and English
 at desktop and mobile widths, in addition to the complete Docker suite.
+
+### Relay network tuning and troubleshooting
+On Linux hosts, the worker installer/update attempts BBR if the active default is CUBIC and the kernel supports BBR; it preserves other congestion-control algorithms. This affects new TCP connections host-wide, not just streaming. Unsupported kernels or denied sysctl writes do not block installation. The setting is runtime-only; a subsequent update reapplies it. To opt out, create `/etc/d-restream/disable-bbr` before updating and restore your former algorithm (e.g. `sysctl -w net.ipv4.tcp_congestion_control=cubic`). No changes to global IPv6, firewall, MTU, TLS verification, traffic quotas, or OBS bitrate are made.
+Kick uses a bounded startup probe and adaptive reconnect delay after repeated short failures. All RTMP(S) streams still use stream copy and live FLV headers. These are compatibility improvements, not a guarantee of upstream acceptance. Telegram incident reports now include sanitized per-process TCP statistics (family, congestion-control algorithm, send queue, unsent bytes, cwnd, retransmissions, delivery rate and RTT) when available. They do not include IP addresses or stream keys.

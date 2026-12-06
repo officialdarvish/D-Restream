@@ -103,3 +103,15 @@ class DiagnosticsTest(unittest.TestCase):
             self.assertIn(b"sample",req.data)
             self.assertIn("multipart/form-data",req.get_header("Content-type"))
             with self.assertRaises(ValueError):send_log_document(self.token,-100,"d-restream-20261205-190000Z.log",b"sample",1)
+
+    def test_network_fields_are_bounded_and_sanitized(self):
+        self.buffer.add("relay_congested",platform="aparat",destination=1,tcp_family="ipv4",tcp_cc="bbr",tcp_sendq=1800000,tcp_delivery_kbps=615,tcp_retrans=64,tcp_cwnd=5,tcp_notsent=1700000,tcp_rtt_ms=97,remote="private.example",tcp_acked_bytes=-1)
+        item=self.buffer.batch()[0]
+        self.assertEqual(item["tcp_delivery_kbps"],615)
+        self.assertEqual(item["tcp_cc"],"bbr")
+        self.assertNotIn("remote",item)
+        self.assertNotIn("tcp_acked_bytes",item)
+        d.record(self.db,1,[item],self.now)
+        out=d.report(self.db.execute("SELECT * FROM operational_events").fetchall(),[],self.now)
+        self.assertIn(b"tcp_sendq=1800000",out)
+        self.assertNotIn(b"private.example",out)

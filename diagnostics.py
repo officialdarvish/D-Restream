@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 from datetime import datetime, timezone
 
-KINDS={"relay_failed","relay_recovered","relay_start_failed","relay_policy_failed",
+KINDS={"relay_failed","relay_recovered","relay_start_failed","relay_policy_failed","relay_congested",
        "master_poll_failed","master_poll_recovered","media_failed","media_recovered",
        "worker_cycle_failed","worker_cycle_recovered","node_offline","node_online",
        "node_media_failed","node_media_recovered","supervisor_failed","supervisor_recovered",
@@ -40,6 +40,11 @@ def clean(event,now=None):
                     ("frames",0,10**15),("bytes",0,10**15),("status",400,599)):
         x=event.get(k)
         if type(x) is int and lo<=x<=hi:out[k]=x
+    if event.get("tcp_family") in ("ipv4","ipv6"):out["tcp_family"]=event["tcp_family"]
+    if event.get("tcp_cc") in ("cubic","bbr","reno","other"):out["tcp_cc"]=event["tcp_cc"]
+    for k in ("tcp_sendq","tcp_notsent","tcp_cwnd","tcp_retrans","tcp_delivery_kbps","tcp_rtt_ms","tcp_acked_bytes","tcp_sample_age_s"):
+        x=event.get(k)
+        if type(x) is int and 0<=x<=10**15:out[k]=x
     return out
 
 class EventBuffer:
@@ -144,7 +149,7 @@ def report(rows,nodes,now):
         e=clean(json.loads(r["payload"]),now)
         if not e:continue
         origin="master-panel" if r["node_id"]==0 else "node #"+str(r["node_id"])
-        data=" ".join(k+"="+str(e[k]) for k in ("platform","destination","reason","stage","cause","exit","elapsed_s","frames","bytes","status") if k in e)
+        data=" ".join(k+"="+str(e[k]) for k in ("platform","destination","reason","stage","cause","exit","elapsed_s","frames","bytes","status","tcp_family","tcp_cc","tcp_sendq","tcp_notsent","tcp_cwnd","tcp_retrans","tcp_delivery_kbps","tcp_rtt_ms","tcp_acked_bytes","tcp_sample_age_s") if k in e)
         lines.append(stamp(e["at"])+" | "+origin+" | "+e["kind"]+(" | "+data if data else ""))
     lines.extend(["","=== CURRENT NODE SNAPSHOT ==="])
     for n in nodes:
