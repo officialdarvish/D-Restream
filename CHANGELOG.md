@@ -1,6 +1,7 @@
 # Changelog
 
 ## v0.1.1 — Precision UI
+- Synchronize regression assertions with the new cache-busted CSS URLs; verify the new stylesheet and desktop sidebar control. Restore installer executable permission.
 - Refine dark surfaces, controls, navigation, responsive dashboard, destination cards, server statuses, subscription comparison, chat and finance.
 - Preserve official platform artwork and existing rank insignia.
 - Add server-side transaction filters, CSV spreadsheet export and actual weekly gross-sales breakdown.

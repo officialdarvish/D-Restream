@@ -316,7 +316,9 @@ class PortalTest(unittest.TestCase):
                         self.assertNotIn('id="workspace-clock"',page_html)
                         self.assertIn('class="page-title-sr"',page_html)
                         self.assertIn('id="menu"',page_html)
-                        self.assertIn('/static/precision.css?v=0846',page_html)
+                        self.assertIn('/static/precision.css?v=011',page_html)
+                        self.assertIn('/static/precision-ui.css?v=011',page_html)
+                        self.assertIn('id="desktop-sidebar-toggle"',page_html)
             if username=="navcustomer":
                 for path in ("/my-stream","/my-destinations","/profile","/transactions"):
                     self.assertEqual(self.client.get(path,base_url=self.base).status_code,200)
@@ -332,7 +334,7 @@ class PortalTest(unittest.TestCase):
             r=self.client.get("/login?lang="+lang,base_url=self.base)
             self.assertEqual(r.status_code,200)
             html=r.get_data(as_text=True)
-            self.assertIn("/static/typography.css?v=0846",html)
+            self.assertIn("/static/typography.css?v=011",html)
             self.assertIn('/static/fonts/'+font+'?v=088',html)
             self.assertNotIn("iranian-sans.ttf",html)
         for font in ("noto-sans-arabic-arabic-wght-normal.woff2","noto-sans-arabic-latin-wght-normal.woff2","noto-sans-latin-wght-normal.woff2"):
@@ -340,7 +342,7 @@ class PortalTest(unittest.TestCase):
                 self.assertEqual(r.status_code,200)
                 self.assertEqual(r.data[:4],b"wOF2")
                 self.assertIn("public",r.headers["Cache-Control"])
-        with self.client.get("/static/typography.css?v=0846",base_url=self.base) as r:
+        with self.client.get("/static/typography.css?v=011",base_url=self.base) as r:
             self.assertEqual(r.status_code,200)
             css=r.get_data(as_text=True)
         import re
@@ -355,7 +357,7 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         profile=self.client.get("/profile",base_url=self.base).get_data(as_text=True)
         self.assertNotIn("/admin/appearance/font",profile)
-        self.assertIn("/static/typography.css?v=0846",profile)
+        self.assertIn("/static/typography.css?v=011",profile)
     def test_extension_permissions(self):
         import secrets,time
         from billing import extend_subscriptions
@@ -455,7 +457,8 @@ class PortalTest(unittest.TestCase):
                     self.assertIn("/static/panel.css?v=0846",html)
                     self.assertIn('id="panel-sidebar"',html)
                     self.assertIn('class="sidebar-profile"',html)
-                    self.assertIn('/static/precision.css?v=0846',html)
+                    self.assertIn('/static/precision.css?v=011',html)
+                    self.assertIn('/static/precision-ui.css?v=011',html)
                     self.assertNotIn('class="workspace-topbar"',html)
                     self.assertNotIn('id="workspace-clock"',html)
                     self.assertNotIn('/static/precision.js',html)
