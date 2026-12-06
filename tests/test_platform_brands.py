@@ -1,4 +1,5 @@
 """Verify original brand assets and the centralized renderer."""
+import gzip
 import hashlib
 import json
 import struct
@@ -14,10 +15,15 @@ class PlatformBrandTest(unittest.TestCase):
     def test_asset_integrity_and_provenance(self):
         manifest=json.loads((ASSETS/"manifest.json").read_text())
         self.assertEqual(set(manifest),{"aparat","kick","twitch","youtube","telelive","facebook","telegram"})
-        self.assertEqual(set(p.name for p in ASSETS.iterdir()),{"manifest.json"}|{name+"."+meta["ext"] for name,meta in manifest.items()})
+        expected={"manifest.json"}|{name+"."+meta["ext"] for name,meta in manifest.items()}
+        present={p.name for p in ASSETS.iterdir()}
+        self.assertTrue(expected<=present)
+        self.assertTrue(present<=expected|{name+".svg.gz" for name,meta in manifest.items() if meta["ext"]=="svg"})
         for name,meta in manifest.items():
             with self.subTest(platform=name):
                 data=(ASSETS/(name+"."+meta["ext"])).read_bytes()
+                compressed=ASSETS/(name+"."+meta["ext"]+".gz")
+                if compressed.exists():self.assertEqual(gzip.decompress(compressed.read_bytes()),data)
                 self.assertEqual(len(data),meta["bytes"])
                 self.assertEqual(hashlib.sha256(data).hexdigest(),meta["sha256"])
                 self.assertTrue(meta["url"].startswith("https://"))
