@@ -12,9 +12,9 @@ KINDS={"relay_failed","relay_recovered","relay_start_failed","relay_policy_faile
        "master_poll_failed","master_poll_recovered","media_failed","media_recovered",
        "worker_cycle_failed","worker_cycle_recovered","node_offline","node_online",
        "node_media_failed","node_media_recovered","supervisor_failed","supervisor_recovered",
-       "preview_failed","http_error","telegram_failed","telegram_recovered","audience_verification_failed"}
+       "preview_failed","http_error","telegram_failed","telegram_recovered"}
 REASONS={"tls","closed","dns","timeout","authentication","codec","connection","input",
-         "unknown","network","rate_limit","stalled","start","policy","invalid_response","transport","unavailable"}
+         "unknown","stalled","start","policy","invalid_response","transport","unavailable"}
 PLATFORMS={"kick","aparat","youtube","twitch","telelive","facebook","custom"}
 MAX_PENDING=512
 BATCH=20
@@ -35,7 +35,6 @@ def clean(event,now=None):
     for k in ("reason","cause"):
         if k in event:out[k]=safe_reason(event[k])
     if isinstance(event.get("stage"),str) and event["stage"] in ("input","output","unknown"):out["stage"]=event["stage"]
-    if event.get("api_stage") in ("credentials","token","channel","subscription_list","subscription_create","unknown"):out["api_stage"]=event["api_stage"]
     if isinstance(event.get("platform"),str) and event["platform"] in PLATFORMS:out["platform"]=event["platform"]
     for k,lo,hi in (("destination",1,2**63-1),("exit",-255,255),("elapsed_s",0,10**9),
                     ("frames",0,10**15),("bytes",0,10**15),("status",400,599)):
@@ -150,7 +149,7 @@ def report(rows,nodes,now):
         e=clean(json.loads(r["payload"]),now)
         if not e:continue
         origin="master-panel" if r["node_id"]==0 else "node #"+str(r["node_id"])
-        data=" ".join(k+"="+str(e[k]) for k in ("platform","destination","reason","api_stage","stage","cause","exit","elapsed_s","frames","bytes","status","tcp_family","tcp_cc","tcp_sendq","tcp_notsent","tcp_cwnd","tcp_retrans","tcp_delivery_kbps","tcp_rtt_ms","tcp_acked_bytes","tcp_sample_age_s") if k in e)
+        data=" ".join(k+"="+str(e[k]) for k in ("platform","destination","reason","stage","cause","exit","elapsed_s","frames","bytes","status","tcp_family","tcp_cc","tcp_sendq","tcp_notsent","tcp_cwnd","tcp_retrans","tcp_delivery_kbps","tcp_rtt_ms","tcp_acked_bytes","tcp_sample_age_s") if k in e)
         lines.append(stamp(e["at"])+" | "+origin+" | "+e["kind"]+(" | "+data if data else ""))
     lines.extend(["","=== CURRENT NODE SNAPSHOT ==="])
     for n in nodes:

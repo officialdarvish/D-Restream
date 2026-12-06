@@ -289,17 +289,11 @@ Superseded by v0.8.8: Noto variable WOFF2 fonts are bundled and the previous upl
 ## v0.8.5 direct checkout migration
 New wallet top-ups, balance spending and wallet approval endpoints are retired. Plan and traffic orders use the existing direct card-transfer flow; approval activates the product once. Old wallet data is retained, read-only by application workflows, for manual reconciliation/refund of existing balances or unresolved payments. Never reset old balances as part of this update. Historical transactions remain visible. Customers use Account or their website order detail to resume a specific order in Telegram, not a standalone receipt menu. In-chat payments remain disabled by default; Telegram requires Stars for in-app digital services. Persian interface uses Latin digits while calendar remains Jalali. No change to worker or stream protocols.
 
-## v0.8.6 Studio and audience
-Admins can grant 1–365 days to one customer, all active subscriptions or all customers. Existing plans are retained; expired plans restart from current time; users without a previous plan require an explicit fallback. Grants are audited and do not count as sales. Audience Center accepts YouTube live video links and Twitch/Kick channel URLs. Per-account API credentials are encrypted; use restricted read-only keys/tokens. Viewer refresh is cached 60 seconds, limited to two concurrent upstream requests, and does not run with a hidden browser tab. Replace expired tokens manually. YouTube/Twitch chat uses official on-demand embeds with origin-only referrer; Kick opens the channel chat externally. Unsupported platforms do not provide fake viewer counts. Total is a sum of available concurrent counts, not unique people. Integration requires valid API credentials and live verification.
+## v0.8.6 Studio
+Admins can grant 1–365 days to one customer, all active subscriptions or all customers. Existing plans are retained; expired plans restart from current time; users without a previous plan require an explicit fallback. Grants are audited and do not count as sales.
 
 ## v0.8.8 — final typography
 Persian: Noto Sans Arabic; English: Noto Sans. Local variable WOFF2 (Arabic and Latin subsets) with SIL OFL 1.1 licenses and original Git blob SHAs in `static/fonts/manifest.json`. No Google Fonts runtime dependency, no font upload required. `static/typography.css` is the shared source of typography tokens, loaded last on auth and authenticated templates. Main title 28/700, page title 24/600, card heading 18/600, body 14/400, buttons/menu 14/500, captions 12/400, dashboard statistics 32/700; H4–H6 16/14/12 at 600. Legacy user-uploaded TTF is no longer served or used; its persistent file is not automatically deleted. RTL/LTR and Latin numerals remain unchanged. Third-party embedded chat and Telegram client fonts are controlled by their respective clients.
-
-## v0.8.11 — OBS audience widgets
-Save Kick or Twitch Client ID/Secret in Audience Center; app tokens are obtained server-side via official OAuth client credentials. YouTube uses Data API v3 key. Generate a separate read-only viewer overlay link for each channel and paste into OBS Browser Source (suggested 480x100); regenerate or revoke to invalidate old links. Keep these links private; they provide access only to that channel's viewer count. Chat links go in OBS Custom Browser Docks, and provider sign-in/embedding restrictions may apply. Aparat uses its official cockpit URL, not an unverified API. No viewer API for Aparat, TeleLive or Facebook in this release. API errors show unavailable instead of invented counts. Live provider integration and OBS rendering require verification with real accounts.
-
-YouTube and Twitch OBS chat docks use an isolated D Restream page with the official iframe and the deployment hostname; create the private link first. Kick uses the official popout chat. Aparat uses its official cockpit, which may require signing in. The generated viewer URL must be kept private (including OBS scene collection exports and web-server access logs); it can be revoked at any time.
-
 
 ## v0.8.12 — shared relay sender (stage 1)
 The legacy administrator ingest and allocated cluster ingests now use the same
@@ -395,8 +389,7 @@ Customer output status is refreshed every five seconds from authenticated
 worker telemetry, scoped to the current account and assigned node. The
 admin dashboard also shows the Kick profile. A sending status means FFmpeg
 reports recent output progress; it is not confirmation from Kick's public
-channel API. Link your channel under Chat & viewers for platform status
-where configured. Set title and category in Kick's creator dashboard.
+channel API. Set title and category in Kick's creator dashboard.
 Update the master and all remote workers; older workers do not report
 destination status. Verify the five platforms using authorized broadcasts.
 
@@ -463,39 +456,16 @@ behavior remain unchanged. No new dependency or fabricated metric.
 Role/navigation tests check that the removed header does not return.
 
 
-## v0.8.22 — verified private OBS audience dock
-Save API credentials and a channel, then select Verify & create OBS link.
-The server validates the provider API and creates a per-channel random,
-revocable URL for OBS Docks > Custom Browser Docks. Twitch and YouTube
-show their official chat embeds and the existing viewer API (60-second
-cache). Kick needs a dedicated developer app with webhooks enabled and the
-Webhook URL displayed in the panel. Verification resolves the broadcaster
-and registers/reuses chat.message.sent via the official Events API. Signed
-messages are scoped by subscription and broadcaster, deduplicated and
-limited to the latest 100, available for up to one hour, polled every 3 s.
-Chat starts with new messages; no historical import or chat posting.
-Revocation or credential changes remove the local dock and its stored chat;
-Kick subscriptions may remain at the provider, so disable/remove them in
-the developer app if no longer used. Existing legacy separate OBS links
-remain available. Aparat has its official control-room link only; TeleLive
-has no verified audience integration. Actual OBS/third-party API and webhook
-delivery need live verification. Keep bearer URLs private.
-
-
-## v0.8.23 — Velocity UI and guided audience setup
-The subscription and audience pages use a new page-scoped visual layer.
+## v0.8.23 — Velocity UI
+The subscription page uses a page-scoped visual layer.
 Four original metallic vector tier emblems (128 × 128, about 1.5 KB each
 uncompressed) are served locally. Pricing, 30-day terms, plan restrictions,
-CSRF and order flow are unchanged. The audience page adds a four-step
-setup guide, provider-specific credential links, a copyable Kick webhook
-and Twitch example redirect URL, Google API enablement and credential
-links, and OBS instructions. Provider consoles require their own login.
-The existing private OBS dock remains separate from credential storage.
+CSRF and order flow are unchanged.
 Public CSS/JS/SVG are gzip-compressed once at container build; the server
 negotiates encoding, varies cache responses and preserves private no-store.
 The main dashboard loads HLS only when preview is available and the page
 is visible; admin destinations do not download the unused player. Traffic
-chart CSS is loaded only on home; the new visual CSS only on the two pages.
+chart CSS is loaded only on home; the new visual CSS only on the subscription page.
 Expensive backdrop blur is removed from common panel surfaces. No new
 third-party dependency. Browser speed improvements are not measured yet;
 verify in DevTools on the deployed server.
@@ -709,5 +679,6 @@ at desktop and mobile widths, in addition to the complete Docker suite.
 On Linux hosts, the worker installer/update attempts BBR if the active default is CUBIC and the kernel supports BBR; it preserves other congestion-control algorithms. This affects new TCP connections host-wide, not just streaming. Unsupported kernels or denied sysctl writes do not block installation. The setting is runtime-only; a subsequent update reapplies it. To opt out, create `/etc/d-restream/disable-bbr` before updating and restore your former algorithm (e.g. `sysctl -w net.ipv4.tcp_congestion_control=cubic`). No changes to global IPv6, firewall, MTU, TLS verification, traffic quotas, or OBS bitrate are made.
 Kick uses a bounded startup probe and adaptive reconnect delay after repeated short failures. All RTMP(S) streams still use stream copy and live FLV headers. These are compatibility improvements, not a guarantee of upstream acceptance. Telegram incident reports now include sanitized per-process TCP statistics (family, congestion-control algorithm, send queue, unsent bytes, cwnd, retransmissions, delivery rate and RTT) when available. They do not include IP addresses or stream keys.
 
-### Managed Kick chat and viewers
-The owner can create a dedicated Kick developer app and enable its public HTTPS webhook at the URL displayed in Audience Center. Save its Client ID and Client Secret under **Managed Kick for all users** and enable the connection. Users can paste a channel URL or `https://kick.com/popout/username/chat`; the panel resolves the slug via the official API, subscribes to signed chat events, and generates a private combined OBS dock (chat + API-reported viewers) and chat-only URL. No client-side Kick requests, iframe, user login to Kick, or stream key is needed for the D Restream read-only dock. Personal complete Kick credentials take precedence if configured. Disabling or rotating the shared app revokes docks created using that app; other docks are unchanged. Kick must be reachable from the master and must be able to deliver webhooks; no guarantee of upstream delivery or viewer-count availability. Existing subscription records are reused when returned by Kick.
+
+### Retired audience integration
+The chat/viewer monitoring feature and its private OBS links have been removed. The next master startup deletes its eight legacy database tables and associated operational events, including stored platform API credentials and cached chat. This migration is irreversible without a pre-update database backup; older backups and already-delivered log documents are not modified. Provider-side developer apps and webhook subscriptions are external to D Restream and may be removed manually if no longer used. Streaming destinations, OBS ingest, RTMP/RTMPS keys, billing and Telegram operations are unchanged.

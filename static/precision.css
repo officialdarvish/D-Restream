@@ -29,10 +29,10 @@
 .panel-ui main .section-head{margin:20px 0 12px;padding:0}
 .panel-ui main .section-head h2,.panel-ui main .surface-heading h2{margin:0}
 .panel-ui main .section-head small{color:var(--p-muted)}
-.panel-ui main :where(.dash-kpi,.metric,.finance-tile,.node-compact,.account-card,.audience-card,.membership-card,.traffic-card,.slot-card,.dash-shortcuts a,.restream-metrics article,.transaction-card){
+.panel-ui main :where(.dash-kpi,.metric,.finance-tile,.node-compact,.account-card,.membership-card,.traffic-card,.slot-card,.dash-shortcuts a,.restream-metrics article,.transaction-card){
  min-width:0;border-radius:var(--p-radius);box-shadow:0 3px 12px #04091424;
 }
-.panel-ui main :where(.dash-kpis,.dash-network,.dash-shortcuts,.dash-customer-grid,.node-grid,.finance-grid,.membership-grid,.traffic-grid,.audience-grid,.account-grid,.restream-metrics,.output-slots){gap:12px}
+.panel-ui main :where(.dash-kpis,.dash-network,.dash-shortcuts,.dash-customer-grid,.node-grid,.finance-grid,.membership-grid,.traffic-grid,.account-grid,.restream-metrics,.output-slots){gap:12px}
 .panel-ui main .dash-kpi{padding:16px;background:radial-gradient(ellipse at 95% 0%,color-mix(in srgb,var(--tone,#8b9cf0) 17%,transparent),transparent 70%),linear-gradient(145deg,#1b2a46,#111e33);border-color:color-mix(in srgb,var(--tone,#8b9cf0) 38%,#34435e)}
 .panel-ui main .dash-kpi>strong{font-variant-numeric:tabular-nums;font-size:clamp(20px,2vw,28px);line-height:1.4;overflow-wrap:anywhere}
 .panel-ui main .dash-kpi>div{align-items:center;gap:8px}
@@ -186,7 +186,7 @@
  background:radial-gradient(ellipse at 100% 0%,#516db320,transparent 64%),linear-gradient(145deg,#1c2d48,#142239);
  border-color:#405474;box-shadow:inset 0 1px 0 #b1c8ff13,0 4px 12px #040b1e2b;
 }
-.panel-ui main :is(.finance-tile,.membership-card,.audience-card,.user-record,.destination-record,.studio-output,.transaction-record,.slot-card,.settings-card,.link-panel){
+.panel-ui main :is(.finance-tile,.membership-card,.user-record,.destination-record,.studio-output,.transaction-record,.slot-card,.settings-card,.link-panel){
  box-shadow:inset 0 1px 0 #c2d0ff14,0 4px 12px #040b1e2b;
 }
 .panel-ui main .node-compact.selected{border-color:#91c8ff;box-shadow:inset 0 0 0 1px #91c8ff55,0 4px 12px #040b1e2b}
@@ -221,10 +221,8 @@
 }
 @media(max-width:750px){.panel-ui main{padding-block-start:12px}.panel-ui main .dash-kpi{padding:12px}.panel-ui .precision-welcome-art svg{filter:none}}
 
-/* OBS dock setup, same precision surfaces */
-.panel-ui .combined-dock{display:grid;gap:8px;padding:12px;border:1px solid #66539b;border-radius:12px;background:linear-gradient(145deg,#2a2648,#17243c);margin:10px 0;min-width:0}.panel-ui .combined-dock .surface-heading{margin:0}.panel-ui .combined-dock .surface-heading small{display:block}.panel-ui .combined-dock form{display:flex;flex-wrap:wrap;gap:8px}.panel-ui .combined-dock label{margin:0}.panel-ui .combined-dock input{width:100%}
 
 /* Velocity: reduce unnecessary rendering cost; preserve visual hierarchy. */
-.panel-ui .sidebar-modern,.panel-ui main :is(section,.glass,.audience-card,.membership-card){backdrop-filter:none;-webkit-backdrop-filter:none}
+.panel-ui .sidebar-modern,.panel-ui main :is(section,.glass,.membership-card){backdrop-filter:none;-webkit-backdrop-filter:none}
 .panel-ui .precision-welcome-art svg,.panel-ui .usage-line-chart{filter:none}
 @supports(content-visibility:auto){.panel-ui main :is(.transaction-record){content-visibility:auto;contain-intrinsic-size:auto 90px}}

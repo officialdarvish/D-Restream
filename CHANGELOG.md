@@ -1,9 +1,7 @@
 # Changelog
 
-## v0.8.11 — Audience API & OBS links
-- Separate provider credentials; automatic Kick and Twitch app access tokens, cached and regenerated on expiry or unauthorized response. YouTube Data API key retained.
-- Per-channel revocable read-only OBS viewer overlays; official chat links for Kick, Twitch and YouTube, Aparat cockpit link without unverified viewer API.
-- Preserve manual token compatibility, encrypted credentials and bounded shared viewer cache.
+## Retire audience integration
+- Remove chat/viewer pages, API routes, private dock links, frontend assets and stored credentials/chat data. Preserve broadcast studio and streaming destinations.
 
 ## v0.8.10 — Edit streaming destinations
 - Inline bilingual destination editor for administrators and subscribed customers, preserving IDs and enabled status.
@@ -24,13 +22,12 @@
 
 ## v0.8.7 — Aurora panel design
 - Shared, scoped panel skin with visual hierarchy, compact responsive cards, SVG iconography, platform identity, consistent form states, account header and refreshed navigation.
-- Refine dashboard, network, broadcast studio, destinations, audience, subscriptions, traffic, payment details, financial history, user directory, bot settings and subscription administration without altering business logic.
+- Refine dashboard, network, broadcast studio, destinations, subscriptions, traffic, payment details, financial history, user directory, bot settings and subscription administration without altering business logic.
 - Preserve auth form switching, Persian font provisioning, Latin numerals and existing H1–H6 scale.
 
-## v0.8.6 — Broadcast Studio & Audience Center
+## v0.8.6 — Broadcast Studio
 - Responsive role-specific dashboard and redesigned administrator OBS studio.
 - Admin/owner-only customer search and free individual/group subscription extensions, explicit fallback tier, atomic audit and replay protection.
-- Per-account audience monitoring: official YouTube, Twitch and Kick APIs, encrypted credentials, bounded requests and cached counts; on-demand official YouTube/Twitch chat embeds. Kick chat opens on the official channel. No scraping, artificial views or fabricated numbers.
 
 ## v0.8.5 — direct checkout and refined Telegram UX
 - Remove wallet purchase and top-up routes, balance displays, standalone receipt menu and legacy payment approvals. All new orders are plan or traffic card transfers. Preserve historical ledger and old balances for reconciliation; never silently erase customer funds.

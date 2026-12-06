@@ -35,7 +35,7 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         with connect() as db:
             csrf=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
-        for path,data,code in (("/audience/add",{"url":"invalid"},"audience_invalid"),("/admin/nodes/1/rename",{"name":" "},"node_name_invalid"),("/destinations/1/edit",{"platform":"invalid"},"destination_invalid")):
+        for path,data,code in (("/admin/nodes/1/rename",{"name":" "},"node_name_invalid"),("/destinations/1/edit",{"platform":"invalid"},"destination_invalid")):
             r=self.client.post(path+"?lang=en",base_url=self.base,headers=headers,data={"csrf":csrf,**data})
             self.assertEqual(r.status_code,400,(path,r.get_data(as_text=True)))
             self.assertEqual(r.json["error"],code)
@@ -108,7 +108,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art"',html)
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
-                    self.assertIn('portal.css?v=0828',html)
+                    self.assertIn('portal.css?v=0846',html)
                     self.assertIn('v0.8.36',html)
                     self.assertIn('auth.js?v=0839',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
@@ -171,7 +171,7 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(response.status_code,200)
         html=response.get_data(as_text=True)
         self.assertIn('class="panel-ui"',html)
-        self.assertIn("/static/panel.css?v=0811",html)
+        self.assertIn("/static/panel.css?v=0846",html)
         self.assertIn("membership-orbit",html)
         for label in ("dashuser","Bronze","<strong>6</strong>","days remaining"):
             self.assertIn(label,html)
@@ -257,7 +257,7 @@ class PortalTest(unittest.TestCase):
             with self.client.get("/subscriptions?lang="+lang,base_url=self.base) as response:
                 self.assertEqual(response.status_code,200)
                 html=response.get_data(as_text=True)
-                self.assertIn("/static/velocity.css?v=0833",html)
+                self.assertIn("/static/velocity.css?v=0846",html)
                 self.assertIn("/static/subscription-store.css?v=0837",html)
                 self.assertIn("premium-store-header",html)
                 self.assertIn("rank-quota",html)
@@ -275,15 +275,6 @@ class PortalTest(unittest.TestCase):
                         self.assertEqual(asset.data[:4],b"RIFF")
                         self.assertEqual(asset.data[8:12],b"WEBP")
                         self.assertLess(len(asset.data),6000)
-            with self.client.get("/audience?lang="+lang,base_url=self.base) as response:
-                self.assertEqual(response.status_code,200)
-                html=response.get_data(as_text=True)
-                for value in ("https://kick.com/settings/developer","https://dev.twitch.tv/console/apps/create","https://console.cloud.google.com/apis/library/youtube.googleapis.com","https://console.cloud.google.com/apis/credentials","https://obsproject.com/download"):
-                    self.assertIn(value,html)
-                self.assertLess(html.index('id="audience-setup"'),html.index('id="audience-add"'))
-                self.assertIn('name="kick_secret" type="password"',html)
-                self.assertIn("Custom Browser Docks",html)
-                self.assertIn("/api/audience/kick-webhook",html)
             with self.client.get("/?lang="+lang,base_url=self.base) as response:
                 html=response.get_data(as_text=True)
                 self.assertIn("/static/media-usage.css",html)
@@ -291,7 +282,7 @@ class PortalTest(unittest.TestCase):
                 self.assertNotIn("/static/hls.min.js",html)
 
     def test_static_cache_only(self):
-        with self.client.get("/static/portal.css?v=0828",base_url=self.base) as r:
+        with self.client.get("/static/portal.css?v=0846",base_url=self.base) as r:
             self.assertEqual(r.status_code,200)
             self.assertIn("public",r.headers["Cache-Control"])
             self.assertIn("max-age=604800",r.headers["Cache-Control"])
@@ -303,8 +294,8 @@ class PortalTest(unittest.TestCase):
         with connect() as db:
             for username,role in (("navcustomer","user"),("navadmin","admin")):
                 db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created,role) VALUES (?,?,?,?,?,?,?,?)",(username,"A","B","2000-01-01",username+"@example.com",PH.hash("test-user-password"),1,role))
-        expected_user=["home","servers","user_destinations","my_stream","audience","subscriptions","traffic_shop","telegram_link","transactions","profile"]
-        expected_admin=["home","servers","destinations","telegram_link","transactions","billing_admin","traffic_admin","profile","stream","audience","subscription_admin"]
+        expected_user=["home","servers","user_destinations","my_stream","subscriptions","traffic_shop","telegram_link","transactions","profile"]
+        expected_admin=["home","servers","destinations","telegram_link","transactions","billing_admin","traffic_admin","profile","stream","subscription_admin"]
         for username,password,expected in (("navcustomer","test-user-password",expected_user),("navadmin","test-user-password",expected_admin),("Darvish","test-admin-secret",expected_admin+["user_directory","telegram_settings"])):
             self.client=app.test_client()
             self.assertEqual(self.sign_in(username,password).status_code,303)
@@ -325,7 +316,7 @@ class PortalTest(unittest.TestCase):
                         self.assertNotIn('id="workspace-clock"',page_html)
                         self.assertIn('class="page-title-sr"',page_html)
                         self.assertIn('id="menu"',page_html)
-                        self.assertIn('/static/precision.css?v=0823',page_html)
+                        self.assertIn('/static/precision.css?v=0846',page_html)
             if username=="navcustomer":
                 for path in ("/my-stream","/my-destinations","/profile","/transactions"):
                     self.assertEqual(self.client.get(path,base_url=self.base).status_code,200)
@@ -341,7 +332,7 @@ class PortalTest(unittest.TestCase):
             r=self.client.get("/login?lang="+lang,base_url=self.base)
             self.assertEqual(r.status_code,200)
             html=r.get_data(as_text=True)
-            self.assertIn("/static/typography.css?v=0837",html)
+            self.assertIn("/static/typography.css?v=0846",html)
             self.assertIn('/static/fonts/'+font+'?v=088',html)
             self.assertNotIn("iranian-sans.ttf",html)
         for font in ("noto-sans-arabic-arabic-wght-normal.woff2","noto-sans-arabic-latin-wght-normal.woff2","noto-sans-latin-wght-normal.woff2"):
@@ -349,7 +340,7 @@ class PortalTest(unittest.TestCase):
                 self.assertEqual(r.status_code,200)
                 self.assertEqual(r.data[:4],b"wOF2")
                 self.assertIn("public",r.headers["Cache-Control"])
-        with self.client.get("/static/typography.css?v=0837",base_url=self.base) as r:
+        with self.client.get("/static/typography.css?v=0846",base_url=self.base) as r:
             self.assertEqual(r.status_code,200)
             css=r.get_data(as_text=True)
         import re
@@ -364,27 +355,22 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         profile=self.client.get("/profile",base_url=self.base).get_data(as_text=True)
         self.assertNotIn("/admin/appearance/font",profile)
-        self.assertIn("/static/typography.css?v=0837",profile)
-    def test_audience_and_extension_permissions(self):
+        self.assertIn("/static/typography.css?v=0846",profile)
+    def test_extension_permissions(self):
         import secrets,time
-        from audience import init_audience
         from billing import extend_subscriptions
         with connect() as db:
-            for username in ("audienceone","audiencetwo"):
+            for username in ("extensionone","extensiontwo"):
                 db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",(username,"A","B","2000-01-01",username+"@example.com",PH.hash("test-user-password"),1))
-            one=db.execute("SELECT id FROM users WHERE username='audienceone'").fetchone()[0]
-            two=db.execute("SELECT id FROM users WHERE username='audiencetwo'").fetchone()[0]
-            db.execute("INSERT OR IGNORE INTO audience_channels(user_id,platform,channel) VALUES (?,'youtube','abcdefghijk')",(two,))
-            cid=db.execute("SELECT id FROM audience_channels WHERE user_id=?",(two,)).fetchone()[0]
-        self.assertEqual(self.sign_in("audienceone","test-user-password").status_code,303)
+            one=db.execute("SELECT id FROM users WHERE username='extensionone'").fetchone()[0]
+            two=db.execute("SELECT id FROM users WHERE username='extensiontwo'").fetchone()[0]
+        self.assertEqual(self.sign_in("extensionone","test-user-password").status_code,303)
         self.assertEqual(self.client.get("/admin/subscriptions",base_url=self.base).status_code,403)
-        self.assertEqual(self.client.get("/api/audience/"+str(cid),base_url=self.base).status_code,404)
-        self.assertEqual(self.client.get("/audience",base_url=self.base).status_code,200)
         with connect() as db:
             with self.assertRaises(PermissionError):extend_subscriptions(db,one,"single",two,5,secrets.token_urlsafe(24),"bronze")
         self.client=app.test_client()
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
-        self.assertEqual(self.client.get("/admin/subscriptions?q=audiencetwo",base_url=self.base).status_code,200)
+        self.assertEqual(self.client.get("/admin/subscriptions?q=extensiontwo",base_url=self.base).status_code,200)
         with connect() as db:
             token=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
             db.execute("UPDATE users SET plan='bronze',subscription_start=?,subscription_end=? WHERE id=?",(int(time.time())-10,int(time.time())+86400,two))
@@ -454,22 +440,22 @@ class PortalTest(unittest.TestCase):
                     self.assertIn("Gold" if lang=="en" else "طلایی",html)
                     self.assertNotIn("sidebarexpired@example.com",html)
     def test_aurora_panel_styles(self):
-        with self.client.get("/static/panel.css?v=0811",base_url=self.base) as r:
+        with self.client.get("/static/panel.css?v=0846",base_url=self.base) as r:
             self.assertEqual(r.status_code,200)
             self.assertIn(".panel-ui",r.get_data(as_text=True))
             self.assertIn("public",r.headers["Cache-Control"])
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         for lang in ("fa","en"):
-            for path in ("/","/servers","/manage/stream","/manage/destinations","/audience","/admin/subscriptions","/admin/billing","/admin/users","/admin/telegram","/transactions","/telegram","/profile"):
+            for path in ("/","/servers","/manage/stream","/manage/destinations","/admin/subscriptions","/admin/billing","/admin/users","/admin/telegram","/transactions","/telegram","/profile"):
                 with self.subTest(path=path,lang=lang):
                     r=self.client.get(path+"?lang="+lang,base_url=self.base)
                     self.assertEqual(r.status_code,200)
                     html=r.get_data(as_text=True)
                     self.assertIn('class="panel-ui"',html)
-                    self.assertIn("/static/panel.css?v=0811",html)
+                    self.assertIn("/static/panel.css?v=0846",html)
                     self.assertIn('id="panel-sidebar"',html)
                     self.assertIn('class="sidebar-profile"',html)
-                    self.assertIn('/static/precision.css?v=0823',html)
+                    self.assertIn('/static/precision.css?v=0846',html)
                     self.assertNotIn('class="workspace-topbar"',html)
                     self.assertNotIn('id="workspace-clock"',html)
                     self.assertNotIn('/static/precision.js',html)
@@ -652,212 +638,60 @@ class PortalTest(unittest.TestCase):
             db.execute("UPDATE users SET subscription_end=? WHERE id=?",(now-1,uid))
         self.assertEqual(self.client.post(path,base_url=self.base,data=data).status_code,403)
         with connect() as db:db.execute("DELETE FROM cluster_destinations WHERE id IN (?,?)",(i,other_id))
-    def test_verified_combined_obs_dock(self):
-        from unittest.mock import patch
-        from app import BOX
-        import time
-        with connect() as db:
-            for username in ("dockone","docktwo"):
-                db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",(username,"A","B","2000-01-01",username+"@example.com",PH.hash("test-user-password"),1))
-            uid,other=[db.execute("SELECT id FROM users WHERE username=?",(u,)).fetchone()[0] for u in ("dockone","docktwo")]
-            cid=db.execute("INSERT INTO audience_channels(user_id,platform,channel) VALUES (?,'kick','dock-test')",(uid,)).lastrowid
-            other_cid=db.execute("INSERT INTO audience_channels(user_id,platform,channel) VALUES (?,'kick','other-dock')",(other,)).lastrowid
-        self.assertEqual(self.sign_in("dockone","test-user-password").status_code,303)
-        with connect() as db:
-            csrf=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
-        path="/audience/"+str(cid)+"/dock"
-        self.assertEqual(self.client.post(path,base_url=self.base,data={"csrf":"wrong","action":"verify"}).status_code,403)
-        self.assertEqual(self.client.post("/audience/"+str(other_cid)+"/dock",base_url=self.base,data={"csrf":csrf,"action":"verify"}).status_code,404)
-        failure=self.client.post(path,base_url=self.base,data={"csrf":csrf,"action":"verify"})
-        self.assertIn("dock_credentials",failure.location)
-        self.assertEqual(self.client.get(failure.location,base_url=self.base).status_code,200)
-        with connect() as db:
-            self.assertIsNone(db.execute("SELECT 1 FROM audience_docks WHERE channel_id=?",(cid,)).fetchone())
-            db.execute("DELETE FROM audience_dock_attempts WHERE user_id=?",(uid,))
-            for k,v in (("kick_client","test-client"),("kick_secret","hidden-test-secret")):
-                db.execute("INSERT INTO audience_credentials VALUES (?,?,?)",(uid,k,BOX.encrypt(v.encode())))
-        from audience import DockVerificationError
+    def test_retired_audience_is_removed_and_migration_is_idempotent(self):
+        import json,time,uuid
+        from app import remove_retired_audience
         from diagnostics import LOCAL
-        with patch("audience.verify_dock_channel",side_effect=DockVerificationError("subscription_create","authentication",403)),patch.object(LOCAL,"add") as log:
-            response=self.client.post(path,base_url=self.base,headers={"Accept":"application/json"},data={"csrf":csrf,"action":"verify"})
-            self.assertEqual(response.status_code,400)
-            self.assertEqual(response.json["error"],"dock_blocked")
-            log.assert_called_once_with("audience_verification_failed",platform="kick",reason="authentication",api_stage="subscription_create",status=403)
-        with connect() as db:db.execute("DELETE FROM audience_dock_attempts WHERE user_id=?",(uid,))
-        with patch("audience.verify_dock_channel",return_value=(123,"subscription-test")) as verify:
-            result=self.client.post(path,base_url=self.base,data={"csrf":csrf,"action":"verify"})
-            self.assertIn("dock_ready",result.location)
-            verify.assert_called_once_with("kick","dock-test",{"kick_client":"test-client","kick_secret":"hidden-test-secret"})
+        # Simulate the legacy schema with foreign keys enabled and actual stored data.
         with connect() as db:
-            token=BOX.decrypt(db.execute("SELECT token FROM audience_docks WHERE channel_id=?",(cid,)).fetchone()[0]).decode()
-        guest=app.test_client()
-        dock="/obs/dock/"+token
-        status="/api/obs/dock/"+token
-        messages=status+"/messages"
-        response=guest.get(dock,base_url=self.base)
-        self.assertEqual(response.status_code,200)
-        self.assertIn("no-store",response.headers["Cache-Control"])
-        html=response.get_data(as_text=True)
-        self.assertIn('id="dock-chat"',html)
-        chat_only=dock+"/chat"
-        self.assertIn('id="dock-count"',html)
-        for lang in ("fa","en"):
-            panel=self.client.get("/audience?lang="+lang,base_url=self.base)
-            self.assertEqual(panel.status_code,200)
-            self.assertIn("frame-src 'self'",panel.headers["Content-Security-Policy"])
-            self.assertIn('data-chat="'+chat_only+"?lang="+lang+'"',panel.get_data(as_text=True))
-            self.assertIn(self.base.rstrip("/")+chat_only,panel.get_data(as_text=True))
-            for url in (chat_only,chat_only+"/"):
-                resp=guest.get(url+"?lang="+lang,base_url=self.base)
-                self.assertEqual(resp.status_code,200)
-                self.assertIn("frame-ancestors 'self'",resp.headers["Content-Security-Policy"])
-                self.assertEqual(resp.headers["Referrer-Policy"],"no-referrer")
-                self.assertIn("no-store",resp.headers["Cache-Control"])
-                body=resp.get_data(as_text=True)
-                self.assertIn('data-chat-only="1"',body)
-                self.assertIn('id="dock-chat"',body)
-                self.assertNotIn('id="dock-count"',body)
-                self.assertNotIn("hidden-test-secret",body)
-        self.assertEqual(guest.get("/obs/dock/invalid/chat",base_url=self.base).status_code,404)
-        self.assertEqual(guest.get("/api/obs/dock/invalid/messages",base_url=self.base).json["error"],"dock_link_invalid")
-        self.assertEqual(guest.get("/api/obs/malformed",base_url=self.base).status_code,404)
-        self.assertNotIn("hidden-test-secret",html)
-        self.assertEqual(guest.get("/api/status",base_url=self.base).status_code,401)
-        with patch("audience.measure",return_value={"state":"live","viewers":23}):
-            self.assertEqual(guest.get(status,base_url=self.base).json["viewers"],23)
-        hook="/api/audience/kick-webhook"
-        headers={"Kick-Event-Type":"chat.message.sent","Kick-Event-Version":"1","Kick-Event-Subscription-Id":"subscription-test"}
-        event={"broadcaster":{"user_id":123,"channel_slug":"dock-test"},"message_id":"message-test","sender":{"username":"viewer"},"content":"<script>test</script>"}
-        with patch("audience.verify_kick_event",return_value=False):
-            self.assertEqual(guest.post(hook,base_url=self.base,headers=headers,json=event).status_code,403)
-        self.assertEqual(guest.get(messages,base_url=self.base).json["messages"],[])
-        with patch("audience.verify_kick_event",return_value=True):
-            for _ in range(2):
-                self.assertEqual(guest.post(hook,base_url=self.base,headers=headers,json=event).status_code,204)
-            wrong={**event,"message_id":"wrong-message","broadcaster":{"user_id":124,"channel_slug":"dock-test"}}
-            self.assertEqual(guest.post(hook,base_url=self.base,headers=headers,json=wrong).status_code,204)
-        result=guest.get(messages,base_url=self.base).json["messages"]
-        self.assertEqual(len(result),1)
-        self.assertEqual(result[0]["content"],"<script>test</script>")
-        self.assertEqual(self.client.post(path,base_url=self.base,data={"csrf":csrf,"action":"revoke"}).status_code,303)
-        for url in (dock,status,messages,chat_only,chat_only+"/"):
-            self.assertEqual(guest.get(url,base_url=self.base).status_code,404)
+            owner=db.execute("SELECT id FROM users WHERE role='owner'").fetchone()[0]
+            db.execute("CREATE TABLE audience_channels(id INTEGER PRIMARY KEY,user_id INTEGER REFERENCES users(id),channel TEXT)")
+            db.execute("CREATE TABLE audience_docks(channel_id INTEGER PRIMARY KEY REFERENCES audience_channels(id) ON DELETE CASCADE,token BLOB)")
+            db.execute("CREATE TABLE audience_dock_messages(channel_id INTEGER REFERENCES audience_docks(channel_id) ON DELETE CASCADE,content TEXT)")
+            db.execute("CREATE TABLE audience_shared_docks(channel_id INTEGER REFERENCES audience_docks(channel_id) ON DELETE CASCADE)")
+            db.execute("CREATE TABLE audience_overlays(channel_id INTEGER REFERENCES audience_channels(id) ON DELETE CASCADE,token BLOB)")
+            db.execute("CREATE TABLE audience_credentials(user_id INTEGER REFERENCES users(id),value BLOB)")
+            db.execute("CREATE TABLE audience_dock_attempts(user_id INTEGER REFERENCES users(id))")
+            db.execute("CREATE TABLE audience_shared_kick(secret BLOB)")
+            db.execute("INSERT INTO audience_channels VALUES (1,?,'legacy')",(owner,))
+            db.execute("INSERT INTO audience_docks VALUES (1,?)",(b"private",))
+            db.execute("INSERT INTO audience_dock_messages VALUES (1,'legacy chat')")
+            db.execute("INSERT INTO audience_shared_docks VALUES (1)")
+            db.execute("INSERT INTO audience_overlays VALUES (1,?)",(b"private",))
+            db.execute("INSERT INTO audience_credentials VALUES (?,?)",(owner,b"secret"))
+            db.execute("INSERT INTO audience_dock_attempts VALUES (?)",(owner,))
+            db.execute("INSERT INTO audience_shared_kick VALUES (?)",(b"secret",))
+            now=int(time.time())
+            ids=[uuid.uuid4().hex,uuid.uuid4().hex]
+            for eid,kind in zip(ids,("audience_verification_failed","relay_failed")):
+                db.execute("INSERT INTO operational_events(node_id,event_id,occurred,received,payload) VALUES (0,?,?,?,?)",(eid,now,now,json.dumps({"id":eid,"kind":kind,"at":now})))
+            before={table:db.execute("SELECT count(*) FROM "+table).fetchone()[0] for table in ("users","destinations","nodes")}
+        init_db()
+        init_db()
         with connect() as db:
-            self.assertEqual(db.execute("SELECT count(*) FROM audience_dock_messages WHERE channel_id=?",(cid,)).fetchone()[0],0)
-
-    def test_managed_kick_popout_shared_credentials_and_revocation(self):
-        from unittest.mock import patch
-        from app import BOX
-        import secrets,time
-        from audience import effective_credentials,overlay_digest
-        def csrf(client):
-            with connect() as db:
-                return db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(client.get_cookie("dr_session").value),)).fetchone()[0]
-        self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
-        owner=self.client
-        route="/audience/shared-kick"
-        secret="shared-test-secret"
-        self.assertEqual(owner.post(route,base_url=self.base,data={"csrf":"wrong","enabled":"1"}).status_code,403)
-        self.assertEqual(owner.post(route,base_url=self.base,data={"csrf":csrf(owner),"kick_client":"shared-client","kick_secret":secret,"enabled":"1"}).status_code,303)
-        def cleanup():
-            with connect() as db:
-                db.execute("DELETE FROM audience_docks WHERE channel_id IN (SELECT channel_id FROM audience_shared_docks)")
-                db.execute("DELETE FROM audience_shared_kick")
-        self.addCleanup(cleanup)
-        with connect() as db:
-            self.assertNotEqual(db.execute("SELECT secret FROM audience_shared_kick").fetchone()[0],secret.encode())
-            for name in ("managedkickone","managedkicktwo"):
-                db.execute("INSERT INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",(name,"A","B","2000-01-01",name+"@example.com",PH.hash("test-user-password"),1))
-        guests=[];ids=[];tokens=[];clients=[]
-        for name in ("managedkickone","managedkicktwo"):
+            self.assertEqual(db.execute("SELECT name FROM sqlite_master WHERE name LIKE 'audience_%'").fetchall(),[])
+            self.assertIsNone(db.execute("SELECT 1 FROM operational_events WHERE event_id=?",(ids[0],)).fetchone())
+            self.assertIsNotNone(db.execute("SELECT 1 FROM operational_events WHERE event_id=?",(ids[1],)).fetchone())
+            self.assertEqual(before,{table:db.execute("SELECT count(*) FROM "+table).fetchone()[0] for table in before})
+            db.execute("DELETE FROM operational_events WHERE event_id=?",(ids[1],))
+            db.execute("INSERT INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",("retiredqa","A","B","2000-01-01","retiredqa@example.com",PH.hash("test-user-password"),1))
+        paths=("/audience","/api/audience/1","/obs/dock/example","/api/obs/dock/example/messages","/obs/viewers/example","/api/obs/viewers/example","/obs/chat/example","/static/audience.js","/static/obs-dock.js","/static/obs-dock.css","/static/obs.js","/static/obs.css")
+        for username,password in ((None,None),("Darvish","test-admin-secret"),("retiredqa","test-user-password")):
             self.client=app.test_client()
-            self.assertEqual(self.sign_in(name,"test-user-password").status_code,303)
-            clients.append(self.client)
-            self.assertEqual(self.client.post(route,base_url=self.base,data={"csrf":csrf(self.client),"enabled":"1"}).status_code,403)
-            with patch("audience.verify_dock_channel",return_value=(123,"managed-sub")) as verify:
-                response=self.client.post("/audience/add",base_url=self.base,data={"csrf":csrf(self.client),"url":"https://kick.com/popout/darviishh/chat"})
-                self.assertIn("dock_ready",response.location)
-                verify.assert_called_once_with("kick","darviishh",{"kick_client":"shared-client","kick_secret":secret})
-            with connect() as db:
-                row=db.execute("SELECT c.id,c.user_id,d.token FROM audience_channels c JOIN users u ON u.id=c.user_id JOIN audience_docks d ON d.channel_id=c.id WHERE u.username=?",(name,)).fetchone()
-                ids.append(row["id"])
-                tokens.append(BOX.decrypt(row["token"]).decode())
-                self.assertEqual(effective_credentials(db,row["user_id"],"kick")[0],"shared")
-                self.assertEqual(db.execute("SELECT count(*) FROM audience_credentials WHERE user_id=?",(row["user_id"],)).fetchone()[0],0)
-            for lang in ("fa","en"):
-                page=self.client.get("/audience?lang="+lang,base_url=self.base).get_data(as_text=True)
-                self.assertNotIn(secret,page)
-                self.assertNotIn("shared-client",page)
-                self.assertNotIn('id="managed-kick"',page)
-                self.assertIn("/obs/dock/"+tokens[-1],page)
-            guest=app.test_client();guests.append(guest)
-            page=guest.get("/obs/dock/"+tokens[-1],base_url=self.base)
-            self.assertEqual(page.status_code,200)
-            self.assertNotIn("kick.com",page.get_data(as_text=True))
-            self.assertIn('id="dock-count"',page.get_data(as_text=True))
-            with patch("audience.measure",return_value={"state":"live","viewers":37}) as measure:
-                self.assertEqual(guest.get("/api/obs/dock/"+tokens[-1],base_url=self.base).json["viewers"],37)
-                measure.assert_called_once_with("kick","darviishh",{"kick_client":"shared-client","kick_secret":secret})
-        self.assertNotEqual(tokens[0],tokens[1])
-        headers={"Kick-Event-Type":"chat.message.sent","Kick-Event-Version":"1","Kick-Event-Subscription-Id":"managed-sub"}
-        event={"broadcaster":{"user_id":123,"channel_slug":"darviishh"},"message_id":"managed-msg","sender":{"username":"viewer"},"content":"hi"}
-        with patch("audience.verify_kick_event",return_value=True):
-            self.assertEqual(guests[0].post("/api/audience/kick-webhook",base_url=self.base,headers=headers,json=event).status_code,204)
-        for guest,token in zip(guests,tokens):
-            self.assertEqual(guest.get("/api/obs/dock/"+token+"/messages",base_url=self.base).json["messages"][0]["content"],"hi")
-        self.assertEqual(clients[0].post("/audience/"+str(ids[0])+"/dock",base_url=self.base,data={"csrf":csrf(clients[0]),"action":"revoke"}).status_code,303)
-        self.assertEqual(guests[0].get("/obs/dock/"+tokens[0],base_url=self.base).status_code,404)
-        self.assertEqual(guests[1].get("/obs/dock/"+tokens[1],base_url=self.base).status_code,200)
-        # A personal credential set remains independent of the shared app.
-        with connect() as db:
-            uid=db.execute("SELECT user_id FROM audience_channels WHERE id=?",(ids[0],)).fetchone()[0]
-            db.executemany("INSERT INTO audience_credentials VALUES (?,?,?)",[(uid,"kick_client",BOX.encrypt(b"own-client")),(uid,"kick_secret",BOX.encrypt(b"own-secret"))])
-            self.assertEqual(effective_credentials(db,uid,"kick")[0],"own")
-            own=secrets.token_urlsafe(32)
-            db.execute("INSERT INTO audience_docks VALUES (?,?,?,?,?,?)",(ids[0],overlay_digest(own),BOX.encrypt(own.encode()),int(time.time()),123,"personal-sub"))
-        self.assertEqual(owner.post(route,base_url=self.base,data={"csrf":csrf(owner)}).status_code,303)
-        self.assertEqual(guests[1].get("/obs/dock/"+tokens[1],base_url=self.base).status_code,404)
-        self.assertEqual(guests[0].get("/obs/dock/"+own,base_url=self.base).status_code,200)
+            if username:self.assertEqual(self.sign_in(username,password).status_code,303)
+            for path in paths:self.assertEqual(self.client.get(path,base_url=self.base).status_code,404,path)
+            for path in ("/audience/add","/audience/shared-kick","/api/audience/kick-webhook"):
+                self.assertEqual(self.client.post(path,base_url=self.base).status_code,404,path)
+            if username:
+                for lang in ("fa","en"):
+                    home=self.client.get("/?lang="+lang,base_url=self.base)
+                    self.assertEqual(home.status_code,200)
+                    html=home.get_data(as_text=True)
+                    self.assertNotIn('href="/audience"',html)
+                    self.assertNotIn("چت و بینندگان",html)
+                    self.assertNotIn("Chat &amp; viewers",html)
+                    self.assertIn("frame-ancestors 'none'",home.headers["Content-Security-Policy"])
 
-    def test_kick_developer_shortcut_both_roles(self):
-        with connect() as db:
-            db.execute("INSERT INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",("kickguideqa","A","B","2000-01-01","kickguideqa@example.com",PH.hash("test-user-password"),1))
-        for username,password,expected in (("Darvish","test-admin-secret",2),("kickguideqa","test-user-password",1)):
-            self.client=app.test_client()
-            self.assertEqual(self.sign_in(username,password).status_code,303)
-            for lang in ("fa","en"):
-                result=self.client.get("/audience?lang="+lang,base_url=self.base)
-                self.assertEqual(result.status_code,200)
-                # The exact direct link is identical in each localized role.
-                html=result.get_data(as_text=True)
-                self.assertEqual(html.count('data-kick-create href="https://kick.com/settings/developer" target="_blank" rel="noopener noreferrer"'),expected)
-                self.assertEqual(html.count('href="https://docs.kick.com/getting-started/kick-apps-setup"'),expected)
-                self.assertIn("2FA",html)
-
-    def test_obs_viewer_link(self):
-        from unittest.mock import patch
-        from app import BOX
-        import re
-        self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
-        with connect() as db:
-            uid=db.execute("SELECT id FROM users WHERE role='owner'").fetchone()[0]
-            csrf=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
-            db.execute("INSERT OR IGNORE INTO audience_channels(user_id,platform,channel) VALUES (?,'kick','obs-test')",(uid,))
-            cid=db.execute("SELECT id FROM audience_channels WHERE user_id=? AND channel='obs-test'",(uid,)).fetchone()[0]
-        path="/audience/"+str(cid)+"/overlay"
-        self.assertEqual(self.client.post(path,base_url=self.base,data={"csrf":"wrong"}).status_code,403)
-        self.assertEqual(self.client.post(path,base_url=self.base,data={"csrf":csrf,"action":"generate"}).status_code,303)
-        with connect() as db:
-            token=BOX.decrypt(db.execute("SELECT token FROM audience_overlays WHERE channel_id=?",(cid,)).fetchone()[0]).decode()
-        guest=app.test_client()
-        self.assertEqual(guest.get("/obs/viewers/"+token,base_url=self.base).status_code,200)
-        self.assertEqual(guest.get("/obs/chat/"+token,base_url=self.base).status_code,404)
-        with patch("audience.measure",return_value={"state":"live","viewers":23}):
-            r=guest.get("/api/obs/viewers/"+token,base_url=self.base)
-            self.assertEqual(r.json["viewers"],23)
-        self.assertEqual(self.client.post(path,base_url=self.base,data={"csrf":csrf,"action":"revoke"}).status_code,303)
-        self.assertEqual(guest.get("/api/obs/viewers/"+token,base_url=self.base).status_code,404)
-        with connect() as db:db.execute("DELETE FROM audience_channels WHERE id=?",(cid,))
     def test_guest_and_owner(self):
         self.assertEqual(self.client.get("/",base_url=self.base).status_code,302)
         self.assertEqual(self.client.get("/api/status",base_url=self.base).status_code,401)

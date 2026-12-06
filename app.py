@@ -25,7 +25,6 @@ from traffic_stats import admin_input, admin_output
 from portal import init_portal, install_portal
 from cluster import init_cluster, install_cluster, aparat_target, AparatTargetError
 from billing import init_billing, install_billing
-from audience import init_audience, install_audience
 from telegram_payments import init_telegram, install_telegram
 from flask import g
 
@@ -68,14 +67,30 @@ def connect():
     finally:
         db.close()
 
+def remove_retired_audience(db):
+    """One-way, idempotent retirement; never touch streaming destination credentials."""
+    previous=db.execute("PRAGMA secure_delete").fetchone()[0]
+    db.execute("PRAGMA secure_delete=ON")
+    try:
+        # Child tables first for databases with foreign_keys=ON.
+        for table in ("audience_dock_messages","audience_shared_docks","audience_docks",
+                      "audience_overlays","audience_dock_attempts","audience_credentials",
+                      "audience_shared_kick","audience_channels"):
+            db.execute("DROP TABLE IF EXISTS "+table)
+        db.execute("""DELETE FROM operational_events
+                      WHERE CASE WHEN json_valid(payload) THEN json_extract(payload,'$.kind') END
+                            ='audience_verification_failed'""")
+    finally:
+        db.execute("PRAGMA secure_delete="+str(int(previous)))
+
 def init_db():
     with connect() as db:
         db.execute('PRAGMA journal_mode=WAL')
         init_portal(db, PASSWORD)
         init_billing(db)
-        init_audience(db)
         init_cluster(db)
         init_telegram(db)
+        remove_retired_audience(db)
         db.execute("CREATE TABLE IF NOT EXISTS destinations (id INTEGER PRIMARY KEY, name TEXT NOT NULL, target BLOB NOT NULL, enabled INTEGER NOT NULL DEFAULT 0)")
         columns = {r["name"] for r in db.execute("PRAGMA table_info(destinations)")}
         if "platform" not in columns:
@@ -230,7 +245,6 @@ install_portal(app, connect, BOX, PASSWORD, CSRF)
 install_cluster(app, connect, BOX)
 install_billing(app, connect)
 install_telegram(app, connect, BOX)
-install_audience(app, connect, BOX)
 from error_notices import install_errors, form_failure
 install_errors(app)
 
@@ -265,13 +279,6 @@ def headers(response):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
-    if request.endpoint in ("audience","obs_chat","obs_dock"):
-        response.headers["Content-Security-Policy"] += "; frame-src https://www.youtube.com https://www.twitch.tv"
-    if request.endpoint=="audience":
-        response.headers["Content-Security-Policy"]=response.headers["Content-Security-Policy"].replace("frame-src https:","frame-src 'self' https:",1)
-    if request.endpoint=="obs_dock_chat":
-        # Only the read-only chat document may be framed by our own panel.
-        response.headers["Content-Security-Policy"]=response.headers["Content-Security-Policy"].replace("frame-ancestors 'none'","frame-ancestors 'self'")
     return response
 
 @app.get("/api/status")

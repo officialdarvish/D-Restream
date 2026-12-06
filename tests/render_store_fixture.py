@@ -25,22 +25,6 @@ def main():
                 r=t.client.get(route+"?lang="+lang,base_url=t.base)
                 assert r.status_code==200,(name,tier,lang,r.status_code)
                 (out/(name+"-"+tier+"-"+lang+".html")).write_text(r.get_data(as_text=True),encoding="utf-8")
-    # Real verified Kick dock and panel HTML for the browser test.
-    from app import BOX
-    from audience import overlay_digest
-    token="K"*43
-    with connect() as db:
-        cid=db.execute("INSERT INTO audience_channels(user_id,platform,channel) VALUES (?,'kick','layout-kick')",(uid,)).lastrowid
-        db.execute("INSERT INTO audience_docks VALUES (?,?,?,?,?,?)",(cid,overlay_digest(token),BOX.encrypt(token.encode()),now,123,"layout-sub"))
-    for lang in ("fa","en"):
-        panel=t.client.get("/audience?lang="+lang,base_url=t.base)
-        chat=app.test_client().get("/obs/dock/"+token+"/chat?lang="+lang,base_url=t.base)
-        assert panel.status_code==chat.status_code==200
-        (out/("audience-"+lang+".html")).write_text(panel.get_data(as_text=True),encoding="utf-8")
-        (out/("kick-chat-"+lang+".html")).write_text(chat.get_data(as_text=True),encoding="utf-8")
-        combined=app.test_client().get("/obs/dock/"+token+"?lang="+lang,base_url=t.base)
-        assert combined.status_code==200
-        (out/("kick-combined-"+lang+".html")).write_text(combined.get_data(as_text=True),encoding="utf-8")
     for lang in ("fa","en"):
         guest=app.test_client()
         guest.get("/login?lang="+lang,base_url=t.base)
@@ -60,9 +44,6 @@ def main():
     t.client=app.test_client()
     assert t.sign_in("Darvish","test-admin-secret").status_code==303
     for lang in ("fa","en"):
-        audience=t.client.get("/audience?lang="+lang,base_url=t.base)
-        assert audience.status_code==200
-        (out/("audience-owner-"+lang+".html")).write_text(audience.get_data(as_text=True),encoding="utf-8")
         r=t.client.get("/admin/traffic?lang="+lang,base_url=t.base)
         assert r.status_code==200
         (out/("traffic-admin-"+lang+".html")).write_text(r.get_data(as_text=True),encoding="utf-8")

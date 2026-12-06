@@ -180,69 +180,6 @@ def main():
                 assert not any(0x660<=ord(c)<=0x669 or 0x6f0<=ord(c)<=0x6f9 for c in page.locator(".tm-admin").inner_text()),(lang,width)
                 count+=1
         print("PASS: traffic administration in both languages and five viewport sizes")
-        # Exercise the real chat-only UI without upstream network or a login cookie.
-        from pathlib import Path
-        import time
-        token="K"*43
-        messages_path="/api/obs/dock/"+token+"/messages"
-        for lang in ("fa","en"):
-            for width in (320,768):
-                test=browser.new_page(viewport={"width":width,"height":620})
-                errors=[];requests=[];revoked=[False]
-                test.on("pageerror",lambda e:errors.append(str(e)))
-                test.on("request",lambda r:requests.append(r.url))
-                def api(route):
-                    if route.request.url.endswith(messages_path):
-                        if revoked[0]:route.fulfill(status=404,json={"error":"dock_link_invalid"})
-                        else:route.fulfill(json={"messages":[{"event_id":"one","sender":"viewer","content":"<script>safe text</script>","received":int(time.time())}]})
-                    else:route.fulfill(json={"state":"live","viewers":12})
-                test.route("**/api/**",api)
-                def frame_route(route):
-                    route.fulfill(status=200,content_type="text/html; charset=utf-8",body=(Path(sys.argv[1])/("kick-chat-"+lang+".html")).read_text(encoding="utf-8"))
-                test.route("**/obs/dock/"+token+"/chat?*",frame_route)
-                test.goto(f"http://127.0.0.1:{server.server_port}/audience-{lang}.html",wait_until="load")
-                toggle=test.locator("[data-private-chat]")
-                toggle.click()
-                frame=test.frame_locator(".audience-chat iframe")
-                frame.locator(".dock-message p").wait_for()
-                assert frame.locator(".dock-message p").inner_text()=="<script>safe text</script>"
-                assert frame.locator("#dock-count").count()==0
-                assert not any(u.endswith("/api/obs/dock/"+token) for u in requests)
-                assert frame.locator("body").evaluate("(e)=>e.scrollWidth<=e.clientWidth+1")
-                toggle.click()
-                assert test.locator(".audience-chat iframe").count()==0
-                test.goto(f"http://127.0.0.1:{server.server_port}/kick-chat-{lang}.html",wait_until="load")
-                test.locator(".dock-message").wait_for()
-                test.goto(f"http://127.0.0.1:{server.server_port}/kick-combined-{lang}.html",wait_until="load")
-                test.locator(".dock-message").wait_for()
-                test.wait_for_function("document.querySelector('#dock-count').textContent==='12'")
-                assert test.locator("iframe").count()==0
-                assert not any("kick.com" in u for u in requests)
-                assert test.locator("body").evaluate("(e)=>e.scrollWidth<=e.clientWidth+1")
-                count+=1
-                revoked[0]=True
-                test.wait_for_function("document.querySelector('#dock-chat').children.length===0",timeout=10000)
-                assert not errors,errors
-                assert test.locator("#dock-chat-state").inner_text()==("لینک جدید را از پنل بگیرید" if lang=="fa" else "Get a new link from the panel")
-                test.close();count+=1
-        print("PASS: Kick chat-only and embedded panel chat, both languages, revocation and safe text")
-        # Both account roles expose the exact direct developer URL without an external login.
-        for lang in ("fa","en"):
-            for name,expected in (("audience",1),("audience-owner",2)):
-                for width in (320,1280):
-                    page.set_viewport_size({"width":width,"height":900})
-                    page.route("**/api/**",lambda route:route.fulfill(json={"state":"offline","viewers":0}))
-                    page.goto(f"http://127.0.0.1:{server.server_port}/{name}-{lang}.html",wait_until="load")
-                    links=page.locator("[data-kick-create]")
-                    assert links.count()==expected
-                    for link in links.all():
-                        assert link.is_visible()
-                        assert link.get_attribute("href")=="https://kick.com/settings/developer"
-                        assert link.get_attribute("target")=="_blank"
-                        assert "noopener" in link.get_attribute("rel")
-                        assert link.evaluate("(e)=>e.scrollWidth<=e.clientWidth+2")
-                    count+=1
-        print("PASS: direct Kick developer setup links in both roles and languages")
         browser.close()
     server.shutdown()
     print(f"PASS: {count} Chromium layouts, all plan states and both languages")
