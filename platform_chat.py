@@ -87,6 +87,34 @@ class Room:
             self.seen.append(msg["id"])
             self.sequence+=1
             self.messages.append(dict(msg,seq=self.sequence))
+    def consume(self,ws,channel):
+        # Wait for the Pusher protocol handshake before subscribing.
+        started=last_rx=time.monotonic()
+        requested=subscribed=False
+        while self.active():
+            now=time.monotonic()
+            if not subscribed and now-started>20:raise TimeoutError()
+            try:raw=ws.recv(timeout=5)
+            except TimeoutError:
+                if time.monotonic()-last_rx>45:raise TimeoutError()
+                if time.monotonic()-last_rx>20:ws.send('{"event":"pusher:ping","data":{}}')
+                continue
+            frame=json.loads(raw)
+            if not isinstance(frame,dict):continue
+            last_rx=time.monotonic()
+            event=frame.get("event")
+            if event=="pusher:connection_established" and not requested:
+                ws.send(json.dumps({"event":"pusher:subscribe","data":{"auth":"","channel":channel}}))
+                requested=True
+            elif event=="pusher:ping":ws.send('{"event":"pusher:pong","data":{}}')
+            elif event=="pusher:error":raise ValueError()
+            elif requested and event=="pusher_internal:subscription_succeeded" and frame.get("channel")==channel:
+                subscribed=True;self.set_state("connected")
+            elif subscribed:
+                try:msg=decode_message(frame,channel)
+                except (ValueError,TypeError):continue
+                if msg:self.add(msg)
+
     def run(self):
         delay=2
         try:
@@ -97,28 +125,8 @@ class Room:
                     channel="chatrooms."+str(ident)+".v2"
                     with socket_connect(SOCKET,origin="https://kick.com",open_timeout=5,
                         close_timeout=1,max_size=65536,proxy=None) as ws:
-                        ws.send(json.dumps({"event":"pusher:subscribe","data":{"auth":"","channel":channel}}))
-                        subscribed=False
-                        last_rx=time.monotonic()
-                        while self.active():
-                            try:raw=ws.recv(timeout=5)
-                            except TimeoutError:
-                                if time.monotonic()-last_rx>45:raise TimeoutError()
-                                if time.monotonic()-last_rx>20:ws.send('{"event":"pusher:ping","data":{}}')
-                                continue
-                            frame=json.loads(raw)
-                            if not isinstance(frame,dict):continue
-                            last_rx=time.monotonic()
-                            event=frame.get("event")
-                            if event=="pusher:ping":ws.send('{"event":"pusher:pong","data":{}}')
-                            elif event=="pusher:error":raise ValueError()
-                            elif event=="pusher_internal:subscription_succeeded" and frame.get("channel")==channel:
-                                subscribed=True;self.set_state("connected");delay=2
-                            elif subscribed:
-                                try:msg=decode_message(frame,channel)
-                                except (ValueError,TypeError):continue
-                                if msg:self.add(msg)
-                            if not subscribed and time.monotonic()-last_rx>20:raise TimeoutError()
+                        self.consume(ws,channel)
+                        if not self.active():break
                 except urllib.error.HTTPError as error:
                     self.set_state("blocked" if error.code==403 else "not_found" if error.code==404 else "unavailable")
                     delay=max(delay,30)
@@ -126,7 +134,9 @@ class Room:
                     self.set_state("blocked" if error.response.status_code==403 else "unavailable")
                     delay=max(delay,30)
                 except Exception:
-                    self.set_state("unavailable")
+                    with LOCK:
+                        if self.state=="connected":delay=2
+                        self.state="unavailable"
                 until=time.monotonic()+delay
                 while self.active() and time.monotonic()<until:time.sleep(1)
                 delay=min(60,delay*2)

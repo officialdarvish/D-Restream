@@ -41,3 +41,21 @@ class PlatformChatTest(unittest.TestCase):
             self.assertEqual(room_snapshot("overflow")["state"],"busy")
         finally:
             with LOCK:ROOMS.clear()
+
+    def test_pusher_handshake_and_message_flow(self):
+        from unittest.mock import Mock
+        room=Room("demo")
+        channel="chatrooms.123.v2"
+        ws=Mock()
+        ws.recv.side_effect=[json.dumps(f) for f in (
+            {"event":"pusher:connection_established","data":"{}"},
+            {"event":"pusher_internal:subscription_succeeded","channel":channel,"data":"{}"},
+            {"event":"pusher:ping","data":{}},
+            {"event":"App\\Events\\ChatMessageEvent","channel":channel,"data":{"id":"m1","sender":{"username":"viewer"},"content":"hello"}}
+        )]
+        with patch.object(room,"active",side_effect=[True,True,True,True,False]):
+            room.consume(ws,channel)
+        self.assertEqual(room.state,"connected")
+        self.assertEqual(room.messages[0]["content"],"hello")
+        self.assertEqual(json.loads(ws.send.call_args_list[0].args[0]),{"event":"pusher:subscribe","data":{"auth":"","channel":channel}})
+        self.assertEqual(json.loads(ws.send.call_args_list[1].args[0])["event"],"pusher:pong")
