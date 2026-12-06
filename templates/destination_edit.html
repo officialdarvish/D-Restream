@@ -1,10 +1,10 @@
-{% from "ui.html" import icon %}
+{% from "ui.html" import icon,platform %}
 {% macro edit_notice() %}
 {% if request.args.get("edit_notice")=="saved" %}<p class="notice good" role="status">{{ tr("تغییرات مقصد ذخیره شد.","Destination updated.") }}</p>{% elif request.args.get("edit_notice")=="invalid" %}<p class="notice bad" role="alert">{{ tr("پلتفرم یا اطلاعات اتصال معتبر نیست. برای تغییر اتصال یا پلتفرم، آدرس و کلید جدید را با هم وارد کنید.","Invalid platform or connection settings. Enter both the server URL and stream key when changing the connection or platform.") }}</p>{% endif %}
 {% endmacro %}
 {% macro destination_fields(options, selected='', editing=false, admin_create=false) %}
 <div class="destination-fields">
-<label class="destination-field"><span class="destination-field-label">{{ icon("destinations") }}{{ tr("پلتفرم","Platform") }}</span><select name="platform" {% if admin_create %}id="platform"{% endif %} required>{% for value,label in options.items() %}<option value="{{ value }}" {% if value==selected %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label class="destination-field"><span class="destination-field-label">{{ icon("destinations") }}{{ tr("پلتفرم","Platform") }}</span><span class="destination-platform-control"><select name="platform" {% if admin_create %}id="platform"{% endif %} required>{% for value,label in options.items() %}<option value="{{ value }}" {% if value==selected %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><span class="destination-platform-preview" aria-hidden="true">{% for value in options %}<span data-provider="{{ value }}">{{ platform(value) }}</span>{% endfor %}</span></span></label>
 <label class="destination-field"><span class="destination-field-label">{{ icon("server") }}{{ tr("آدرس سرور (Server URL)","Server URL") }}</span><input name="server" {% if admin_create %}id="destination-server"{% endif %} dir="ltr" maxlength="1024" placeholder="rtmps://server/app" autocomplete="off" {% if not editing %}required{% endif %}></label>
 <label class="destination-field"><span class="destination-field-label">{{ icon("lock") }}{{ tr("کلید استریم (Stream Key)","Stream Key") }}</span><input name="key" dir="ltr" type="password" maxlength="1024" autocomplete="new-password" placeholder="{{ tr('کلید محرمانه مقصد','Private stream key') }}" {% if not editing %}required{% endif %}></label>
 </div>

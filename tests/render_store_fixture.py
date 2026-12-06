@@ -25,7 +25,19 @@ def main():
                 r=t.client.get(route+"?lang="+lang,base_url=t.base)
                 assert r.status_code==200,(name,tier,lang,r.status_code)
                 (out/(name+"-"+tier+"-"+lang+".html")).write_text(r.get_data(as_text=True),encoding="utf-8")
-    from app import BOX
+    from app import BOX,PLATFORMS
+    from cluster import CUSTOMER_PLATFORMS
+    with connect() as db:
+        target=BOX.encrypt(b"rtmps://example.com/app/layout-only")
+        for provider,name in CUSTOMER_PLATFORMS.items():
+            db.execute("INSERT INTO cluster_destinations(user_id,platform,target,name,enabled) VALUES (?,?,?,?,0)",(uid,provider,target,name))
+        for provider,name in PLATFORMS.items():
+            db.execute("INSERT INTO destinations(name,platform,target,enabled) VALUES (?,?,?,0)",(name,provider,target))
+    for lang in ("fa","en"):
+        for name,route in (("brand-user-home","/"),("brand-user-destinations","/my-destinations"),("brand-user-telegram","/telegram")):
+            r=t.client.get(route+"?lang="+lang,base_url=t.base)
+            assert r.status_code==200,(name,r.status_code)
+            (out/(name+"-"+lang+".html")).write_text(r.get_data(as_text=True),encoding="utf-8")
     from platform_chat import digest_token
     token="K"*43
     with connect() as db:db.execute("INSERT INTO platform_chat_links(user_id,platform,slug,token_hash,token) VALUES (?,'kick','layout-kick',?,?)",(uid,digest_token(token),BOX.encrypt(token.encode())))
@@ -55,6 +67,10 @@ def main():
     t.client=app.test_client()
     assert t.sign_in("Darvish","test-admin-secret").status_code==303
     for lang in ("fa","en"):
+        for name,route in (("brand-admin-home","/"),("brand-admin-studio","/manage/stream"),("brand-admin-destinations","/manage/destinations"),("brand-admin-telegram","/admin/telegram")):
+            r=t.client.get(route+"?lang="+lang,base_url=t.base)
+            assert r.status_code==200,(name,r.status_code)
+            (out/(name+"-"+lang+".html")).write_text(r.get_data(as_text=True),encoding="utf-8")
         r=t.client.get("/admin/traffic?lang="+lang,base_url=t.base)
         assert r.status_code==200
         (out/("traffic-admin-"+lang+".html")).write_text(r.get_data(as_text=True),encoding="utf-8")

@@ -1,0 +1,14 @@
+/* Shared brand assets: preserve original geometry, color and aspect ratio. */
+.platform-brand-img{display:block;width:24px;height:24px;max-width:100%;max-height:100%;object-fit:contain;flex:none;filter:none;transform:none}
+.platform-symbol .platform-brand-img{width:24px;height:24px}
+.platform-symbol.platform-telelive{--platform-tone:#78c8ff}
+.panel-ui .slot-card .platform-symbol .platform-brand-img{width:20px;height:20px}
+.nav-icon>.platform-brand-img{width:20px;height:20px}
+.ui-emblem>.platform-brand-img{width:24px;height:24px}
+.telegram-hero>.ui-emblem>.platform-brand-img{width:40px;height:40px}
+.pc-provider{display:flex;align-items:center;gap:6px;min-width:0}
+.pc-provider .platform-symbol{width:28px;height:28px}
+.pc-provider .platform-brand-img{width:20px;height:20px}
+.pc-dock-brand{display:none;align-items:center;justify-content:center;flex:none}
+.pc-dock[data-platform=kick] .pc-dock-brand[data-provider=kick],.pc-dock[data-platform=twitch] .pc-dock-brand[data-provider=twitch]{display:inline-flex}
+.pc-dock-brand .platform-brand-img{width:24px;height:24px}

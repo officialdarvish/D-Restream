@@ -526,7 +526,7 @@ class PortalTest(unittest.TestCase):
             html=self.client.get("/manage/destinations?lang=en",base_url=self.base).get_data(as_text=True)
             self.assertIn(path,html)
             self.assertNotIn('name="name"',html)
-            self.assertIn("/static/destination-form.css?v=0830",html)
+            self.assertIn("/static/destination-form.css?v=0848",html)
             self.assertNotIn("old-secret-key",html)
             data={"csrf":csrf,"name":"Renamed","platform":"kick","server":"","key":""}
             self.assertEqual(self.client.post(path,base_url=self.base,data={**data,"csrf":"wrong"}).status_code,403)
@@ -587,7 +587,7 @@ class PortalTest(unittest.TestCase):
         html=self.client.get("/my-destinations?lang=en",base_url=self.base).get_data(as_text=True)
         self.assertIn(path,html);self.assertNotIn("old-secret",html)
         self.assertNotIn('name="name"',html)
-        self.assertIn("/static/destination-form.css?v=0830",html)
+        self.assertIn("/static/destination-form.css?v=0848",html)
         self.assertIn('class="destination-fields"',html)
         self.assertNotIn("/my-stream/destinations/"+str(other_id)+"/edit",html)
         self.assertEqual(self.client.post("/my-stream/destinations/"+str(other_id)+"/edit",base_url=self.base,data=data).status_code,404)

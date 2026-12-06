@@ -1,0 +1,88 @@
+{
+  "kick": {
+    "name": "kick",
+    "ext": "svg",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/6/69/Kick.com_icon_logo.svg",
+    "member": "",
+    "size": "0 0 250 250",
+    "sha256": "397a71880a36b8f1ea89a711153c40c7f9d61e368f1a10ccf296a91024c58290",
+    "bytes": 896,
+    "brand_page": "https://about.kick.com/brand",
+    "provenance": "Brand kit copy archived on Wikimedia Commons"
+  },
+  "twitch": {
+    "name": "twitch",
+    "ext": "svg",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/d/d3/Twitch_Glitch_Logo_Purple.svg",
+    "member": "",
+    "size": "0 0 2400 2800",
+    "sha256": "7d18ac0c4b836855f913d51e88e97cb3cf2e0deabe8b21ef5c744a5dbe40e078",
+    "bytes": 890,
+    "brand_page": "https://brand.twitch.com/",
+    "provenance": "Original Twitch Glitch asset archived on Wikimedia Commons"
+  },
+  "youtube": {
+    "name": "youtube",
+    "ext": "png",
+    "url": "https://www.gstatic.com/youtube/img/branding/youtubeicon/1x/youtube_main_icon_1x_79x55.png",
+    "member": "",
+    "size": [
+      79,
+      55
+    ],
+    "sha256": "968af8ac6d423f1927f4d76d2b5dc81803114a8e7a43602a0a1351e89ae3b865",
+    "bytes": 473,
+    "brand_page": "https://brand.youtube/"
+  },
+  "aparat": {
+    "name": "aparat",
+    "ext": "svg",
+    "url": "https://www.aparat.com/assets/web/ui/img-oVbFOsscTsp6yrCc4bRJTw/logo/aparat-logo--color-white.zip",
+    "member": "aparat-logo--color-white/icon/svg/icon--color-white.svg",
+    "size": "0 0 68.33 68.33",
+    "sha256": "9a5014325e14ac736398d8691acb4226601bc557a44b42ddbd257d278174e743",
+    "bytes": 1118,
+    "brand_page": "https://www.aparat.com/logo"
+  },
+  "telelive": {
+    "name": "telelive",
+    "ext": "png",
+    "url": "https://telelivee.ir/icon/teleliveicon.png",
+    "member": "",
+    "size": [
+      512,
+      512
+    ],
+    "sha256": "c7160aea5839445231b8947f73008c76401d0ae3b521199a0059ce1bf4334209",
+    "bytes": 48031,
+    "transform": "none",
+    "source_sha256": "c7160aea5839445231b8947f73008c76401d0ae3b521199a0059ce1bf4334209",
+    "brand_page": "https://telelivee.ir/"
+  },
+  "facebook": {
+    "name": "facebook",
+    "ext": "png",
+    "url": "https://scontent-fra5-1.xx.fbcdn.net/v/t39.8562-6/422083590_1312812522712666_5569536549360094726_n.png?_nc_cat=111&_nc_gid=GBc8U2QjtuYc9g3WV4hZqQ&_nc_ht=scontent-fra5-1.xx&_nc_map=urlgen_bucketless&_nc_oc=AdoWJrxW9RvOF_HDp5aHjndmNLPztHuADVooUuXwIAPj-eBSL3_ONQO4JLOm3FEGiZY&_nc_ohc=8BQBwu6CSYoQ7kNvwGBYvrt&_nc_sid=f537c7&_nc_ss=7830f&_nc_zt=14&ccb=1-7&oe=6B1AD2BC&oh=00_AQUfO-cFbF2--NbS1uinmnyTderD9q-qGwKQGx_qjCrtAg",
+    "member": "",
+    "size": [
+      743,
+      743
+    ],
+    "sha256": "92dfbf1414b31afd9af30903f262182943807440f1421ae941845af63a295aa4",
+    "bytes": 54727,
+    "transform": "cropped surrounding blank margin only",
+    "source_sha256": "15844d06cf33bc71cbd13c89fc160aff65f28bafc3bf3833ab87bc761ac7b481",
+    "brand_page": "https://www.meta.com/en-gb/brand/resources/facebook/logo/",
+    "provenance": "Direct brand resource preview; only blank canvas margin cropped, logo pixels unchanged"
+  },
+  "telegram": {
+    "name": "telegram",
+    "ext": "svg",
+    "url": "https://telegram.org/file/464001088/1/bI7AJLo7oX4.287931.zip/374fe3b0a59dc60005",
+    "member": "Logo.svg",
+    "size": "0 0 1000 1000",
+    "sha256": "54842d414c100f0110f90caf09ff58cd0d229629820e4576bd70befca88befd5",
+    "bytes": 2051,
+    "brand_page": "https://telegram.org/tour/screenshots"
+  }
+}

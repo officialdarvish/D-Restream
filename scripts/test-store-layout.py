@@ -190,6 +190,9 @@ def main():
                 assert p.locator(".pc-card[data-platform=kick] [data-chat-url]").input_value().endswith("#"+"K"*43)
                 assert p.locator(".pc-card[data-platform=twitch] [data-chat-url]").input_value().endswith("#"+"T"*43)
                 assert all(c.evaluate("(e)=>e.scrollWidth<=e.clientWidth+2") for c in p.locator(".pc-card").all())
+                p.evaluate("Promise.all([...document.querySelectorAll('.platform-brand-img')].map(img=>img.decode()))")
+                assert p.locator(".pc-card[data-platform=kick] img[data-brand=kick]").is_visible()
+                assert p.locator(".pc-card[data-platform=twitch] img[data-brand=twitch]").is_visible()
                 assert p.locator(".pc-add").evaluate("(e)=>e.scrollWidth<=e.clientWidth+2")
                 def feed(route):
                     token=route.request.post_data_json["token"]
@@ -202,9 +205,15 @@ def main():
                 assert p.locator("#pc-messages article span").inner_text()=="<script>safe text</script>"
                 assert p.locator("body").evaluate("(e)=>e.scrollWidth<=e.clientWidth+2")
                 assert p.locator("#pc-platform").inner_text()=="KICK"
+                assert p.locator('.pc-dock-brand[data-provider=kick] img').is_visible()
+                assert not p.locator('.pc-dock-brand[data-provider=twitch]').is_visible()
+                assert p.locator('.pc-dock-brand[data-provider=kick] img').evaluate("(e)=>e.naturalWidth>0")
                 p.goto(f"http://127.0.0.1:{server.server_port}/platform-chat-dock-{lang}.html?fixture=twitch#"+"T"*43,wait_until="load")
                 p.locator("#pc-messages article").wait_for()
                 assert p.locator("#pc-platform").inner_text()=="TWITCH"
+                assert p.locator('.pc-dock-brand[data-provider=twitch] img').is_visible()
+                assert not p.locator('.pc-dock-brand[data-provider=kick]').is_visible()
+                assert p.locator('.pc-dock-brand[data-provider=twitch] img').evaluate("(e)=>e.naturalWidth>0")
                 assert p.locator("body").get_attribute("data-platform")=="twitch"
                 assert p.locator("#pc-messages article span").inner_text()=="<script>safe text</script>"
                 assert p.locator("body").evaluate("(e)=>e.scrollWidth<=e.clientWidth+2")
@@ -215,6 +224,36 @@ def main():
                 assert not errors,errors
                 p.close();count+=2
         print("PASS: platform chat links and private read-only OBS dock, both languages")
+        # Actual rendered admin/customer destinations, dashboards, studio and Telegram.
+        customer={"aparat","kick","youtube","telelive","twitch"}
+        all_platforms=customer|{"facebook"}
+        expected={"brand-user-home":customer,"brand-user-destinations":customer,
+            "brand-user-telegram":{"telegram"},"brand-admin-home":all_platforms,
+            "brand-admin-studio":all_platforms,"brand-admin-destinations":all_platforms,
+            "brand-admin-telegram":{"telegram"}}
+        for lang in ("fa","en"):
+            for width in (320,1280):
+                page.set_viewport_size({"width":width,"height":900})
+                for name,brands in expected.items():
+                    page.goto(f"http://127.0.0.1:{server.server_port}/{name}-{lang}.html",wait_until="load")
+                    page.evaluate("Promise.all([...document.querySelectorAll('.platform-brand-img')].map(img=>img.decode()))")
+                    actual=set(page.locator("img.platform-brand-img:visible").evaluate_all("(els)=>els.map(e=>e.dataset.brand)"))
+                    assert brands<=actual,(name,lang,width,brands-actual)
+                    assert page.locator(".platform-brand-img").evaluate_all("""(els)=>els.every(e=>e.naturalWidth>0 && e.naturalHeight>0 && new URL(e.src).origin===location.origin && getComputedStyle(e).objectFit==='contain' && getComputedStyle(e).filter==='none')"""),(name,lang,width)
+                    assert page.locator(".platform-symbol:not(.platform-custom) svg").count()==0,(name,lang,width)
+                    if name.endswith("destinations"):
+                        if name=="brand-user-destinations":page.locator(".destination-edit summary").first.click()
+                        control=page.locator(".destination-platform-control:visible").first
+                        select=control.locator("select")
+                        for provider in sorted(brands):
+                            select.select_option(provider)
+                            mark=control.locator('.destination-platform-preview [data-provider="'+provider+'"] img')
+                            assert mark.is_visible(),(name,lang,width,provider)
+                            assert mark.evaluate("(e)=>e.naturalWidth>0")
+                            assert control.locator(".destination-platform-preview>[data-provider]:visible").count()==1
+                        assert control.evaluate("(e)=>e.scrollWidth<=e.clientWidth+2")
+                    count+=1
+        print("PASS: official local platform brand images across admin/customer dashboard, destinations, studio, Telegram and native platform selector")
         browser.close()
     server.shutdown()
     print(f"PASS: {count} Chromium layouts, all plan states and both languages")
