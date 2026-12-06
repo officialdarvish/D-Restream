@@ -109,7 +109,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
                     self.assertIn('portal.css?v=0846',html)
-                    self.assertIn('v0.8.36',html)
+                    self.assertIn('v'+app.jinja_env.globals['project_version'],html)
                     self.assertIn('auth.js?v=0839',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)

@@ -35,3 +35,32 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Check responsive storefront and live quota
         run: python scripts/test-store-layout.py /tmp/store-layout
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: regression
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Publish explicitly requested numbered releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(cat VERSION)"
+          case "$version" in
+            0.1.0) title="D Restream v0.1.0 — Initial release"; latest=false ;;
+            0.1.1) title="D Restream v0.1.1 — Precision UI"; latest=true ;;
+            *) exit 0 ;;
+          esac
+          if ! git log -1 --format=%s | grep -Fxq "release: v$version"; then exit 0; fi
+          tag="v$version"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; not overwriting."
+            exit 0
+          fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$title" --notes "See CHANGELOG.md at this release. Full regression passed." --latest="$latest"

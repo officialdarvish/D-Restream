@@ -34,6 +34,7 @@ from flask import g
 mimetypes.add_type("image/webp", ".webp", strict=True)
 mimetypes.add_type("font/woff2", ".woff2", strict=True)
 app = Flask(__name__)
+app.jinja_env.globals['project_version'] = Path(__file__).with_name('VERSION').read_text(encoding='ascii').strip()
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
 PASSWORD = os.environ["PANEL_PASSWORD"]
 CSRF = os.environ["CSRF_SECRET"]

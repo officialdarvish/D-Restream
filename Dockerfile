@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certi
     && ffmpeg -hide_banner -protocols | grep -qw rtmps \
     && test -s /etc/ssl/certs/ca-certificates.crt
 WORKDIR /app
-COPY requirements.txt .
+COPY requirements.txt VERSION ./
 RUN pip install --no-cache-dir -r requirements.txt
 RUN groupadd -g 10001 panel && useradd -u 10001 -g panel -M panel && mkdir -p /data && chown panel:panel /data
 COPY --chown=panel:panel app.py portal.py cluster.py billing.py telegram_payments.py telegram_bot.py relay_engine.py traffic_stats.py prepare_assets.py error_notices.py worker.py node_agent.py diagnostics.py platform_chat.py .

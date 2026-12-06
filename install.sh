@@ -20,7 +20,7 @@ if [[ -e "$root" ]]; then
     echo "Existing installation found. Use d restream update; do not reinstall."
     exit 1
 fi
-printf '\nD RESTREAM SETUP · v0.8.36\n1) Master (management website)\n2) Node (relay server)\n'
+printf '\nD RESTREAM SETUP · v0.1.0\n1) Master (management website)\n2) Node (relay server)\n'
 read -rp 'Select role [1/2]: ' choice
 case "$choice" in 1) role=master;; 2) role=node;; *) exit 1;; esac
 read -rp 'Domain (DNS A record must point here): ' domain

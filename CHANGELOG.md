@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.1.0 — Initial numbered release
+- Preserve the existing functionality and UI, including local platform brand assets, chat docks, and subscription/traffic management.
+- Reset public release numbering; historical development entries below are retained for reference.
+
 ## Retire audience integration
 - Remove chat/viewer pages, API routes, private dock links, frontend assets and stored credentials/chat data. Preserve broadcast studio and streaming destinations.
 

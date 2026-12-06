@@ -1,4 +1,4 @@
-# D Stream (D-Restream) — v0.6.0
+# D Restream — v0.1.0
 
 Private, self-hosted RTMP multistreaming for authorized broadcasting destinations.
 پنل اختصاصی ری‌استریم؛ یک ورودی OBS و چند خروجی RTMP/RTMPS مستقل.
@@ -155,7 +155,7 @@ enabled outputs; allow overhead. Limit: 20 configured destinations in this MVP.
 
 ## Scope / status
 
-Development version; not a production-certified release. Includes one OBS ingest,
+Initial numbered release; not a production-certified deployment. Includes one OBS ingest,
 encrypted destination URLs, persistent destinations, independent switches, retry supervision,
 input status and output progress, and local comment suggestions. Live preview and sampled FPS/bitrate are included. Recording,
 scheduled broadcasts, remote TLS provisioning, and comprehensive integration tests are pending.
