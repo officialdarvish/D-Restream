@@ -59,3 +59,46 @@ class PlatformChatTest(unittest.TestCase):
         self.assertEqual(room.messages[0]["content"],"hello")
         self.assertEqual(json.loads(ws.send.call_args_list[0].args[0]),{"event":"pusher:subscribe","data":{"auth":"","channel":channel}})
         self.assertEqual(json.loads(ws.send.call_args_list[1].args[0])["event"],"pusher:pong")
+
+    @patch("platform_chat.realtime_post")
+    def test_dynamic_discovery_and_guest_token(self,post):
+        from platform_chat import discover_connection,guest_token
+        post.return_value={"connections":[{"provider":"centrifugo","credentials":{"url":"wss://realtime.us-east-1.platform.kick.com/connection/websocket"}}]}
+        self.assertEqual(discover_connection("test"),("centrifugo","wss://realtime.us-east-1.platform.kick.com/connection/websocket"))
+        self.assertEqual(post.call_args.args[0],"connection")
+        for bad in ("wss://localhost/connection/websocket","wss://realtime.us-east-1.platform.kick.com.evil/connection/websocket","wss://realtime.us-east-1.platform.kick.com/connection/websocket?x=1"):
+            post.return_value={"connections":[{"provider":"centrifugo","credentials":{"url":bad}}]}
+            with self.assertRaises(ValueError):discover_connection("test")
+        post.return_value={"connections":[{"provider":"pusher","credentials":{"app_key":"34bf7a0ff419a2a775b9","cluster":"us2"}}]}
+        self.assertEqual(discover_connection("test")[0],"pusher")
+        post.return_value={"token":"aaa.bbb.ccc"}
+        self.assertEqual(guest_token("test"),"aaa.bbb.ccc")
+        post.assert_called_with("auth/connection",{"client_id":"test"})
+
+    def test_centrifugo_handshake_ping_and_publication(self):
+        from unittest.mock import Mock
+        room=Room("demo");channel="chatrooms.123.v2";ws=Mock()
+        publication={"event":"App\\Events\\ChatMessageEvent","data":json.dumps({"id":"one","sender":{"username":"viewer"},"content":"hello"})}
+        ws.recv.side_effect=[json.dumps({"id":1,"connect":{"ttl":2700}}),
+            json.dumps({"id":2,"subscribe":{}})+"\n{}",
+            json.dumps({"push":{"channel":"chatrooms.999.v2","pub":{"data":publication}}}),
+            json.dumps({"push":{"channel":channel,"pub":{"data":publication}}})]
+        with patch.object(room,"active",side_effect=[True,True,True,True,False]):
+            room.consume_centrifugo(ws,channel,"aaa.bbb.ccc")
+        self.assertEqual(room.state,"connected")
+        self.assertEqual(len(room.messages),1)
+        self.assertEqual(room.messages[0]["content"],"hello")
+        self.assertEqual(json.loads(ws.send.call_args_list[1].args[0]),{"id":2,"subscribe":{"channel":channel}})
+        self.assertEqual(ws.send.call_args_list[2].args[0],"{}")
+
+    def test_protocol_errors_are_sanitized(self):
+        from unittest.mock import Mock
+        from platform_chat import ChatProtocolError
+        room=Room("demo");ws=Mock()
+        ws.recv.return_value='{"id":1,"error":{"code":103,"message":"secret"}}'
+        with patch.object(room,"active",return_value=True):
+            with self.assertRaises(ChatProtocolError) as err:room.consume_centrifugo(ws,"chatrooms.123.v2","aaa.bbb.ccc")
+        self.assertEqual(err.exception.code,103)
+        self.assertNotIn("secret",str(err.exception))
+        room.fail("blocked","protocol",103)
+        self.assertEqual(room.snapshot()["status"],103)

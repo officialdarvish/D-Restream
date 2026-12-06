@@ -1,6 +1,8 @@
 """Read-only public platform chat relay. Never proxy arbitrary URLs or credentials."""
 import hashlib
 import json
+import logging
+import uuid
 import re
 import secrets
 import threading
@@ -16,7 +18,7 @@ from websockets.sync.client import connect as socket_connect
 from websockets.exceptions import InvalidStatus
 
 OPENER=urllib.request.build_opener(NoRedirect())
-SOCKET="wss://ws-us2.pusher.com/app/32cbd69e4b950bf97679?protocol=7&client=js&version=8.4.0"
+REALTIME="https://web.kick.com/api/v1/realtime/"
 MAX_ROOMS=24
 MAX_LINKS=3
 IDLE=60
@@ -55,6 +57,46 @@ def resolve_room(slug):
     if type(ident) is not int or not 0<ident<2**53:raise ValueError()
     return ident
 
+class ChatProtocolError(ValueError):
+    def __init__(self,code=None):
+        self.code=code if type(code) is int and 0<=code<=4999 else None
+        super().__init__("realtime protocol error")
+
+def realtime_post(path,data):
+    if path not in ("connection","auth/connection"):raise ValueError()
+    req=urllib.request.Request(REALTIME+path,data=json.dumps(data).encode(),
+        headers={"Accept":"application/json","Content-Type":"application/json","User-Agent":"D-Restream-Chat/1.1","Origin":"https://kick.com"})
+    with OPENER.open(req,timeout=8) as res:raw=res.read(65537)
+    if len(raw)>65536:raise ValueError()
+    result=json.loads(raw)
+    if not isinstance(result,dict) or not isinstance(result.get("data"),dict):raise ValueError()
+    return result["data"]
+
+def discover_connection(client_id):
+    data=realtime_post("connection",{"client":{"id":client_id,"type":"web"},
+        "capabilities":{"accepted_providers":[{"provider":"centrifugo"},{"provider":"pusher"}]}})
+    choices=data.get("connections")
+    if not isinstance(choices,list):raise ValueError()
+    for provider in ("centrifugo","pusher"):
+        for choice in choices:
+            if not isinstance(choice,dict) or choice.get("provider")!=provider:continue
+            credentials=choice.get("credentials")
+            if not isinstance(credentials,dict):continue
+            if provider=="centrifugo":
+                url=credentials.get("url")
+                if isinstance(url,str) and re.fullmatch(r"wss://realtime\.[a-z0-9-]{1,32}\.platform\.kick\.com/connection/websocket",url):
+                    return provider,url
+            else:
+                key=credentials.get("app_key");cluster=credentials.get("cluster")
+                if isinstance(key,str) and isinstance(cluster,str) and re.fullmatch(r"[a-zA-Z0-9]{12,64}",key) and re.fullmatch(r"[a-z0-9-]{1,16}",cluster):
+                    return provider,"wss://ws-"+cluster+".pusher.com/app/"+key+"?protocol=7&client=js&version=8.4.0"
+    raise ValueError()
+
+def guest_token(client_id):
+    token=realtime_post("auth/connection",{"client_id":client_id}).get("token")
+    if not isinstance(token,str) or not re.fullmatch(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+",token) or len(token)>8192:raise ValueError()
+    return token
+
 def decode_message(frame,channel):
     if not isinstance(frame,dict) or frame.get("channel")!=channel or frame.get("event") not in ("App\\Events\\ChatMessageEvent","ChatMessageEvent"):return None
     data=frame.get("data")
@@ -73,6 +115,10 @@ class Room:
         self.slug=slug
         self.last=time.monotonic()
         self.state="connecting"
+        self.stage="resolve"
+        self.reason=""
+        self.status=None
+        self.last_failure=None
         self.messages=deque(maxlen=100)
         self.seen=deque(maxlen=200)
         self.version=secrets.token_hex(8)
@@ -80,7 +126,10 @@ class Room:
     def active(self):
         with LOCK:return time.monotonic()-self.last<IDLE
     def set_state(self,state):
-        with LOCK:self.state=state
+        with LOCK:
+            self.state=state
+            if state=="connected":
+                self.stage="messages";self.reason="";self.status=None;self.last_failure=None
     def add(self,msg):
         with LOCK:
             if msg["id"] in self.seen:return
@@ -107,7 +156,10 @@ class Room:
                 ws.send(json.dumps({"event":"pusher:subscribe","data":{"auth":"","channel":channel}}))
                 requested=True
             elif event=="pusher:ping":ws.send('{"event":"pusher:pong","data":{}}')
-            elif event=="pusher:error":raise ValueError()
+            elif event=="pusher:error":
+                error=frame.get("data")
+                if isinstance(error,str):error=json.loads(error)
+                raise ChatProtocolError(error.get("code") if isinstance(error,dict) else None)
             elif requested and event=="pusher_internal:subscription_succeeded" and frame.get("channel")==channel:
                 subscribed=True;self.set_state("connected")
             elif subscribed:
@@ -115,36 +167,107 @@ class Room:
                 except (ValueError,TypeError):continue
                 if msg:self.add(msg)
 
+    def consume_centrifugo(self,ws,channel,token):
+        ws.send(json.dumps({"id":1,"connect":{"token":token,"name":"D-Restream"}}))
+        started=last_rx=time.monotonic()
+        renew_at=started+2100
+        connected=subscribed=False
+        while self.active():
+            now=time.monotonic()
+            if now>=renew_at:return
+            if not subscribed and now-started>20:raise TimeoutError()
+            try:raw=ws.recv(timeout=5)
+            except TimeoutError:
+                if time.monotonic()-last_rx>60:raise TimeoutError()
+                continue
+            if isinstance(raw,bytes):raw=raw.decode()
+            last_rx=time.monotonic()
+            for line in raw.splitlines():
+                if not line.strip():continue
+                frame=json.loads(line)
+                if not isinstance(frame,dict):continue
+                if not frame:
+                    ws.send("{}");continue
+                if "error" in frame:
+                    error=frame["error"]
+                    raise ChatProtocolError(error.get("code") if isinstance(error,dict) else None)
+                if frame.get("id")==1 and isinstance(frame.get("connect"),dict) and not connected:
+                    connected=True
+                    ttl=frame["connect"].get("ttl")
+                    if type(ttl) is int and ttl>0:renew_at=min(renew_at,time.monotonic()+max(1,ttl-min(60,ttl//2)))
+                    with LOCK:self.stage="subscribe"
+                    ws.send(json.dumps({"id":2,"subscribe":{"channel":channel}}))
+                elif frame.get("id")==2 and connected and isinstance(frame.get("subscribe"),dict):
+                    subscribed=True;self.set_state("connected")
+                elif subscribed and isinstance(frame.get("push"),dict):
+                    push=frame["push"]
+                    if "disconnect" in push or ("unsubscribe" in push and push.get("channel")==channel):
+                        raise ChatProtocolError()
+                    if push.get("channel")!=channel or not isinstance(push.get("pub"),dict):continue
+                    envelope=push["pub"].get("data")
+                    if isinstance(envelope,str):envelope=json.loads(envelope)
+                    if not isinstance(envelope,dict):continue
+                    try:msg=decode_message(dict(envelope,channel=channel),channel)
+                    except (ValueError,TypeError):continue
+                    if msg:self.add(msg)
+
+    def fail(self,state,reason,status=None):
+        with LOCK:
+            old=self.last_failure
+            self.state=state;self.reason=reason;self.status=status
+            self.last_failure=(self.stage,reason,status)
+            stage=self.stage
+        if old!=self.last_failure:
+            logging.warning("Platform chat: stage=%s reason=%s status=%s",stage,reason,status)
+
     def run(self):
         delay=2
         try:
             while self.active():
                 try:
-                    self.set_state("connecting")
+                    with LOCK:
+                        self.state="connecting";self.stage="resolve";self.reason="";self.status=None
                     ident=resolve_room(self.slug)
                     channel="chatrooms."+str(ident)+".v2"
-                    with socket_connect(SOCKET,origin="https://kick.com",open_timeout=5,
+                    client_id=str(uuid.uuid4())
+                    with LOCK:self.stage="discovery"
+                    provider,url=discover_connection(client_id)
+                    token=None
+                    if provider=="centrifugo":
+                        with LOCK:self.stage="guest_auth"
+                        token=guest_token(client_id)
+                    with LOCK:self.stage="socket"
+                    with socket_connect(url,origin="https://kick.com",open_timeout=8,
                         close_timeout=1,max_size=65536,proxy=None) as ws:
-                        self.consume(ws,channel)
-                        if not self.active():break
+                        with LOCK:self.stage="handshake"
+                        if provider=="centrifugo":self.consume_centrifugo(ws,channel,token)
+                        else:self.consume(ws,channel)
+                    if not self.active():break
+                    delay=2
                 except urllib.error.HTTPError as error:
-                    self.set_state("blocked" if error.code==403 else "not_found" if error.code==404 else "unavailable")
-                    delay=max(delay,30)
+                    self.fail("blocked" if error.code in (401,403) else "not_found" if error.code==404 and self.stage=="resolve" else "unavailable","http",error.code)
+                    delay=max(delay,60)
                 except InvalidStatus as error:
-                    self.set_state("blocked" if error.response.status_code==403 else "unavailable")
+                    code=error.response.status_code
+                    self.fail("blocked" if code in (401,403) else "unavailable","http",code)
+                    delay=max(delay,60)
+                except ChatProtocolError as error:
+                    self.fail("blocked" if error.code in (103,3500,4500) else "unavailable","protocol",error.code)
                     delay=max(delay,30)
+                except TimeoutError:
+                    self.fail("unavailable","timeout")
+                except (ValueError,KeyError,TypeError,AttributeError):
+                    self.fail("unavailable","invalid_response")
                 except Exception:
-                    with LOCK:
-                        if self.state=="connected":delay=2
-                        self.state="unavailable"
+                    self.fail("unavailable","transport")
                 until=time.monotonic()+delay
                 while self.active() and time.monotonic()<until:time.sleep(1)
-                delay=min(60,delay*2)
+                delay=min(120,delay*2)
         finally:
             with LOCK:
                 if ROOMS.get(self.slug) is self:ROOMS.pop(self.slug,None)
     def snapshot(self):
-        return dict(state=self.state,version=self.version,messages=list(self.messages))
+        return dict(state=self.state,stage=self.stage,reason=self.reason,status=self.status,version=self.version,messages=list(self.messages))
 
 def room_snapshot(slug):
     with LOCK:
