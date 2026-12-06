@@ -175,7 +175,7 @@ def stamp(ts,lang):
         from portal import local_digits
         return local_digits(jdatetime.datetime.fromgregorian(datetime=dt.replace(tzinfo=None)).strftime("%Y/%m/%d %H:%M:%S")+" تهران",lang)
     return dt.strftime("%Y-%m-%d %H:%M:%S UTC")
-def history(db,uid=None,page=1,start=None,end=None):
+def history(db,uid=None,page=1,start=None,end=None,filters=None,export=False):
     # Unified order, top-up and wallet journal. Exclude mirrored journal entries.
     sql="""SELECT * FROM (
         SELECT id,user_id,kind,CASE WHEN traffic_gb_snapshot IS NOT NULL THEN CAST(traffic_gb_snapshot AS TEXT)||' GB' ELSE product END AS product,amount,status,created,reviewed,'card' AS channel,CASE WHEN substr(nonce,1,3)='tg_' THEN 'telegram' ELSE 'web' END AS origin,COALESCE(reviewed,created) AS event_at,upgrade_from FROM payment_orders
@@ -187,7 +187,56 @@ def history(db,uid=None,page=1,start=None,end=None):
     if uid is not None:sql+=" AND user_id=?";args.append(uid)
     if start is not None:sql+=" AND event_at>=?";args.append(start)
     if end is not None:sql+=" AND event_at<?";args.append(end)
+    filters=filters or {}
+    for key in ("status","kind","origin"):
+        if filters.get(key):sql+=" AND "+key+"=?";args.append(filters[key])
+    if filters.get("q"):
+        sql+=" AND (instr(lower(product),lower(?))>0 OR CAST(id AS TEXT)=? OR CAST(user_id AS TEXT)=?)"
+        args.extend([filters["q"]]*3)
+    if filters.get("from_ts") is not None:sql+=" AND event_at>=?";args.append(filters["from_ts"])
+    if filters.get("to_ts") is not None:sql+=" AND event_at<?";args.append(filters["to_ts"])
+    if export:return db.execute(sql+" ORDER BY event_at DESC,id DESC LIMIT 10000",args).fetchall()
     return db.execute(sql+" ORDER BY event_at DESC, id DESC LIMIT 51 OFFSET ?",(*args,(page-1)*50)).fetchall()
+
+def transaction_filters(query):
+    from datetime import date,datetime,time as daytime,timedelta
+    from zoneinfo import ZoneInfo
+    result={"q":query.get("q","").strip()[:100]}
+    for key,allowed in (("status",{"approved","pending","awaiting","rejected","cancelled","insufficient","active_plan"}),("kind",{"plan","subscription","traffic","wallet"}),("origin",{"web","telegram"})):
+        value=query.get(key,"")
+        result[key]=value if value in allowed else ""
+    for key,out,delta in (("date_from","from_ts",0),("date_to","to_ts",1)):
+        try:
+            d=date.fromisoformat(query.get(key,""))
+            if not 2000<=d.year<=2100:raise ValueError()
+            result[out]=int(datetime.combine(d+timedelta(days=delta),daytime.min,tzinfo=ZoneInfo("Asia/Tehran")).timestamp())
+            result[key]=d.isoformat()
+        except (ValueError,OverflowError):result[key]=""
+    return result
+
+def transaction_csv(rows):
+    import csv,io
+    from flask import Response
+    from datetime import datetime,timezone
+    output=io.StringIO()
+    writer=csv.writer(output)
+    writer.writerow(("ID","User ID","Product","Type","Amount (Toman)","Status","Origin","Event (UTC)"))
+    def safe(value):
+        s=str(value or "")
+        return "'"+s if s.lstrip().startswith(("=","+","-","@","\t","\r")) else s
+    for row in rows:
+        writer.writerow((row["id"],row["user_id"],safe(row["product"]),safe(row["kind"]),row["amount"],safe(row["status"]),safe(row["origin"]),datetime.fromtimestamp(row["event_at"],timezone.utc).isoformat()))
+    return Response("\ufeff"+output.getvalue(),mimetype="text/csv",headers={"Content-Disposition":"attachment; filename=d-restream-transactions.csv","Cache-Control":"no-store"})
+
+def weekly_sales(db,start,end):
+    result=[]
+    cursor=start
+    while cursor<end:
+        finish=min(end,cursor+7*86400)
+        data=financial_period(db,cursor,finish)
+        result.append(dict(start=cursor,end=finish-1,subscriptions=data["subscriptions"],traffic=data["traffic"],sales=data["sales"]))
+        cursor=finish
+    return result
 
 def financial_period(db,start,end):
     # Gross sales are recognized once on activation/purchase, not when money is loaded into a wallet.
@@ -280,8 +329,11 @@ def install_telegram(app,connect,box):
     @app.get("/transactions")
     def transactions():
         current=max(1,min(100000,request.args.get("p",1,type=int)))
-        with connect() as db:rows=history(db,None if g.admin else g.user["id"],current)
-        return render_template("transactions.html",page="transactions",rows=rows[:50],stamp=stamp,current=current,more=len(rows)>50)
+        filters=transaction_filters(request.args)
+        export=request.args.get("export")=="csv"
+        with connect() as db:rows=history(db,None if g.admin else g.user["id"],current,filters=filters,export=export)
+        if export:return transaction_csv(rows)
+        return render_template("transactions.html",page="transactions",rows=rows[:50],stamp=stamp,current=current,more=len(rows)>50,filters=filters)
     @app.get("/admin/users")
     def user_directory():
         owner()

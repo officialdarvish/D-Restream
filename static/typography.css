@@ -98,3 +98,5 @@ button .ui-icon,button svg{flex-shrink:0}
 .panel-ui main .plan-quota-card :is(.quota-heading p,.quota-footnote,.quota-metric-content>span,.quota-progress-label,.quota-warning,.quota-metric strong small){font-size:var(--type-caption);font-weight:var(--weight-regular)}
 .panel-ui main .plan-quota-card .quota-buy{font-size:var(--type-body);font-weight:var(--weight-medium)}
 .panel-ui main .plan-quota-card .quota-metric strong{font-size:var(--type-h2);font-weight:var(--weight-semibold)}
+
+:root{--type-stat-compact:clamp(22px,2.1vw,30px);--type-hero-responsive:clamp(20px,2.1vw,28px);--type-metric-responsive:clamp(16px,1.65vw,24px);--type-live-responsive:clamp(16px,1.6vw,23px)}

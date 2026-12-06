@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.1 — Precision UI
+- Refine dark surfaces, controls, navigation, responsive dashboard, destination cards, server statuses, subscription comparison, chat and finance.
+- Preserve official platform artwork and existing rank insignia.
+- Add server-side transaction filters, CSV spreadsheet export and actual weekly gross-sales breakdown.
+- Keep existing streaming, authentication and payment semantics; no database schema changes.
+
 ## v0.1.0 — Initial numbered release
 - Preserve the existing functionality and UI, including local platform brand assets, chat docks, and subscription/traffic management.
 - Reset public release numbering; historical development entries below are retained for reference.

@@ -1,4 +1,4 @@
-# D Restream — v0.1.0
+# D Restream — v0.1.1
 
 Private, self-hosted RTMP multistreaming for authorized broadcasting destinations.
 پنل اختصاصی ری‌استریم؛ یک ورودی OBS و چند خروجی RTMP/RTMPS مستقل.

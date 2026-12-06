@@ -1,0 +1,58 @@
+/* Precision UI v0.1.1 */
+:root{--dr-bg:#0c1220;--dr-surface:#161f30;--dr-border:#344359;--dr-primary:#a99aff;--dr-teal:#36bca9;--dr-success:#66e8a4;--dr-warning:#eab65d;--dr-error:#ff8181;--dr-space:16px;--dr-radius:14px}
+body.panel-ui{background:var(--dr-bg);color:#edf2fa}
+.panel-ui main{min-width:0}
+.panel-ui main :is(.dash-kpi,.node-compact,.precision-output-card,.transaction-record,.destination-record,.pc-surface,.restream-panel,.finance-tile,.settings-card){background:var(--dr-surface);border-color:var(--dr-border);box-shadow:none;border-radius:var(--dr-radius)}
+.panel-ui main :is(.dash-hero,.pc-hero,.plan-intro){background:linear-gradient(115deg,#22273e,#172438);border-color:var(--dr-border);box-shadow:none}
+.panel-ui main .precision-welcome{min-height:0;padding:16px 20px}
+.panel-ui main .precision-welcome-art{max-width:116px}
+.panel-ui main .precision-dashboard-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}
+.panel-ui main .dash-kpi{padding:14px}
+.panel-ui main .dash-kpi>strong{font-variant-numeric:tabular-nums}
+.panel-ui main :is(button,.button,input:not([type=hidden]):not([type=checkbox]):not([type=radio]),select){min-height:44px}
+.panel-ui :is(button,a,input,select,summary):focus-visible{outline:2px solid var(--dr-primary);outline-offset:3px}
+.panel-ui .sidebar-modern{background:#121c2c}
+.panel-ui .sidebar-modern nav a.active{background:#282742;border-color:#554a83}
+.panel-ui .sidebar-modern nav a.active:before{background:var(--dr-primary)}
+.desktop-sidebar-toggle{display:none}
+@media(min-width:1001px){.panel-ui .desktop-sidebar-toggle{display:inline-flex;min-height:36px;margin-block-end:8px;align-items:center;justify-content:center}.panel-ui .layout.sidebar-collapsed{grid-template-columns:76px minmax(0,1fr)}.panel-ui .sidebar-collapsed .sidebar-modern{width:auto;padding-inline:8px}.panel-ui .sidebar-collapsed .sidebar-modern :is(.nav-label,.nav-divider,.workspace-label,.sidebar-caption,.sidebar-profile,.side-languages,.side-logout){display:none}.panel-ui .sidebar-collapsed .sidebar-modern nav a{justify-content:center;padding-inline:4px}.panel-ui .sidebar-collapsed .sidebar-modern .brand{padding:8px 0}}
+.panel-ui .node-state[data-state=ready]{color:var(--dr-success);background:#66e8a414}
+.panel-ui .node-state:is([data-state=maintenance],[data-state=upgrade],[data-state=full]){color:var(--dr-warning);background:#eab65d14}
+.panel-ui .node-state[data-state=offline]{color:var(--dr-error);background:#ff818114}
+.panel-ui .node-state:is([data-state=pending],[data-state=measuring]){color:#acbfd9;background:#ffffff0b}
+.panel-ui .node-state{padding:4px 8px;border-radius:8px}
+.panel-ui .node-host-metrics summary{cursor:pointer;color:#afbdd4}
+.panel-ui .node-host-metrics[open] summary{margin-block-end:8px}
+.panel-ui .destination-card{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px}
+.panel-ui .destination-card>strong{flex:1;min-width:min(100%,100px)}
+.panel-ui .destination-card .destination-edit{flex:1 0 100%;min-width:0}
+.destination-enabled-label{color:#c3cfe3;padding:3px 8px;border:1px solid var(--dr-border);border-radius:8px;font-size:var(--type-caption)}
+.obs-steps{display:flex;flex-wrap:wrap;gap:8px;margin-block:8px 16px}
+.obs-steps span{background:#242d44;padding:8px 12px;border-radius:8px;direction:ltr}
+.pc-detection{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pc-detection>span:not([hidden]){display:inline-flex;align-items:center;gap:6px}
+.pc-detection>span[hidden]{display:none}
+.pc-detection:has([data-chat-provider]:not([hidden])){margin-block:12px}
+.pc-dock footer{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.dock-preferences{display:flex;gap:4px;flex-wrap:wrap}
+.dock-preferences button{padding:4px 7px;border:1px solid #354560;border-radius:6px;background:#1f2c42;color:#edf2fa}
+.pc-dock[data-chat-font=compact] article{font-size:var(--type-caption)}
+.pc-dock[data-chat-font=normal] article{font-size:var(--type-body)}
+.pc-dock[data-chat-font=large] article{font-size:var(--type-h4)}
+.pc-dock[data-chat-font=extra] article{font-size:var(--type-h3)}
+.pc-dock.dock-transparent,.pc-dock.dock-transparent main{background:transparent}
+.pc-dock.dock-transparent article{background:#101827b0}
+.plan-comparison{margin-block:16px;padding:16px}
+.comparison-scroll{overflow-x:auto}
+.plan-comparison table{border-collapse:collapse;width:100%;min-width:460px;text-align:start}
+.plan-comparison :is(th,td){padding:12px;text-align:start;border-bottom:1px solid var(--dr-border)}
+.plan-comparison tbody th{color:#afbdd4}
+@media(max-width:1250px){.panel-ui main .precision-dashboard-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.panel-ui main .precision-welcome-art{display:none}.panel-ui .destination-card{padding:12px}.pc-actions{gap:6px}}
+@media(prefers-reduced-motion:reduce){.panel-ui .sidebar-modern nav a{transition:none}}
+
+/* Preserve existing store geometry, rank artwork and brand colors. */
+.panel-ui .plan-comparison{background:var(--dr-surface);border-color:var(--dr-border);box-shadow:none}
+.panel-ui .pc-card{border-color:var(--dr-border);box-shadow:none}
+.panel-ui .destination-card .destination-enabled-label{white-space:normal}
+.panel-ui .node-state[data-state=full]{color:var(--dr-error);background:#ff818114}

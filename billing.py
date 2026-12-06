@@ -294,16 +294,20 @@ def install_billing(app,connect):
     @app.get("/admin/billing")
     def billing_admin():
         if not g.admin:abort(403)
-        from telegram_payments import history,stamp,financial_period
+        from telegram_payments import history,stamp,financial_period,transaction_filters,transaction_csv,weekly_sales
         period=max(0,min(120,request.args.get("period",0,type=int)))
         current=max(1,min(100000,request.args.get("p",1,type=int)))
         now=int(time.time())
         end=now+1-period*PERIOD
         start=end-PERIOD
+        filters=transaction_filters(request.args)
+        export=request.args.get("export")=="csv"
         with connect() as db:
             report=financial_period(db,start,end)
-            rows=history(db,None,current,start,end)
-        return render_template("billing_admin.html",page="billing_admin",rows=rows[:50],stamp=stamp,current=current,more=len(rows)>50,period=period,start=start,end=end,report=report)
+            weeks=weekly_sales(db,start,end)
+            rows=history(db,None,current,start,end,filters=filters,export=export)
+        if export:return transaction_csv(rows)
+        return render_template("billing_admin.html",page="billing_admin",rows=rows[:50],stamp=stamp,current=current,more=len(rows)>50,period=period,start=start,end=end,report=report,weeks=weeks,filters=filters)
 
 def traffic_ready(db):
     return any(p['ready'] for p in traffic_packages(db))
