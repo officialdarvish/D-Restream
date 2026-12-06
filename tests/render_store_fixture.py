@@ -60,6 +60,9 @@ def main():
     t.client=app.test_client()
     assert t.sign_in("Darvish","test-admin-secret").status_code==303
     for lang in ("fa","en"):
+        audience=t.client.get("/audience?lang="+lang,base_url=t.base)
+        assert audience.status_code==200
+        (out/("audience-owner-"+lang+".html")).write_text(audience.get_data(as_text=True),encoding="utf-8")
         r=t.client.get("/admin/traffic?lang="+lang,base_url=t.base)
         assert r.status_code==200
         (out/("traffic-admin-"+lang+".html")).write_text(r.get_data(as_text=True),encoding="utf-8")

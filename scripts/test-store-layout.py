@@ -226,6 +226,23 @@ def main():
                 assert test.locator("#dock-chat-state").inner_text()==("لینک جدید را از پنل بگیرید" if lang=="fa" else "Get a new link from the panel")
                 test.close();count+=1
         print("PASS: Kick chat-only and embedded panel chat, both languages, revocation and safe text")
+        # Both account roles expose the exact direct developer URL without an external login.
+        for lang in ("fa","en"):
+            for name,expected in (("audience",1),("audience-owner",2)):
+                for width in (320,1280):
+                    page.set_viewport_size({"width":width,"height":900})
+                    page.route("**/api/**",lambda route:route.fulfill(json={"state":"offline","viewers":0}))
+                    page.goto(f"http://127.0.0.1:{server.server_port}/{name}-{lang}.html",wait_until="load")
+                    links=page.locator("[data-kick-create]")
+                    assert links.count()==expected
+                    for link in links.all():
+                        assert link.is_visible()
+                        assert link.get_attribute("href")=="https://kick.com/settings/developer"
+                        assert link.get_attribute("target")=="_blank"
+                        assert "noopener" in link.get_attribute("rel")
+                        assert link.evaluate("(e)=>e.scrollWidth<=e.clientWidth+2")
+                    count+=1
+        print("PASS: direct Kick developer setup links in both roles and languages")
         browser.close()
     server.shutdown()
     print(f"PASS: {count} Chromium layouts, all plan states and both languages")

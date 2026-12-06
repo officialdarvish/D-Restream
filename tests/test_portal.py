@@ -810,6 +810,21 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(guests[1].get("/obs/dock/"+tokens[1],base_url=self.base).status_code,404)
         self.assertEqual(guests[0].get("/obs/dock/"+own,base_url=self.base).status_code,200)
 
+    def test_kick_developer_shortcut_both_roles(self):
+        with connect() as db:
+            db.execute("INSERT INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",("kickguideqa","A","B","2000-01-01","kickguideqa@example.com",PH.hash("test-user-password"),1))
+        for username,password,expected in (("Darvish","test-admin-secret",2),("kickguideqa","test-user-password",1)):
+            self.client=app.test_client()
+            self.assertEqual(self.sign_in(username,password).status_code,303)
+            for lang in ("fa","en"):
+                result=self.client.get("/audience?lang="+lang,base_url=self.base)
+                self.assertEqual(result.status_code,200)
+                # The exact direct link is identical in each localized role.
+                html=result.get_data(as_text=True)
+                self.assertEqual(html.count('data-kick-create href="https://kick.com/settings/developer" target="_blank" rel="noopener noreferrer"'),expected)
+                self.assertEqual(html.count('href="https://docs.kick.com/getting-started/kick-apps-setup"'),expected)
+                self.assertIn("2FA",html)
+
     def test_obs_viewer_link(self):
         from unittest.mock import patch
         from app import BOX
