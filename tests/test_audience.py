@@ -74,8 +74,9 @@ class AudienceTests(unittest.TestCase):
             self.assertFalse(verify_kick_event(headers,body,now+601))
             self.assertFalse(verify_kick_event({**headers,"Kick-Event-Message-Id":"different"},body,now))
 
+    @patch("audience.app_token",return_value="fake-token")
     @patch("audience.oauth_read")
-    def test_verify_kick_reuses_registered_subscription(self,read):
+    def test_verify_kick_reuses_registered_subscription(self,read,token):
         from audience import verify_dock_channel
         read.side_effect=[
             {"data":[{"slug":"demo","broadcaster_user_id":123}]},
@@ -83,3 +84,29 @@ class AudienceTests(unittest.TestCase):
         ]
         self.assertEqual(verify_dock_channel("kick","demo",{"kick_client":"client","kick_secret":"secret"}),(123,"sub-test"))
         with self.assertRaises(ValueError):verify_dock_channel("kick","demo",{})
+
+    def test_kick_verification_distinguishes_stages_and_sanitizes_errors(self):
+        import urllib.error
+        from audience import verify_dock_channel,DockVerificationError
+        creds={"kick_client":"client","kick_secret":"secret"}
+        for step,code,notice in (("token",401,"dock_token"),("channel",403,"dock_blocked"),("subscription_list",429,"dock_rate_limit"),("subscription_create",400,"dock_subscription_create")):
+            error=urllib.error.HTTPError("https://example.com/secret",code,"SECRET BODY",{},None)
+            channel={"data":[{"slug":"demo","broadcaster_user_id":123}]}
+            with patch("audience.app_token",side_effect=error if step=="token" else None,return_value="fake-token"),patch("audience.oauth_read",side_effect=[error] if step=="channel" else [channel,error] if step=="subscription_list" else [channel,{"data":[]}]),patch("audience.OPENER.open",side_effect=error):
+                with self.assertRaises(DockVerificationError) as caught:verify_dock_channel("kick","demo",creds)
+            self.assertEqual((caught.exception.stage,caught.exception.status,caught.exception.notice),(step,code,notice))
+            self.assertNotIn("SECRET",str(caught.exception))
+        with patch("audience.app_token",return_value="fake-token"),patch("audience.oauth_read",return_value={"data":[]}):
+            with self.assertRaises(DockVerificationError) as caught:verify_dock_channel("kick","demo",creds)
+        self.assertEqual(caught.exception.notice,"dock_channel")
+
+    @patch("audience.app_token",return_value="fake-token")
+    @patch("audience.oauth_read")
+    @patch("audience.OPENER.open")
+    def test_kick_subscription_create_official_schema(self,op,read,token):
+        import json
+        from audience import verify_dock_channel
+        read.side_effect=[{"data":[{"slug":"demo","broadcaster_user_id":123}]},{"data":[]}]
+        op.return_value.__enter__.return_value.read.return_value=b'{"data":[{"name":"chat.message.sent","version":1,"subscription_id":"sub-new","error":""}]}'
+        self.assertEqual(verify_dock_channel("kick","demo",{"kick_client":"client","kick_secret":"secret"}),(123,"sub-new"))
+        self.assertEqual(json.loads(op.call_args.args[0].data),{"broadcaster_user_id":123,"events":[{"name":"chat.message.sent","version":1}],"method":"webhook"})

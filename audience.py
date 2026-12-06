@@ -53,6 +53,43 @@ KICK_EVENTS="https://api.kick.com/public/v1/events/subscriptions"
 KEY_LOCK=threading.Lock()
 KEY_CACHE=(0,None)
 
+class DockVerificationError(ValueError):
+    """Only fixed stage/reason/status values; never include upstream response or credentials."""
+    def __init__(self,stage,reason="invalid_response",status=None):
+        self.stage=stage
+        self.reason=reason
+        self.status=status
+        super().__init__(stage)
+
+    @property
+    def notice(self):
+        if self.reason=="rate_limit":return "dock_rate_limit"
+        if self.reason=="network":return "dock_network"
+        if self.status==403:return "dock_blocked"
+        if self.stage in ("credentials","token","channel","subscription_list","subscription_create"):return "dock_"+self.stage
+        return "dock_response"
+
+def dock_step(stage,operation):
+    try:return operation()
+    except DockVerificationError:raise
+    except urllib.error.HTTPError as error:
+        code=error.code if type(error.code) is int and 400<=error.code<=599 else None
+        # Do not read or expose arbitrary response text.
+        if code==429:reason="rate_limit"
+        elif code in (401,403):reason="authentication"
+        elif code is not None:reason="http_"+str(code)
+        else:reason="invalid_response"
+        raise DockVerificationError(stage,reason,code) from None
+    except (OSError,TimeoutError):
+        raise DockVerificationError(stage,"network") from None
+    except (ValueError,TypeError,KeyError,AttributeError):
+        raise DockVerificationError(stage,"invalid_response") from None
+
+def dock_items(data,stage):
+    if not isinstance(data,dict) or not isinstance(data.get("data"),list) or not all(isinstance(item,dict) for item in data["data"]):
+        raise DockVerificationError(stage)
+    return data["data"]
+
 def verify_dock_channel(platform,channel,creds):
     """Validate actual API access, including offline channels."""
     if platform=="youtube":
@@ -63,32 +100,39 @@ def verify_dock_channel(platform,channel,creds):
             raise ValueError("channel")
         return None,None
     if platform not in ("kick","twitch") or not creds.get(platform+"_client") or not creds.get(platform+"_secret"):
+        if platform=="kick":raise DockVerificationError("credentials","authentication")
         raise ValueError("credentials")
     if platform=="twitch":
         data=oauth_read("twitch",creds,"https://api.twitch.tv/helix/users",{"login":channel})
         if not data or not any(r.get("login","").lower()==channel for r in data.get("data",[])):
             raise ValueError("channel")
         return None,None
-    data=oauth_read("kick",creds,"https://api.kick.com/public/v1/channels",{"slug":channel})
-    items=[r for r in (data or {}).get("data",[]) if r.get("slug","").lower()==channel]
-    if not items:raise ValueError("channel")
+    # Separate token acquisition from channel and subscription failures.
+    token=dock_step("token",lambda:app_token("kick",creds))
+    if not token:raise DockVerificationError("token","authentication")
+    data=dock_step("channel",lambda:oauth_read("kick",creds,"https://api.kick.com/public/v1/channels",{"slug":channel}))
+    items=[r for r in dock_items(data,"channel") if isinstance(r.get("slug"),str) and r["slug"].lower()==channel]
+    if not items:raise DockVerificationError("channel","unavailable")
     bid=items[0].get("broadcaster_user_id")
-    if type(bid) is not int or not 0<bid<2**63:raise ValueError("channel")
-    existing=oauth_read("kick",creds,KICK_EVENTS,{"broadcaster_user_id":bid})
-    for item in (existing or {}).get("data",[]):
+    if type(bid) is not int or not 0<bid<2**63:raise DockVerificationError("channel")
+    existing=dock_step("subscription_list",lambda:oauth_read("kick",creds,KICK_EVENTS,{"broadcaster_user_id":bid}))
+    for item in dock_items(existing,"subscription_list"):
         sid=item.get("id")
         if item.get("event")=="chat.message.sent" and item.get("version")==1 and item.get("method")=="webhook" and item.get("broadcaster_user_id")==bid and valid_event_id(sid):
             return bid,sid
-    token=app_token("kick",creds)
-    req=urllib.request.Request(KICK_EVENTS,data=json.dumps({"broadcaster_user_id":bid,
-        "events":[{"name":"chat.message.sent","version":1}],"method":"webhook"}).encode(),
-        headers={"Authorization":"Bearer "+token,"Content-Type":"application/json","Accept":"application/json"})
-    with OPENER.open(req,timeout=4) as response:raw=response.read(65537)
-    if len(raw)>65536:raise ValueError("subscription")
-    for item in json.loads(raw).get("data",[]):
+    token=dock_step("token",lambda:app_token("kick",creds))
+    def create_subscription():
+        req=urllib.request.Request(KICK_EVENTS,data=json.dumps({"broadcaster_user_id":bid,
+            "events":[{"name":"chat.message.sent","version":1}],"method":"webhook"}).encode(),
+            headers={"Authorization":"Bearer "+token,"Content-Type":"application/json","Accept":"application/json"})
+        with OPENER.open(req,timeout=8) as response:raw=response.read(65537)
+        if len(raw)>65536:raise ValueError("subscription")
+        return json.loads(raw)
+    created=dock_step("subscription_create",create_subscription)
+    for item in dock_items(created,"subscription_create"):
         if item.get("name")=="chat.message.sent" and item.get("version")==1 and not item.get("error") and valid_event_id(item.get("subscription_id")):
             return bid,item["subscription_id"]
-    raise ValueError("subscription")
+    raise DockVerificationError("subscription_create","unavailable")
 
 def valid_event_id(value):
     return isinstance(value,str) and re.fullmatch(r"[A-Za-z0-9_-]{1,100}",value) is not None
@@ -382,7 +426,14 @@ def install_audience(app,connect,box):
         try:
             creds={k:box.decrypt(v).decode() for k,v in encrypted.items()}
             bid,subscription=verify_dock_channel(row["platform"],row["channel"],creds)
+        except DockVerificationError as error:
+            from diagnostics import LOCAL
+            LOCAL.add("audience_verification_failed",platform=row["platform"],reason=error.reason,
+                      api_stage=error.stage,status=error.status)
+            return form_failure(400,error.notice,url_for("audience",notice=error.notice))
         except Exception:
+            from diagnostics import LOCAL
+            LOCAL.add("audience_verification_failed",platform=row["platform"],reason="unknown",api_stage="unknown")
             return form_failure(400,"dock_failed",url_for("audience",notice="dock_failed"))
         finally:SLOTS.release()
         with connect() as db:

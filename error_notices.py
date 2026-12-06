@@ -18,6 +18,15 @@ MESSAGES={
     504:("زمان انتظار پاسخ سرویس پایان یافت.","The service response timed out."),
 }
 DETAILS={
+    "dock_credentials":(400,"اطلاعات Client ID و Client Secret کامل نیست.","Both Client ID and Client Secret are required.","/audience"),
+    "dock_token":(400,"دریافت توکن Kick ناموفق بود. کلیدهای همان برنامه را بررسی کنید.","Kick token request failed. Check the credentials of the same app.","/audience"),
+    "dock_channel":(400,"دریافت اطلاعات کانال Kick ناموفق بود. آدرس عمومی کانال را بررسی کنید.","Kick channel lookup failed. Check the public channel URL.","/audience"),
+    "dock_subscription_list":(400,"بررسی اشتراک‌های Webhook در Kick ناموفق بود.","Kick webhook subscription lookup failed.","/audience"),
+    "dock_subscription_create":(400,"ثبت اشتراک چت Kick ناموفق بود. فعال بودن Webhooks و آدرس ثبت‌شده در برنامه را بررسی کنید.","Kick chat subscription failed. Check that webhooks are enabled and the URL is registered in the app.","/audience"),
+    "dock_network":(400,"ارتباط مستر با API پلتفرم ناموفق بود؛ DNS، TLS یا دسترسی شبکه سرور را بررسی کنید.","Master could not reach the platform API; check server DNS, TLS and connectivity.","/audience"),
+    "dock_blocked":(400,"API رسمی پلتفرم درخواست سرور را با HTTP 403 رد کرد. دسترسی برنامه و محدودیت‌های سمت پلتفرم را بررسی کنید.","The official platform API rejected the server request with HTTP 403. Check app permissions and provider restrictions.","/audience"),
+    "dock_rate_limit":(400,"API پلتفرم درخواست‌ها را محدود کرده است؛ کمی بعد دوباره تلاش کنید.","The platform API is rate-limiting requests. Retry later.","/audience"),
+    "dock_response":(400,"پاسخ API پلتفرم ساختار مورد انتظار را ندارد.","The platform API returned an unexpected response.","/audience"),
     "dock_link_invalid":(404,"لینک اختصاصی OBS نامعتبر یا لغو شده است. لینک جدید را از بخش چت و بینندگان دریافت کنید.","This private OBS link is invalid or revoked. Copy a new link from Chat & viewers.","/audience"),
     "node_name_invalid":(400,"نام معتبری با 1 تا 80 نویسه وارد کنید.","Enter a valid name of 1–80 characters.","/servers"),
     "node_name_duplicate":(409,"این نام سرور قبلاً استفاده شده است.","This server name is already in use.","/servers"),

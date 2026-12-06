@@ -115,3 +115,13 @@ class DiagnosticsTest(unittest.TestCase):
         out=d.report(self.db.execute("SELECT * FROM operational_events").fetchall(),[],self.now)
         self.assertIn(b"tcp_sendq=1800000",out)
         self.assertNotIn(b"private.example",out)
+
+    def test_audience_stage_report_safe(self):
+        self.buffer.add("audience_verification_failed",platform="kick",reason="authentication",api_stage="subscription_create",status=403,secret="never-print")
+        item=self.buffer.batch()[0]
+        self.assertEqual(item["api_stage"],"subscription_create")
+        self.assertNotIn("secret",item)
+        d.record(self.db,0,[item],self.now)
+        out=d.report(self.db.execute("SELECT * FROM operational_events").fetchall(),[],self.now)
+        self.assertIn(b"api_stage=subscription_create",out)
+        self.assertNotIn(b"never-print",out)

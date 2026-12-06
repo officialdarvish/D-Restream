@@ -669,12 +669,21 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(self.client.post(path,base_url=self.base,data={"csrf":"wrong","action":"verify"}).status_code,403)
         self.assertEqual(self.client.post("/audience/"+str(other_cid)+"/dock",base_url=self.base,data={"csrf":csrf,"action":"verify"}).status_code,404)
         failure=self.client.post(path,base_url=self.base,data={"csrf":csrf,"action":"verify"})
-        self.assertIn("dock_failed",failure.location)
+        self.assertIn("dock_credentials",failure.location)
+        self.assertEqual(self.client.get(failure.location,base_url=self.base).status_code,200)
         with connect() as db:
             self.assertIsNone(db.execute("SELECT 1 FROM audience_docks WHERE channel_id=?",(cid,)).fetchone())
             db.execute("DELETE FROM audience_dock_attempts WHERE user_id=?",(uid,))
             for k,v in (("kick_client","test-client"),("kick_secret","hidden-test-secret")):
                 db.execute("INSERT INTO audience_credentials VALUES (?,?,?)",(uid,k,BOX.encrypt(v.encode())))
+        from audience import DockVerificationError
+        from diagnostics import LOCAL
+        with patch("audience.verify_dock_channel",side_effect=DockVerificationError("subscription_create","authentication",403)),patch.object(LOCAL,"add") as log:
+            response=self.client.post(path,base_url=self.base,headers={"Accept":"application/json"},data={"csrf":csrf,"action":"verify"})
+            self.assertEqual(response.status_code,400)
+            self.assertEqual(response.json["error"],"dock_blocked")
+            log.assert_called_once_with("audience_verification_failed",platform="kick",reason="authentication",api_stage="subscription_create",status=403)
+        with connect() as db:db.execute("DELETE FROM audience_dock_attempts WHERE user_id=?",(uid,))
         with patch("audience.verify_dock_channel",return_value=(123,"subscription-test")) as verify:
             result=self.client.post(path,base_url=self.base,data={"csrf":csrf,"action":"verify"})
             self.assertIn("dock_ready",result.location)
