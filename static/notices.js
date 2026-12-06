@@ -111,7 +111,7 @@
  document.addEventListener("submit",async e=>{
    const form=e.target;if(e.defaultPrevented||!(form instanceof HTMLFormElement)||form.method.toLowerCase()!=="post"||form.target||!document.body.classList.contains("panel-ui"))return;
    const url=new URL(form.action,location.href);
-   if(url.origin!==location.origin||!/^\/(?:my-stream(?:\/.*)?|destinations(?:\/\d+\/(?:edit|enable|disable|delete))?|servers\/preference|admin\/nodes\/\d+\/[a-z_]+|admin\/traffic|admin\/subscriptions|admin\/telegram|admin\/prices|audience\/(?:add|credentials|\d+\/(?:remove|overlay|dock))|telegram\/unlink|logout|card\/order|card\/\d+\/cancel|admin\/card\/\d+\/(?:approve|reject))$/.test(url.pathname))return;
+   if(url.origin!==location.origin||!/^\/(?:my-stream(?:\/.*)?|destinations(?:\/\d+\/(?:edit|enable|disable|delete))?|servers\/preference|admin\/nodes\/\d+\/[a-z_]+|admin\/traffic|admin\/subscriptions|admin\/telegram|admin\/prices|audience\/(?:add|credentials|shared-kick|\d+\/(?:remove|overlay|dock))|telegram\/unlink|logout|card\/order|card\/\d+\/cancel|admin\/card\/\d+\/(?:approve|reject))$/.test(url.pathname))return;
    if(form.dataset.noticeBusy==="1"){e.preventDefault();return;}
    const submitter=e.submitter;
    let data;

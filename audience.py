@@ -141,12 +141,31 @@ def init_audience(db):
         token_hash TEXT NOT NULL UNIQUE, token BLOB NOT NULL, verified INTEGER NOT NULL,
         broadcaster INTEGER, subscription TEXT)""")
     db.execute("CREATE INDEX IF NOT EXISTS audience_dock_subscription ON audience_docks(subscription)")
+    db.execute("""CREATE TABLE IF NOT EXISTS audience_shared_kick(
+        id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL,
+        client BLOB NOT NULL,secret BLOB NOT NULL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS audience_shared_docks(
+        channel_id INTEGER PRIMARY KEY REFERENCES audience_docks(channel_id) ON DELETE CASCADE)""")
     db.execute("""CREATE TABLE IF NOT EXISTS audience_dock_messages(
         channel_id INTEGER NOT NULL REFERENCES audience_docks(channel_id) ON DELETE CASCADE,
         event_id TEXT NOT NULL, sender TEXT NOT NULL, content TEXT NOT NULL, received INTEGER NOT NULL,
         PRIMARY KEY(channel_id,event_id))""")
     db.execute("""CREATE TABLE IF NOT EXISTS audience_dock_attempts(
         user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, attempted INTEGER NOT NULL, nonce TEXT NOT NULL)""")
+
+def shared_kick_config(db):
+    row=db.execute("SELECT enabled,client,secret FROM audience_shared_kick WHERE id=1").fetchone()
+    if not row:return False,{}
+    creds={"kick_client":bytes(row["client"]),"kick_secret":bytes(row["secret"])}
+    return bool(row["enabled"] and all(creds.values())),creds
+
+def effective_credentials(db,uid,platform):
+    own={r["name"]:bytes(r["value"]) for r in db.execute(
+        "SELECT name,value FROM audience_credentials WHERE user_id=?",(uid,)) if r["name"].startswith(platform+"_")}
+    if platform=="kick" and not (own.get("kick_client") and own.get("kick_secret")):
+        enabled,shared=shared_kick_config(db)
+        if enabled:return "shared",shared
+    return "own",own
 
 def parse_channel(raw):
     if not isinstance(raw,str) or len(raw)>500 or any(ord(c)<33 for c in raw):raise ValueError("invalid URL")
@@ -161,6 +180,9 @@ def parse_channel(raw):
         else:raise ValueError("use the live video URL, not a channel home")
         if not re.fullmatch(r"[A-Za-z0-9_-]{11}",channel):raise ValueError("invalid video")
         return "youtube",channel
+    if host in ("kick.com","www.kick.com") and len(parts)==3 and parts[0]=="popout" and parts[2]=="chat":
+        if u.query:raise ValueError("invalid chat URL")
+        parts=[parts[1]]
     if host in ("twitch.tv","www.twitch.tv","kick.com","www.kick.com") and len(parts)==1:
         channel=parts[0].lower()
         platform="twitch" if host.endswith("twitch.tv") else "kick"
@@ -241,6 +263,8 @@ def install_audience(app,connect,box):
         with connect() as db:
             rows=[dict(r) for r in db.execute("SELECT id,platform,channel FROM audience_channels WHERE user_id=? ORDER BY id",(uid,))]
             configured={r[0] for r in db.execute("SELECT name FROM audience_credentials WHERE user_id=?",(uid,))}
+            shared_kick,shared_values=shared_kick_config(db)
+            shared_saved=bool(shared_values and all(shared_values.values()))
             docks={r["channel_id"]:r["token"] for r in db.execute("SELECT d.channel_id,d.token FROM audience_docks d JOIN audience_channels c ON c.id=d.channel_id WHERE c.user_id=?",(uid,))}
             overlays={r["channel_id"]:r["token"] for r in db.execute("SELECT o.channel_id,o.token FROM audience_overlays o JOIN audience_channels c ON c.id=o.channel_id WHERE c.user_id=?",(uid,))}
         for row in rows:
@@ -256,7 +280,26 @@ def install_audience(app,connect,box):
                 row["dock"]=url_for("obs_dock_chat",token=dock_token,_external=True,_scheme="https") if dock_token else None
                 row["chat"]=url_for("obs_dock_chat",token=dock_token,lang=g.lang) if dock_token else None
         return render_template("audience.html",page="audience",rows=rows,configured=configured,
-            kick_webhook=url_for("kick_chat_webhook",_external=True,_scheme="https"))
+            kick_webhook=url_for("kick_chat_webhook",_external=True,_scheme="https"),
+            shared_kick=shared_kick,shared_saved=shared_saved,can_manage_shared=g.user["role"]=="owner")
+
+    @app.post("/audience/shared-kick")
+    def audience_shared_kick():
+        if g.user["role"]!="owner":abort(403)
+        values={k:request.form.get(k,"").strip() for k in ("kick_client","kick_secret")}
+        if any(v and not re.fullmatch(r"[A-Za-z0-9._~+/-]{1,2048}={0,2}",v) for v in values.values()):abort(400)
+        with connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            was_enabled,old=shared_kick_config(db)
+            enabled=request.form.get("enabled")=="1"
+            clear=request.form.get("clear")=="yes"
+            new={k:(b"" if clear else box.encrypt(v.encode()) if v else old.get(k,b"")) for k,v in values.items()}
+            if enabled and not all(new.values()):abort(400)
+            if new!=old or enabled!=was_enabled:
+                # A rotated/disabled central app revokes only docks created with it.
+                db.execute("DELETE FROM audience_docks WHERE channel_id IN (SELECT channel_id FROM audience_shared_docks)")
+                db.execute("INSERT INTO audience_shared_kick VALUES (1,?,?,?) ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled,client=excluded.client,secret=excluded.secret",(int(enabled),new["kick_client"],new["kick_secret"]))
+        return redirect(url_for("audience",notice="saved"),303)
     @app.post("/audience/add")
     def audience_add():
         try:platform,channel=parse_channel(request.form.get("url","").strip())
@@ -267,6 +310,10 @@ def install_audience(app,connect,box):
             if db.execute("SELECT count(*) FROM audience_channels WHERE user_id=?",(uid,)).fetchone()[0]>=(20 if g.admin else 5):
                 return form_failure(409,"audience_limit",url_for("audience",notice="limit"))
             db.execute("INSERT OR IGNORE INTO audience_channels(user_id,platform,channel) VALUES (?,?,?)",(uid,platform,channel))
+            cid=db.execute("SELECT id FROM audience_channels WHERE user_id=? AND platform=? AND channel=?",(uid,platform,channel)).fetchone()[0]
+            source,_=effective_credentials(db,uid,platform)
+            auto=platform=="kick" and source=="shared" and not db.execute("SELECT 1 FROM audience_docks WHERE channel_id=?",(cid,)).fetchone()
+        if auto:return verify_and_create_dock(cid,uid)
         return redirect(url_for("audience"),303)
     @app.post("/audience/<int:cid>/remove")
     def audience_remove(cid):
@@ -317,13 +364,20 @@ def install_audience(app,connect,box):
                 db.execute("DELETE FROM audience_docks WHERE channel_id=?",(cid,))
                 return redirect(url_for("audience",notice="dock_revoked"),303)
             if request.form.get("action")!="verify" or row["platform"] not in ("kick","twitch","youtube"):abort(400)
+        return verify_and_create_dock(cid,uid)
+
+    def verify_and_create_dock(cid,uid):
+        with connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row=db.execute("SELECT platform,channel FROM audience_channels WHERE id=? AND user_id=?",(cid,uid)).fetchone()
+            if not row:abort(404)
+            if row["platform"] not in ("kick","twitch","youtube"):abort(400)
             now=int(time.time())
             old=db.execute("SELECT attempted FROM audience_dock_attempts WHERE user_id=?",(uid,)).fetchone()
             if old and now-old[0]<10:return form_failure(429,"dock_busy",url_for("audience",notice="dock_busy"))
             nonce=secrets.token_urlsafe(24)
             db.execute("INSERT INTO audience_dock_attempts VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET attempted=excluded.attempted,nonce=excluded.nonce",(uid,now,nonce))
-            prefix=row["platform"]+"_"
-            encrypted={r["name"]:bytes(r["value"]) for r in db.execute("SELECT name,value FROM audience_credentials WHERE user_id=?",(uid,)) if r["name"].startswith(prefix)}
+            source,encrypted=effective_credentials(db,uid,row["platform"])
         if not SLOTS.acquire(blocking=False):return form_failure(429,"dock_busy",url_for("audience",notice="dock_busy"))
         try:
             creds={k:box.decrypt(v).decode() for k,v in encrypted.items()}
@@ -333,13 +387,14 @@ def install_audience(app,connect,box):
         finally:SLOTS.release()
         with connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            latest={r["name"]:bytes(r["value"]) for r in db.execute("SELECT name,value FROM audience_credentials WHERE user_id=?",(uid,)) if r["name"].startswith(prefix)}
+            latest_source,latest=effective_credentials(db,uid,row["platform"])
             attempt=db.execute("SELECT nonce FROM audience_dock_attempts WHERE user_id=?",(uid,)).fetchone()
-            if not attempt or attempt[0]!=nonce or latest!=encrypted or not db.execute("SELECT 1 FROM audience_channels WHERE id=? AND user_id=? AND platform=? AND channel=?",(cid,uid,row["platform"],row["channel"])).fetchone():
+            if not attempt or attempt[0]!=nonce or latest_source!=source or latest!=encrypted or not db.execute("SELECT 1 FROM audience_channels WHERE id=? AND user_id=? AND platform=? AND channel=?",(cid,uid,row["platform"],row["channel"])).fetchone():
                 return form_failure(400,"dock_failed",url_for("audience",notice="dock_failed"))
             token=secrets.token_urlsafe(32)
             db.execute("DELETE FROM audience_docks WHERE channel_id=?",(cid,))
             db.execute("INSERT INTO audience_docks VALUES (?,?,?,?,?,?)",(cid,overlay_digest(token),box.encrypt(token.encode()),int(time.time()),bid,subscription))
+            if source=="shared":db.execute("INSERT INTO audience_shared_docks VALUES (?)",(cid,))
         return redirect(url_for("audience",notice="dock_ready"),303)
 
     def dock_row(token):
@@ -439,10 +494,10 @@ def install_audience(app,connect,box):
         with connect() as db:
             row=db.execute("SELECT platform,channel FROM audience_channels WHERE id=? AND user_id=?",(cid,uid)).fetchone()
             if not row:abort(404)
-            encrypted=db.execute("SELECT name,value FROM audience_credentials WHERE user_id=?",(uid,)).fetchall()
+            _,encrypted=effective_credentials(db,uid,row["platform"])
         # Including the credential ciphertext in the key avoids stale results after credential rotation.
         import hashlib
-        version=hashlib.sha256(b"".join(sorted(bytes(r["value"]) for r in encrypted))).hexdigest()
+        version=hashlib.sha256(b"".join(k.encode()+b"\0"+v for k,v in sorted(encrypted.items()))).hexdigest()
         key=(uid,cid,row["platform"],row["channel"],version);now=time.monotonic()
         with LOCK:
             old=CACHE.get(key)
@@ -451,7 +506,7 @@ def install_audience(app,connect,box):
             if not SLOTS.acquire(blocking=False):return jsonify(state="busy",viewers=None)
             PENDING.add(key)
         try:
-            creds={r["name"]:box.decrypt(r["value"]).decode() for r in encrypted}
+            creds={k:box.decrypt(v).decode() for k,v in encrypted.items()}
             result=measure(row["platform"],row["channel"],creds)
         except urllib.error.HTTPError as error:
             result={"state":"auth_error" if error.code in (400,401,403) else "rate_limit" if error.code==429 else "unavailable","viewers":None}

@@ -6,6 +6,10 @@ class AudienceTests(unittest.TestCase):
         self.assertEqual(parse_channel("https://youtu.be/abcdefghijk"),("youtube","abcdefghijk"))
         self.assertEqual(parse_channel("https://www.twitch.tv/SomeUser"),("twitch","someuser"))
         self.assertEqual(parse_channel("https://kick.com/test-user"),("kick","test-user"))
+        for raw in ("https://kick.com/popout/darviishh/chat","https://www.kick.com/popout/Darviishh/chat/"):
+            self.assertEqual(parse_channel(raw),("kick","darviishh"))
+        for raw in ("https://kick.com/popout/darviishh/chat/extra","https://kick.com/popout/darviishh/chat?redirect=x","https://kick.com.evil.example/popout/darviishh/chat","https://kick.com/popout/directory/chat"):
+            with self.assertRaises(ValueError):parse_channel(raw)
         for raw in ("http://localhost/abc","https://www.youtube.com.evil.example/watch?v=abcdefghijk","https://user@twitch.tv/test","https://twitch.tv:443/test","https://www.youtube.com/@channel"):
             with self.assertRaises(ValueError):parse_channel(raw)
         self.assertIn("parent=example.com",public_links("twitch","someuser","example.com")[1])

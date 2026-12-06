@@ -736,6 +736,80 @@ class PortalTest(unittest.TestCase):
         with connect() as db:
             self.assertEqual(db.execute("SELECT count(*) FROM audience_dock_messages WHERE channel_id=?",(cid,)).fetchone()[0],0)
 
+    def test_managed_kick_popout_shared_credentials_and_revocation(self):
+        from unittest.mock import patch
+        from app import BOX
+        import secrets,time
+        from audience import effective_credentials,overlay_digest
+        def csrf(client):
+            with connect() as db:
+                return db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(client.get_cookie("dr_session").value),)).fetchone()[0]
+        self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
+        owner=self.client
+        route="/audience/shared-kick"
+        secret="shared-test-secret"
+        self.assertEqual(owner.post(route,base_url=self.base,data={"csrf":"wrong","enabled":"1"}).status_code,403)
+        self.assertEqual(owner.post(route,base_url=self.base,data={"csrf":csrf(owner),"kick_client":"shared-client","kick_secret":secret,"enabled":"1"}).status_code,303)
+        def cleanup():
+            with connect() as db:
+                db.execute("DELETE FROM audience_docks WHERE channel_id IN (SELECT channel_id FROM audience_shared_docks)")
+                db.execute("DELETE FROM audience_shared_kick")
+        self.addCleanup(cleanup)
+        with connect() as db:
+            self.assertNotEqual(db.execute("SELECT secret FROM audience_shared_kick").fetchone()[0],secret.encode())
+            for name in ("managedkickone","managedkicktwo"):
+                db.execute("INSERT INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",(name,"A","B","2000-01-01",name+"@example.com",PH.hash("test-user-password"),1))
+        guests=[];ids=[];tokens=[];clients=[]
+        for name in ("managedkickone","managedkicktwo"):
+            self.client=app.test_client()
+            self.assertEqual(self.sign_in(name,"test-user-password").status_code,303)
+            clients.append(self.client)
+            self.assertEqual(self.client.post(route,base_url=self.base,data={"csrf":csrf(self.client),"enabled":"1"}).status_code,403)
+            with patch("audience.verify_dock_channel",return_value=(123,"managed-sub")) as verify:
+                response=self.client.post("/audience/add",base_url=self.base,data={"csrf":csrf(self.client),"url":"https://kick.com/popout/darviishh/chat"})
+                self.assertIn("dock_ready",response.location)
+                verify.assert_called_once_with("kick","darviishh",{"kick_client":"shared-client","kick_secret":secret})
+            with connect() as db:
+                row=db.execute("SELECT c.id,c.user_id,d.token FROM audience_channels c JOIN users u ON u.id=c.user_id JOIN audience_docks d ON d.channel_id=c.id WHERE u.username=?",(name,)).fetchone()
+                ids.append(row["id"])
+                tokens.append(BOX.decrypt(row["token"]).decode())
+                self.assertEqual(effective_credentials(db,row["user_id"],"kick")[0],"shared")
+                self.assertEqual(db.execute("SELECT count(*) FROM audience_credentials WHERE user_id=?",(row["user_id"],)).fetchone()[0],0)
+            for lang in ("fa","en"):
+                page=self.client.get("/audience?lang="+lang,base_url=self.base).get_data(as_text=True)
+                self.assertNotIn(secret,page)
+                self.assertNotIn("shared-client",page)
+                self.assertNotIn('id="managed-kick"',page)
+                self.assertIn("/obs/dock/"+tokens[-1],page)
+            guest=app.test_client();guests.append(guest)
+            page=guest.get("/obs/dock/"+tokens[-1],base_url=self.base)
+            self.assertEqual(page.status_code,200)
+            self.assertNotIn("kick.com",page.get_data(as_text=True))
+            self.assertIn('id="dock-count"',page.get_data(as_text=True))
+            with patch("audience.measure",return_value={"state":"live","viewers":37}) as measure:
+                self.assertEqual(guest.get("/api/obs/dock/"+tokens[-1],base_url=self.base).json["viewers"],37)
+                measure.assert_called_once_with("kick","darviishh",{"kick_client":"shared-client","kick_secret":secret})
+        self.assertNotEqual(tokens[0],tokens[1])
+        headers={"Kick-Event-Type":"chat.message.sent","Kick-Event-Version":"1","Kick-Event-Subscription-Id":"managed-sub"}
+        event={"broadcaster":{"user_id":123,"channel_slug":"darviishh"},"message_id":"managed-msg","sender":{"username":"viewer"},"content":"hi"}
+        with patch("audience.verify_kick_event",return_value=True):
+            self.assertEqual(guests[0].post("/api/audience/kick-webhook",base_url=self.base,headers=headers,json=event).status_code,204)
+        for guest,token in zip(guests,tokens):
+            self.assertEqual(guest.get("/api/obs/dock/"+token+"/messages",base_url=self.base).json["messages"][0]["content"],"hi")
+        self.assertEqual(clients[0].post("/audience/"+str(ids[0])+"/dock",base_url=self.base,data={"csrf":csrf(clients[0]),"action":"revoke"}).status_code,303)
+        self.assertEqual(guests[0].get("/obs/dock/"+tokens[0],base_url=self.base).status_code,404)
+        self.assertEqual(guests[1].get("/obs/dock/"+tokens[1],base_url=self.base).status_code,200)
+        # A personal credential set remains independent of the shared app.
+        with connect() as db:
+            uid=db.execute("SELECT user_id FROM audience_channels WHERE id=?",(ids[0],)).fetchone()[0]
+            db.executemany("INSERT INTO audience_credentials VALUES (?,?,?)",[(uid,"kick_client",BOX.encrypt(b"own-client")),(uid,"kick_secret",BOX.encrypt(b"own-secret"))])
+            self.assertEqual(effective_credentials(db,uid,"kick")[0],"own")
+            own=secrets.token_urlsafe(32)
+            db.execute("INSERT INTO audience_docks VALUES (?,?,?,?,?,?)",(ids[0],overlay_digest(own),BOX.encrypt(own.encode()),int(time.time()),123,"personal-sub"))
+        self.assertEqual(owner.post(route,base_url=self.base,data={"csrf":csrf(owner)}).status_code,303)
+        self.assertEqual(guests[1].get("/obs/dock/"+tokens[1],base_url=self.base).status_code,404)
+        self.assertEqual(guests[0].get("/obs/dock/"+own,base_url=self.base).status_code,200)
+
     def test_obs_viewer_link(self):
         from unittest.mock import patch
         from app import BOX

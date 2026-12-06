@@ -213,6 +213,13 @@ def main():
                 assert test.locator(".audience-chat iframe").count()==0
                 test.goto(f"http://127.0.0.1:{server.server_port}/kick-chat-{lang}.html",wait_until="load")
                 test.locator(".dock-message").wait_for()
+                test.goto(f"http://127.0.0.1:{server.server_port}/kick-combined-{lang}.html",wait_until="load")
+                test.locator(".dock-message").wait_for()
+                test.wait_for_function("document.querySelector('#dock-count').textContent==='12'")
+                assert test.locator("iframe").count()==0
+                assert not any("kick.com" in u for u in requests)
+                assert test.locator("body").evaluate("(e)=>e.scrollWidth<=e.clientWidth+1")
+                count+=1
                 revoked[0]=True
                 test.wait_for_function("document.querySelector('#dock-chat').children.length===0",timeout=10000)
                 assert not errors,errors

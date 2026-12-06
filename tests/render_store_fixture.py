@@ -38,6 +38,9 @@ def main():
         assert panel.status_code==chat.status_code==200
         (out/("audience-"+lang+".html")).write_text(panel.get_data(as_text=True),encoding="utf-8")
         (out/("kick-chat-"+lang+".html")).write_text(chat.get_data(as_text=True),encoding="utf-8")
+        combined=app.test_client().get("/obs/dock/"+token+"?lang="+lang,base_url=t.base)
+        assert combined.status_code==200
+        (out/("kick-combined-"+lang+".html")).write_text(combined.get_data(as_text=True),encoding="utf-8")
     for lang in ("fa","en"):
         guest=app.test_client()
         guest.get("/login?lang="+lang,base_url=t.base)
