@@ -187,19 +187,29 @@ def main():
                 p.on("pageerror",lambda e:errors.append(str(e)))
                 p.on("request",lambda r:requests.append(r.url))
                 p.goto(f"http://127.0.0.1:{server.server_port}/platform-chat-{lang}.html",wait_until="load")
-                assert p.locator("[data-chat-url]").input_value().endswith("#"+"K"*43)
-                assert p.locator(".pc-card").evaluate("(e)=>e.scrollWidth<=e.clientWidth+2")
+                assert p.locator(".pc-card[data-platform=kick] [data-chat-url]").input_value().endswith("#"+"K"*43)
+                assert p.locator(".pc-card[data-platform=twitch] [data-chat-url]").input_value().endswith("#"+"T"*43)
+                assert all(c.evaluate("(e)=>e.scrollWidth<=e.clientWidth+2") for c in p.locator(".pc-card").all())
                 assert p.locator(".pc-add").evaluate("(e)=>e.scrollWidth<=e.clientWidth+2")
                 def feed(route):
-                    assert route.request.post_data_json["token"]=="K"*43
+                    token=route.request.post_data_json["token"]
+                    assert token in ("K"*43,"T"*43)
                     if revoked[0]:route.fulfill(status=404,json={"error":"http_404"})
-                    else:route.fulfill(json={"slug":"layout-kick","state":"connected","version":"one","messages":[{"seq":1,"sender":"viewer","content":"<script>safe text</script>"}]})
+                    else:route.fulfill(json={"platform":"kick" if token=="K"*43 else "twitch","slug":"layout-kick","state":"connected","version":"one","messages":[{"seq":1,"sender":"viewer","content":"<script>safe text</script>"}]})
                 p.route("**/api/chat-dock",feed)
                 p.goto(f"http://127.0.0.1:{server.server_port}/platform-chat-dock-{lang}.html#"+"K"*43,wait_until="load")
                 p.locator("#pc-messages article").wait_for()
                 assert p.locator("#pc-messages article span").inner_text()=="<script>safe text</script>"
                 assert p.locator("body").evaluate("(e)=>e.scrollWidth<=e.clientWidth+2")
-                assert not any("kick.com" in u or "pusher.com" in u for u in requests)
+                assert p.locator("#pc-platform").inner_text()=="KICK"
+                p.goto(f"http://127.0.0.1:{server.server_port}/platform-chat-dock-{lang}.html?fixture=twitch#"+"T"*43,wait_until="load")
+                p.locator("#pc-messages article").wait_for()
+                assert p.locator("#pc-platform").inner_text()=="TWITCH"
+                assert p.locator("body").get_attribute("data-platform")=="twitch"
+                assert p.locator("#pc-messages article span").inner_text()=="<script>safe text</script>"
+                assert p.locator("body").evaluate("(e)=>e.scrollWidth<=e.clientWidth+2")
+                assert not any(any(host in u for host in ("kick.com","pusher.com","twitch.tv")) for u in requests)
+                count+=1
                 revoked[0]=True
                 p.wait_for_function("document.querySelector('#pc-messages').children.length===0",timeout=10000)
                 assert not errors,errors

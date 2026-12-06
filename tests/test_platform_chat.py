@@ -102,3 +102,74 @@ class PlatformChatTest(unittest.TestCase):
         self.assertNotIn("secret",str(err.exception))
         room.fail("blocked","protocol",103)
         self.assertEqual(room.snapshot()["status"],103)
+
+    def test_twitch_urls_and_cross_platform_room_isolation(self):
+        from platform_chat import parse_chat_url
+        for url in ("https://www.twitch.tv/popout/Darviishh/chat","https://twitch.tv/darviishh/chat/"):
+            self.assertEqual(parse_chat_url(url),("twitch","darviishh"))
+        self.assertEqual(parse_chat_url("https://kick.com/popout/darviishh/chat"),("kick","darviishh"))
+        for raw in ("http://twitch.tv/popout/a/chat","https://twitch.tv.evil/popout/a/chat","https://twitch.tv@localhost/popout/a/chat","https://twitch.tv/popout/a/chat?x=y","https://twitch.tv/popout/a-b/chat","https://twitch.tv:443/popout/a/chat","https://twitch.tv/popout/settings/chat","https://twitch.tv/popout/a/chat#x"):
+            with self.assertRaises(ValueError):parse_chat_url(raw)
+        with patch("platform_chat.threading.Thread") as thread:
+            try:
+                kick=room_snapshot("demo","kick")
+                twitch=room_snapshot("demo","twitch")
+                self.assertNotEqual(kick["version"],twitch["version"])
+                self.assertEqual(twitch["version"],room_snapshot("demo","twitch")["version"])
+                self.assertEqual(thread.call_count,2)
+            finally:
+                with LOCK:ROOMS.clear()
+
+    def test_schema_migration_preserves_existing_tokens(self):
+        import sqlite3
+        from platform_chat import init_chat
+        with sqlite3.connect(":memory:") as db:
+            db.execute("PRAGMA foreign_keys=ON")
+            db.execute("CREATE TABLE users(id INTEGER PRIMARY KEY)")
+            db.execute("INSERT INTO users VALUES (1)")
+            db.execute("""CREATE TABLE platform_chat_links(
+                id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                platform TEXT NOT NULL CHECK(platform='kick'),slug TEXT NOT NULL,
+                token_hash TEXT NOT NULL UNIQUE,token BLOB NOT NULL,
+                UNIQUE(user_id,platform,slug))""")
+            row=(42,1,"kick","demo","hash",b"encrypted")
+            db.execute("INSERT INTO platform_chat_links VALUES (?,?,?,?,?,?)",row)
+            init_chat(db);init_chat(db)
+            self.assertEqual(db.execute("SELECT * FROM platform_chat_links").fetchone(),row)
+            db.execute("INSERT INTO platform_chat_links VALUES (43,1,'twitch','demo','other',?)",(b"encrypted2",))
+            with self.assertRaises(sqlite3.IntegrityError):
+                db.execute("INSERT INTO platform_chat_links VALUES (44,1,'custom','demo','invalid',?)",(b"encrypted3",))
+            db.execute("DELETE FROM users WHERE id=1")
+            self.assertEqual(db.execute("SELECT count(*) FROM platform_chat_links").fetchone()[0],0)
+
+    def test_twitch_handshake_ping_and_messages(self):
+        from unittest.mock import Mock
+        room=Room("demo","twitch")
+        ws=Mock()
+        nick="justinfan100000123"
+        ws.recv.side_effect=[
+            ":tmi.twitch.tv 001 "+nick+" :Welcome\r\n",
+            "PING :tmi.twitch.tv\r\n@room-id=1 :tmi.twitch.tv ROOMSTATE #demo\r\n",
+            "@id=one :viewer!viewer@viewer.tmi.twitch.tv PRIVMSG #demo :<script>safe</script>\r\n",
+            "@id=two :other!other@other.tmi.twitch.tv PRIVMSG #wrong :wrong room\r\n",
+            "@id=one :viewer!viewer@viewer.tmi.twitch.tv PRIVMSG #demo :duplicate\r\n"]
+        with patch("platform_chat.secrets.randbelow",return_value=123),patch.object(room,"active",side_effect=[True]*5+[False]):
+            room.consume_twitch(ws)
+        self.assertEqual(room.state,"connected")
+        self.assertEqual(len(room.messages),1)
+        self.assertEqual(room.messages[0]["content"],"<script>safe</script>")
+        sent=[call.args[0] for call in ws.send.call_args_list]
+        self.assertIn("NICK "+nick+"\r\n",sent)
+        self.assertIn("JOIN #demo\r\n",sent)
+        self.assertIn("PONG :tmi.twitch.tv\r\n",sent)
+        self.assertFalse(any("PASS " in line or "PRIVMSG " in line for line in sent))
+
+    def test_twitch_denied_login_is_not_connected(self):
+        from unittest.mock import Mock
+        from platform_chat import ChatProtocolError
+        room=Room("demo","twitch");ws=Mock()
+        ws.recv.return_value=":tmi.twitch.tv NOTICE * :Login authentication failed\r\n"
+        with patch.object(room,"active",return_value=True):
+            with self.assertRaises(ChatProtocolError) as err:room.consume_twitch(ws)
+        self.assertEqual(err.exception.code,403)
+        self.assertNotEqual(room.state,"connected")

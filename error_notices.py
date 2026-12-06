@@ -18,7 +18,7 @@ MESSAGES={
     504:("زمان انتظار پاسخ سرویس پایان یافت.","The service response timed out."),
 }
 DETAILS={
-    "platform_chat_invalid":(400,"لینک مستقیم چت Kick معتبر نیست.","Invalid Kick popout chat URL.","/platform-chat"),
+    "platform_chat_invalid":(400,"لینک چت Kick یا Twitch معتبر نیست.","Invalid Kick or Twitch chat URL.","/platform-chat"),
     "platform_chat_limit":(400,"حداکثر 3 لینک چت برای هر حساب مجاز است.","Maximum 3 chat links per account.","/platform-chat"),
     "node_name_invalid":(400,"نام معتبری با 1 تا 80 نویسه وارد کنید.","Enter a valid name of 1–80 characters.","/servers"),
     "node_name_duplicate":(409,"این نام سرور قبلاً استفاده شده است.","This server name is already in use.","/servers"),

@@ -725,7 +725,23 @@ class PortalTest(unittest.TestCase):
             response=guest.post("/api/chat-dock",base_url=self.base,json={"token":token})
             self.assertEqual(response.status_code,200)
             self.assertEqual(response.json["messages"][0]["content"],"hello")
-            room.assert_called_once_with("darviishh")
+            room.assert_called_once_with("darviishh","kick")
+            self.assertEqual(response.json["platform"],"kick")
+        twitch_url="https://www.twitch.tv/popout/darviishh/chat"
+        self.assertEqual(owner.post("/platform-chat/add",base_url=self.base,data={"csrf":csrf(owner),"url":twitch_url}).status_code,303)
+        with connect() as db:
+            twitch=db.execute("SELECT * FROM platform_chat_links WHERE slug='darviishh' AND platform='twitch'").fetchone()
+            twitch_id=twitch["id"];twitch_token=BOX.decrypt(twitch["token"]).decode()
+        self.assertNotEqual(token,twitch_token)
+        for lang in ("fa","en"):
+            page=owner.get("/platform-chat?lang="+lang,base_url=self.base).get_data(as_text=True)
+            self.assertIn('data-platform="twitch"',page)
+            self.assertIn('data-platform="kick"',page)
+            self.assertIn("https://localhost/chat-dock#"+twitch_token,page)
+        with patch("platform_chat.room_snapshot",return_value={"state":"connected","version":"abc","messages":[]}) as room:
+            response=guest.post("/api/chat-dock",base_url=self.base,json={"token":twitch_token})
+            self.assertEqual(response.json["platform"],"twitch")
+            room.assert_called_once_with("darviishh","twitch")
         self.client=app.test_client()
         self.assertEqual(self.sign_in("chatlinkqa","test-user-password").status_code,303)
         self.assertNotIn(token,self.client.get("/platform-chat",base_url=self.base).get_data(as_text=True))
@@ -737,6 +753,10 @@ class PortalTest(unittest.TestCase):
             self.assertEqual(guest.post("/api/chat-dock",base_url=self.base,json={"token":new}).json["state"],"blocked")
         self.assertEqual(owner.post("/platform-chat/"+str(cid)+"/remove",base_url=self.base,data={"csrf":csrf(owner)}).status_code,303)
         self.assertEqual(guest.post("/api/chat-dock",base_url=self.base,json={"token":new}).status_code,404)
+        with patch("platform_chat.room_snapshot",return_value={"state":"connected","version":"abc","messages":[]}):
+            self.assertEqual(guest.post("/api/chat-dock",base_url=self.base,json={"token":twitch_token}).status_code,200)
+        self.assertEqual(owner.post("/platform-chat/"+str(twitch_id)+"/remove",base_url=self.base,data={"csrf":csrf(owner)}).status_code,303)
+        self.assertEqual(guest.post("/api/chat-dock",base_url=self.base,json={"token":twitch_token}).status_code,404)
 
     def test_guest_and_owner(self):
         self.assertEqual(self.client.get("/",base_url=self.base).status_code,302)

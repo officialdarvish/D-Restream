@@ -29,6 +29,7 @@ def main():
     from platform_chat import digest_token
     token="K"*43
     with connect() as db:db.execute("INSERT INTO platform_chat_links(user_id,platform,slug,token_hash,token) VALUES (?,'kick','layout-kick',?,?)",(uid,digest_token(token),BOX.encrypt(token.encode())))
+    with connect() as db:db.execute("INSERT INTO platform_chat_links(user_id,platform,slug,token_hash,token) VALUES (?,'twitch','layout-kick',?,?)",(uid,digest_token("T"*43),BOX.encrypt(("T"*43).encode())))
     for lang in ("fa","en"):
         panel=t.client.get("/platform-chat?lang="+lang,base_url=t.base)
         dock=app.test_client().get("/chat-dock?lang="+lang,base_url=t.base)
