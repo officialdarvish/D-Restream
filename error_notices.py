@@ -18,6 +18,7 @@ MESSAGES={
     504:("زمان انتظار پاسخ سرویس پایان یافت.","The service response timed out."),
 }
 DETAILS={
+    "dock_link_invalid":(404,"لینک اختصاصی OBS نامعتبر یا لغو شده است. لینک جدید را از بخش چت و بینندگان دریافت کنید.","This private OBS link is invalid or revoked. Copy a new link from Chat & viewers.","/audience"),
     "node_name_invalid":(400,"نام معتبری با 1 تا 80 نویسه وارد کنید.","Enter a valid name of 1–80 characters.","/servers"),
     "node_name_duplicate":(409,"این نام سرور قبلاً استفاده شده است.","This server name is already in use.","/servers"),
     "audience_invalid":(400,"لینک معتبر کانال یا پخش زنده وارد کنید.","Enter a valid channel or live-stream URL.","/audience"),

@@ -690,6 +690,28 @@ class PortalTest(unittest.TestCase):
         self.assertIn("no-store",response.headers["Cache-Control"])
         html=response.get_data(as_text=True)
         self.assertIn('id="dock-chat"',html)
+        chat_only=dock+"/chat"
+        self.assertIn('id="dock-count"',html)
+        for lang in ("fa","en"):
+            panel=self.client.get("/audience?lang="+lang,base_url=self.base)
+            self.assertEqual(panel.status_code,200)
+            self.assertIn("frame-src 'self'",panel.headers["Content-Security-Policy"])
+            self.assertIn('data-chat="'+chat_only+"?lang="+lang+'"',panel.get_data(as_text=True))
+            self.assertIn(self.base.rstrip("/")+chat_only,panel.get_data(as_text=True))
+            for url in (chat_only,chat_only+"/"):
+                resp=guest.get(url+"?lang="+lang,base_url=self.base)
+                self.assertEqual(resp.status_code,200)
+                self.assertIn("frame-ancestors 'self'",resp.headers["Content-Security-Policy"])
+                self.assertEqual(resp.headers["Referrer-Policy"],"no-referrer")
+                self.assertIn("no-store",resp.headers["Cache-Control"])
+                body=resp.get_data(as_text=True)
+                self.assertIn('data-chat-only="1"',body)
+                self.assertIn('id="dock-chat"',body)
+                self.assertNotIn('id="dock-count"',body)
+                self.assertNotIn("hidden-test-secret",body)
+        self.assertEqual(guest.get("/obs/dock/invalid/chat",base_url=self.base).status_code,404)
+        self.assertEqual(guest.get("/api/obs/dock/invalid/messages",base_url=self.base).json["error"],"dock_link_invalid")
+        self.assertEqual(guest.get("/api/obs/malformed",base_url=self.base).status_code,404)
         self.assertNotIn("hidden-test-secret",html)
         self.assertEqual(guest.get("/api/status",base_url=self.base).status_code,401)
         with patch("audience.measure",return_value={"state":"live","viewers":23}):
@@ -709,7 +731,7 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(len(result),1)
         self.assertEqual(result[0]["content"],"<script>test</script>")
         self.assertEqual(self.client.post(path,base_url=self.base,data={"csrf":csrf,"action":"revoke"}).status_code,303)
-        for url in (dock,status,messages):
+        for url in (dock,status,messages,chat_only,chat_only+"/"):
             self.assertEqual(guest.get(url,base_url=self.base).status_code,404)
         with connect() as db:
             self.assertEqual(db.execute("SELECT count(*) FROM audience_dock_messages WHERE channel_id=?",(cid,)).fetchone()[0],0)

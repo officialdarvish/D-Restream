@@ -152,8 +152,11 @@ def install_portal(app, connect, box, password, csrf_secret):
         g.user = None
         g.admin = False
         g.csrf = ""
-        if request.endpoint in ("obs_dock","obs_dock_status","obs_dock_messages","kick_chat_webhook","obs_viewers","obs_viewers_status","obs_chat","static","node_heartbeat","cluster_poll","cluster_enroll","cluster_domain","cluster_remove"):
+        if request.endpoint in ("obs_dock","obs_dock_chat","obs_dock_status","obs_dock_messages","kick_chat_webhook","obs_viewers","obs_viewers_status","obs_chat","static","node_heartbeat","cluster_poll","cluster_enroll","cluster_domain","cluster_remove"):
             return
+        # Invalid OBS paths must not masquerade as an expired panel session.
+        if request.endpoint is None and request.path.startswith(("/obs/","/api/obs/")):
+            abort(404,description="dock_link_invalid")
         sid = request.cookies.get("dr_session","")
         if re.fullmatch(r"[A-Za-z0-9_-]{40,100}",sid):
             with connect() as db:

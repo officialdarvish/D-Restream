@@ -250,6 +250,11 @@ def install_audience(app,connect,box):
             token=box.decrypt(overlays[row["id"]]).decode() if row["id"] in overlays else None
             row["overlay"]=url_for("obs_viewers",token=token,_external=True,_scheme="https") if token else None
             row["dock"]=(url_for("obs_chat",token=token,_external=True,_scheme="https") if token else None) if row["platform"] in ("youtube","twitch") else dock_link(row["platform"],row["channel"],domain)
+            if row["platform"]=="kick":
+                row["official_dock"]=dock_link("kick",row["channel"],domain)
+                # Same verified, revocable read-only credential as the combined dock.
+                row["dock"]=url_for("obs_dock_chat",token=dock_token,_external=True,_scheme="https") if dock_token else None
+                row["chat"]=url_for("obs_dock_chat",token=dock_token,lang=g.lang) if dock_token else None
         return render_template("audience.html",page="audience",rows=rows,configured=configured,
             kick_webhook=url_for("kick_chat_webhook",_external=True,_scheme="https"))
     @app.post("/audience/add")
@@ -338,15 +343,15 @@ def install_audience(app,connect,box):
         return redirect(url_for("audience",notice="dock_ready"),303)
 
     def dock_row(token):
-        if not re.fullmatch(r"[A-Za-z0-9_-]{43}",token):abort(404)
+        if not re.fullmatch(r"[A-Za-z0-9_-]{43}",token):abort(404,description="dock_link_invalid")
         with connect() as db:
             row=db.execute("""SELECT c.id,c.user_id,c.platform,c.channel,d.subscription
                 FROM audience_docks d JOIN audience_channels c ON c.id=d.channel_id
                 JOIN users u ON u.id=c.user_id WHERE d.token_hash=?""",(overlay_digest(token),)).fetchone()
-        if not row:abort(404)
+        if not row:abort(404,description="dock_link_invalid")
         return row
 
-    @app.get("/obs/dock/<token>")
+    @app.get("/obs/dock/<token>",strict_slashes=False)
     def obs_dock(token):
         row=dock_row(token)
         domain=request.host.split(":")[0].lower()
@@ -354,14 +359,22 @@ def install_audience(app,connect,box):
         _,chat=public_links(row["platform"],row["channel"],domain)
         return render_template("obs_dock.html",platform=row["platform"],channel=row["channel"],
             chat=chat,chat_link=dock_link(row["platform"],row["channel"],domain),
-            status_url=url_for("obs_dock_status",token=token),messages_url=url_for("obs_dock_messages",token=token))
+            status_url=url_for("obs_dock_status",token=token),messages_url=url_for("obs_dock_messages",token=token),chat_only=False)
 
-    @app.get("/api/obs/dock/<token>")
+    @app.get("/obs/dock/<token>/chat",strict_slashes=False)
+    def obs_dock_chat(token):
+        row=dock_row(token)
+        if row["platform"]!="kick":abort(404)
+        return render_template("obs_dock.html",platform="kick",channel=row["channel"],chat=None,
+            chat_link=dock_link("kick",row["channel"],""),status_url="",
+            messages_url=url_for("obs_dock_messages",token=token),chat_only=True)
+
+    @app.get("/api/obs/dock/<token>",strict_slashes=False)
     def obs_dock_status(token):
         row=dock_row(token)
         return status(row["user_id"],row["id"])
 
-    @app.get("/api/obs/dock/<token>/messages")
+    @app.get("/api/obs/dock/<token>/messages",strict_slashes=False)
     def obs_dock_messages(token):
         row=dock_row(token)
         with connect() as db:

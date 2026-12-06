@@ -31,7 +31,7 @@ async function refresh(){
 for(const button of document.querySelectorAll("[data-chat]"))button.addEventListener("click",()=>{
  const target=button.closest(".audience-card").querySelector(".audience-chat");
  if(!target.hidden){target.hidden=true;target.replaceChildren();button.textContent=tr("نمایش چت","Show chat");button.setAttribute("aria-expanded","false");return;}
- const iframe=document.createElement("iframe");iframe.src=button.dataset.chat;iframe.title=tr("چت زنده پلتفرم","Platform live chat");iframe.referrerPolicy="origin";iframe.loading="lazy";target.replaceChildren(iframe);target.hidden=false;button.textContent=tr("بستن چت","Close chat");button.setAttribute("aria-expanded","true");
+ const iframe=document.createElement("iframe");iframe.src=button.dataset.chat;iframe.title=tr("چت زنده پلتفرم","Platform live chat");iframe.referrerPolicy=button.hasAttribute("data-private-chat")?"no-referrer":"origin";iframe.loading="lazy";target.replaceChildren(iframe);target.hidden=false;button.textContent=tr("بستن چت","Close chat");button.setAttribute("aria-expanded","true");
 });
 document.addEventListener("visibilitychange",()=>{clearTimeout(timer);if(!document.hidden)refresh();});refresh();
 
