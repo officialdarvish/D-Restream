@@ -57,12 +57,11 @@
    document.getElementById("overview-updated").textContent=tr("آخرین دریافت: ","Updated: ")+clock.format(new Date());
    if(admin&&!document.hidden){if(data.preview)attach(data.preview);else if(current)reset();}
  }
- async function refresh(){
-   if(busy||document.hidden)return;busy=true;
-   try{const r=await fetch(admin?"/api/status":"/api/my-stream/outputs",{cache:"no-store",signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error();render(await r.json());window.DRestreamRecovered?.("stream_status");}
-   catch{window.DRestreamIncident?.("stream_status",tr("دریافت وضعیت پخش ناموفق بود. اتصال را بررسی کنید.","Could not refresh stream status. Check your connection."));state(document.getElementById("overview-state"),"unknown");document.getElementById("overview-count").textContent="—";document.getElementById("overview-bitrate").textContent="—";for(const card of document.querySelectorAll("[data-overview-output]")){state(card.querySelector(".precision-output-state"),"unknown");card.querySelector(".precision-output-metrics").textContent="— FPS · — kbps";}document.getElementById("overview-updated").textContent=tr("ارتباط قطع شده","Connection unavailable");}
-   finally{busy=false;clearTimeout(timer);if(!document.hidden)timer=setTimeout(refresh,5000)}
+ let hadData=false;
+ async function refresh(signal){
+   try{render(await window.DRestreamPoll.json(admin?"/api/status":"/api/my-stream/outputs",6000,signal));hadData=true;window.DRestreamRecovered?.("stream_status");}
+   catch(error){if(document.hidden)throw error;const message=window.DRestreamPoll.message(error,hadData);window.DRestreamIncident?.("stream_status",message);document.getElementById("overview-updated").textContent=message;for(const el of document.querySelectorAll(".precision-output-state,#overview-state")){el.dataset.state=error.kind==="forbidden"?"forbidden":"stale";el.querySelector("span").textContent=message;}throw error;}
  }
- document.addEventListener("visibilitychange",()=>{clearTimeout(timer);if(document.hidden){if(current)reset();}else refresh()});
- refresh();
+ document.addEventListener("visibilitychange",()=>{if(document.hidden&&current)reset()});
+ window.DRestreamPoll.loop(refresh,5000);
 })();

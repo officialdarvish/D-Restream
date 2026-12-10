@@ -28,11 +28,10 @@ function attach(url) {
 if(video)video.addEventListener("playing",()=>window.DRestreamRecovered?.("preview_error"));
 if(video) video.addEventListener("error", () => { if(current){window.DRestreamIncident?.("preview_error",local("ارتباط پیش‌نمایش قطع شد.","Preview connection failed."));reset(); retryAfter=Date.now()+3000; } });
 const number = n => Number.isFinite(n) ? String(n) : "—";
-async function tick() {
+let hadData=false;
+async function tick(signal) {
   try {
-    const response = await fetch("/api/status", {cache:"no-store", signal:AbortSignal.timeout(6000)});
-    if (!response.ok) throw Error("status");
-    const s = await response.json();window.DRestreamRecovered?.("stream_status");
+    const s=await window.DRestreamPoll.json("/api/status",6000,signal);hadData=true;window.DRestreamRecovered?.("stream_status");
     const live=document.getElementById("live-state");
     if(live) live.textContent=s.online===true?local("آنلاین","Online"):s.online===false?local("آفلاین","Offline"):local("نامشخص","Unknown");
     if(live) live.className=s.online===true?"good":"bad";
@@ -55,16 +54,16 @@ async function tick() {
     }
     if(state) state.textContent=s.preview?(Date.now()<retryAfter?local("اتصال مجدد پیش‌نمایش…","Reconnecting preview…"):local("پیش‌نمایش آماده است","Preview ready")):s.online?local("در حال آماده‌سازی تصویر…","Preparing preview…"):local("در انتظار ورودی OBS","Waiting for OBS input");
     if(video){ if(!s.preview) { if(current) reset(); } else attach(s.preview); }
-  } catch {
-    window.DRestreamIncident?.("stream_status",local("دریافت وضعیت پخش ناموفق بود. اتصال را بررسی کنید.","Could not refresh stream status. Check your connection."));
-    if(state) state.textContent=local("ارتباط با پنل قطع شده؛ تلاش مجدد…","Connection lost; retrying…");
-    if(document.getElementById("fps")) document.getElementById("fps").textContent="— FPS";
-    if(document.getElementById("kbps")) document.getElementById("kbps").textContent="— kbps";
-    if(document.getElementById("live-state")) document.getElementById("live-state").textContent=local("نامشخص","Unknown");
-    document.querySelectorAll("[data-metrics]").forEach(el=>el.textContent="— FPS / — kbps");
-  } finally { setTimeout(tick, 5000); }
+  } catch(error) {
+    if(document.hidden)throw error;const message=window.DRestreamPoll.message(error,hadData);
+    window.DRestreamIncident?.("stream_status",message);
+    if(state)state.textContent=message;
+    const live=document.getElementById("live-state");if(live){live.textContent=message;live.className="muted"}
+    document.querySelectorAll("[data-status]").forEach(el=>{el.textContent=message;});
+    throw error;
+  }
 }
-tick();
+window.DRestreamPoll.loop(tick,5000);
 
 const presets = {
  youtube: ["rtmps://a.rtmps.youtube.com:443/live2", local("کلید YouTube Studio → Go Live را وارد کنید. آدرس قابل تغییر است.","Enter the key from YouTube Studio → Go Live. The URL can be edited.")],
