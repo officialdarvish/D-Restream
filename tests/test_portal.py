@@ -319,8 +319,8 @@ class PortalTest(unittest.TestCase):
                         self.assertNotIn('id="workspace-clock"',page_html)
                         self.assertIn('class="dr-page-header"',page_html)
                         self.assertIn('id="menu"',page_html)
-                        self.assertIn('/static/precision.css?v=design2',page_html)
-                        self.assertIn('/static/precision-ui.css?v=sg1',page_html)
+                        self.assertIn('/static/precision.css?v=sg1',page_html)
+                        self.assertIn('/static/precision-ui.css?v=sg2',page_html)
                         self.assertIn('id="desktop-sidebar-toggle"',page_html)
             if username=="navcustomer":
                 for path in ("/my-stream","/my-destinations","/profile","/transactions"):
@@ -460,8 +460,8 @@ class PortalTest(unittest.TestCase):
                     self.assertIn("/static/panel.css?v=design2",html)
                     self.assertIn('id="panel-sidebar"',html)
                     self.assertIn('class="sidebar-profile"',html)
-                    self.assertIn('/static/precision.css?v=design2',html)
-                    self.assertIn('/static/precision-ui.css?v=sg1',html)
+                    self.assertIn('/static/precision.css?v=sg1',html)
+                    self.assertIn('/static/precision-ui.css?v=sg2',html)
                     self.assertNotIn('class="workspace-topbar"',html)
                     self.assertNotIn('id="workspace-clock"',html)
                     self.assertNotIn('/static/precision.js',html)

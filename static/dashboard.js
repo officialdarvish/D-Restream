@@ -27,7 +27,7 @@ async function attach(url) {
     player.loadSource(url); player.attachMedia(video);
     player.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(()=>{}));
   } else {
-    if(state) state.textContent=local("مرورگر از HLS پشتیبانی نمی‌کند.","HLS is not supported by this browser.");window.DRestreamIncident?.("preview_error",local("مرورگر از HLS پشتیبانی نمی‌کند.","HLS is not supported by this browser."));
+    current=null;retryAfter=Date.now()+5000;if(state) state.textContent=local("مرورگر از HLS پشتیبانی نمی‌کند.","HLS is not supported by this browser.");window.DRestreamIncident?.("preview_error",local("مرورگر از HLS پشتیبانی نمی‌کند.","HLS is not supported by this browser."));
   }
 }
 if(video)video.addEventListener("playing",()=>window.DRestreamRecovered?.("preview_error"));
