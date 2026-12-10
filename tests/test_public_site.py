@@ -3,6 +3,7 @@ from test_portal import app,init_db,connect
 class PublicSiteTests(unittest.TestCase):
     def setUp(self):
         init_db()
+        with connect() as db:db.execute("DELETE FROM auth_limits")
         self.client=app.test_client()
         self.base="https://servicegaming.ir"
     def test_public_and_private_root(self):
@@ -48,7 +49,7 @@ class PublicSiteTests(unittest.TestCase):
             db.execute("INSERT INTO users(username,first_name,last_name,birth_date,email,password_hash,created,role) VALUES (?,?,?,?,?,?,?,'user')",(user,"QA","Fixture","2000-01-01",user+"@example.invalid",PH.hash(password),int(time.time())))
             count=db.execute("SELECT count(*) FROM payment_orders").fetchone()[0]
         self.client.get("/login?plan=gold",base_url=self.base)
-        token=self.client.get_cookie("dr_guest").value
+        token=self.client.get_cookie("dr_guest",domain="servicegaming.ir").value
         response=self.client.post("/login?plan=gold",base_url=self.base,data={"username":user,"password":password,"csrf":token})
         self.assertEqual(response.location,"/purchase/gold/")
         r=self.client.get(response.location,base_url=self.base)
@@ -57,6 +58,23 @@ class PublicSiteTests(unittest.TestCase):
         self.assertEqual(self.client.get("/",base_url=self.base).status_code,200)
         self.assertEqual(self.client.get("/dashboard",base_url=self.base).status_code,200)
         with connect() as db:self.assertEqual(db.execute("SELECT count(*) FROM payment_orders").fetchone()[0],count)
+    def test_registration_preserves_plan(self):
+        import secrets
+        username="reg"+secrets.token_hex(4)
+        password="test-public-register-password"
+        r=self.client.get("/register?lang=en&plan=silver",base_url=self.base)
+        self.assertIn("plan=silver",r.get_data(as_text=True))
+        token=self.client.get_cookie("dr_guest",domain="servicegaming.ir").value
+        data={"csrf":token,"first_name":"QA","last_name":"Fixture","username":username,"email":username+"@example.invalid","birth_year":"2000","birth_month":"1","birth_day":"1","password":password,"confirm":password,"consent":"yes"}
+        r=self.client.post("/register?lang=en&plan=silver",base_url=self.base,data=data)
+        self.assertEqual(r.status_code,303)
+        self.assertIn("plan=silver",r.location)
+        self.client.get(r.location,base_url=self.base)
+        token=self.client.get_cookie("dr_guest",domain="servicegaming.ir").value
+        r=self.client.post("/login?plan=silver",base_url=self.base,data={"username":username,"password":password,"csrf":token})
+        self.assertEqual(r.location,"/purchase/silver/")
+        self.assertEqual(self.client.get("/admin/site/articles",base_url=self.base).status_code,403)
+        self.assertEqual(self.client.get("/login?plan=invalid",base_url=self.base).location,"/dashboard")
     def test_article_workflow(self):
         import secrets
         from portal import digest
@@ -67,10 +85,10 @@ class PublicSiteTests(unittest.TestCase):
         self.assertEqual(self.client.get("/blog/obs-multistream/",base_url=self.base).status_code,404)
         self.assertNotIn("obs-multistream",self.client.get("/sitemap.xml",base_url=self.base).get_data(as_text=True))
         self.client.get("/login",base_url=self.base)
-        token=self.client.get_cookie("dr_guest").value
+        token=self.client.get_cookie("dr_guest",domain="servicegaming.ir").value
         self.assertEqual(self.client.post("/login",base_url=self.base,data={"username":"Darvish","password":"test-admin-secret","csrf":token}).status_code,303)
         with connect() as db:
-            csrf=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
+            csrf=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session",domain="servicegaming.ir").value),)).fetchone()[0]
         slug="qa-obs-"+secrets.token_hex(4)
         payload=dict(csrf=csrf,slug=slug,title=seed["title"],seo_title=seed["seo_title"],description=seed["description"],body=seed["body"]+"\n\n<script>alert(1)</script>",author="QA fixture",image="",alt="",state="draft")
         self.assertEqual(self.client.post("/admin/site/articles/0",base_url=self.base,data={**payload,"csrf":"wrong"}).status_code,403)
