@@ -76,7 +76,7 @@ class PortalTest(unittest.TestCase):
             r=self.client.get("/admin/traffic?lang="+lang,base_url=self.base)
             self.assertEqual(r.status_code,200)
             self.assertIn('data-package-id="'+str(pid)+'"',r.get_data(as_text=True))
-            self.assertIn("traffic-admin.css?v=0843",r.get_data(as_text=True))
+            self.assertIn("traffic-admin.css?v=design1",r.get_data(as_text=True))
         self.assertEqual(self.client.post("/admin/traffic",base_url=self.base,headers=headers,data={"csrf":"wrong","action":"enable","id":pid,"revision":6}).status_code,403)
         username="pkgcustomer"+secrets.token_hex(4)
         with connect() as db:
@@ -108,7 +108,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art"',html)
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
-                    self.assertIn('portal.css?v=0846',html)
+                    self.assertIn('portal.css?v=design1',html)
                     self.assertIn('v'+app.jinja_env.globals['project_version'],html)
                     self.assertIn('auth.js?v=audit1',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
@@ -171,9 +171,11 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(response.status_code,200)
         html=response.get_data(as_text=True)
         self.assertIn('class="panel-ui"',html)
-        self.assertIn("/static/panel.css?v=0846",html)
-        self.assertIn("membership-orbit",html)
-        for label in ("dashuser","Bronze","<strong>6</strong>","days remaining"):
+        self.assertIn("/static/panel.css?v=design1",html)
+        self.assertIn("dr-summary-list",html)
+        self.assertIn("dr-next-action",html)
+        self.assertNotIn("precision-welcome-art",html)
+        for label in ("dashuser","Bronze","6 days remaining"):
             self.assertIn(label,html)
         self.assertNotIn("Message bank",html)
         with connect() as db:
@@ -257,8 +259,8 @@ class PortalTest(unittest.TestCase):
             with self.client.get("/subscriptions?lang="+lang,base_url=self.base) as response:
                 self.assertEqual(response.status_code,200)
                 html=response.get_data(as_text=True)
-                self.assertIn("/static/velocity.css?v=0846",html)
-                self.assertIn("/static/subscription-store.css?v=0837",html)
+                self.assertIn("/static/velocity.css?v=design1",html)
+                self.assertIn("/static/subscription-store.css?v=design1",html)
                 self.assertIn("premium-store-header",html)
                 self.assertIn("rank-quota",html)
                 self.assertIn("subscription-catalog",html)
@@ -282,7 +284,7 @@ class PortalTest(unittest.TestCase):
                 self.assertNotIn("/static/hls.min.js",html)
 
     def test_static_cache_only(self):
-        with self.client.get("/static/portal.css?v=0846",base_url=self.base) as r:
+        with self.client.get("/static/portal.css?v=design1",base_url=self.base) as r:
             self.assertEqual(r.status_code,200)
             self.assertIn("public",r.headers["Cache-Control"])
             self.assertIn("max-age=604800",r.headers["Cache-Control"])
@@ -314,10 +316,10 @@ class PortalTest(unittest.TestCase):
                         page_html=page_response.get_data(as_text=True)
                         self.assertNotIn('class="workspace-topbar"',page_html)
                         self.assertNotIn('id="workspace-clock"',page_html)
-                        self.assertIn('class="audit-page-heading"' if endpoint in ('platform_chat','my_stream') else 'class="page-title-sr"',page_html)
+                        self.assertIn('class="audit-page-heading"' if endpoint in ('platform_chat','my_stream') else 'class="dr-page-header"',page_html)
                         self.assertIn('id="menu"',page_html)
-                        self.assertIn('/static/precision.css?v=audit1',page_html)
-                        self.assertIn('/static/precision-ui.css?v=audit1',page_html)
+                        self.assertIn('/static/precision.css?v=design1',page_html)
+                        self.assertIn('/static/precision-ui.css?v=design1',page_html)
                         self.assertIn('id="desktop-sidebar-toggle"',page_html)
             if username=="navcustomer":
                 for path in ("/my-stream","/my-destinations","/profile","/transactions"):
@@ -434,7 +436,7 @@ class PortalTest(unittest.TestCase):
                 self.assertIn('data-profile-state="'+state+'"',html)
                 self.assertIn('data-profile-days="'+days+'"',html)
                 self.assertIn('data-profile-limit="'+limit+'"',html)
-                self.assertIn("/static/sidebar-profile.css?v=0819",html)
+                self.assertIn("/static/sidebar-profile.css?v=design1",html)
                 self.assertLess(html.index('id="sidebar-account-card"'),html.index('action="/logout"'))
                 if state=="management":
                     self.assertIn("Shared output limit" if lang=="en" else "سقف مشترک خروجی",html)
@@ -442,7 +444,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn("Gold" if lang=="en" else "طلایی",html)
                     self.assertNotIn("sidebarexpired@example.com",html)
     def test_aurora_panel_styles(self):
-        with self.client.get("/static/panel.css?v=0846",base_url=self.base) as r:
+        with self.client.get("/static/panel.css?v=design1",base_url=self.base) as r:
             self.assertEqual(r.status_code,200)
             self.assertIn(".panel-ui",r.get_data(as_text=True))
             self.assertIn("public",r.headers["Cache-Control"])
@@ -454,15 +456,15 @@ class PortalTest(unittest.TestCase):
                     self.assertEqual(r.status_code,200)
                     html=r.get_data(as_text=True)
                     self.assertIn('class="panel-ui"',html)
-                    self.assertIn("/static/panel.css?v=0846",html)
+                    self.assertIn("/static/panel.css?v=design1",html)
                     self.assertIn('id="panel-sidebar"',html)
                     self.assertIn('class="sidebar-profile"',html)
-                    self.assertIn('/static/precision.css?v=audit1',html)
-                    self.assertIn('/static/precision-ui.css?v=audit1',html)
+                    self.assertIn('/static/precision.css?v=design1',html)
+                    self.assertIn('/static/precision-ui.css?v=design1',html)
                     self.assertNotIn('class="workspace-topbar"',html)
                     self.assertNotIn('id="workspace-clock"',html)
                     self.assertNotIn('/static/precision.js',html)
-                    self.assertIn('class="page-title-sr"',html)
+                    self.assertIn('class="dr-page-header"',html)
                     self.assertIn('id="menu"',html)
                     self.assertNotIn('class="panel-header"',html)
                     self.assertNotIn('class="dash-identity"',html)
@@ -630,7 +632,7 @@ class PortalTest(unittest.TestCase):
             self.assertEqual(result.status_code,400)
             html=result.get_data(as_text=True)
             self.assertIn('class="dr-notice-title"',html)
-            self.assertIn("notices.css?v=audit1",html)
+            self.assertIn("notices.css?v=design1",html)
             self.assertIn("آپارات" if lang=="fa" else "Aparat",html)
         result=self.client.post(endpoint,base_url=self.base,data=aparat)
         self.assertEqual(result.status_code,303)

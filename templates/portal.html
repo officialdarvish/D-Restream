@@ -7,8 +7,8 @@
 <div class="dash-shortcuts"><a href="/admin/subscriptions">{{ emblem("plan","violet") }}<div><strong>{{ tr('مدیریت اشتراک‌ها','Manage subscriptions') }}</strong><small>{{ tr('تمدید فردی و گروهی','Individual and bulk extensions') }}</small></div></a><a href="/manage/stream">{{ emblem("live","teal") }}<div><strong>{{ tr('مرکز ری‌استریم','Restream studio') }}</strong><small>{{ tr('ورودی، پیش‌نمایش و مقصدها','Input, preview and destinations') }}</small></div></a><a href="/admin/billing">{{ emblem("receipt","amber") }}<div><strong>{{ tr('مدیریت مالی','Finance') }}</strong><small>{{ tr('گزارش فروش و پرداخت‌ها','Sales and payments') }}</small></div></a></div>
 {% else %}
 <div class="dr-section"><h2 class="dr-section-label">{{ tr('اشتراک و حساب','Membership and account') }}</h2><section class="dr-card dr-summary-list">
-{{ summary_row(tr('اشتراک','Subscription'),account.plan[lang] ~ ' · ' ~ account.days ~ ' ' ~ tr('روز','days') if account.limit else tr('بدون اشتراک','No subscription'),'/subscriptions','plan') }}
-{{ summary_row(tr('مصرف ترافیک','Traffic usage'),('%.3f'|format(account.traffic)) ~ ' GB · ' ~ tr('مانده ایران','Iran balance'),'/traffic','traffic') }}
+{{ summary_row(tr('اشتراک','Subscription'),account.plan[lang] ~ ' · ' ~ account.days ~ ' ' ~ tr('روز باقی‌مانده','days remaining') if account.limit else tr('بدون اشتراک','No subscription'),'/subscriptions','plan') }}
+{{ summary_row(tr('مانده حجم ایران','Iran traffic remaining'),('%.3f'|format(account.traffic)) ~ ' GB','/traffic','traffic') }}
 {{ summary_row(tr('مقصدهای ذخیره‌شده','Saved destinations'),account.used,'/my-destinations','destinations') }}
 </section></div>
 {% endif %}{% if not admin %}{% with quota=account.quota %}{% include 'plan_quota.html' %}{% endwith %}{% endif %}<div class="dr-section"><h2 class="dr-section-label">{{ tr('فعالیت اخیر','Recent activity') }}</h2>{% include 'media_usage.html' %}</div>{% include 'dashboard_outputs.html' %}{% endif %}

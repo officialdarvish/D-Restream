@@ -44,7 +44,7 @@
    const sending=list.filter(d=>d.state==="sending");
    const hasUnknown=list.some(d=>d.state==="unknown");
    const overall=admin?(data.online===true?"online":data.online===false?"waiting":"unknown"):(list.some(d=>d.state==="subscription_required")?"subscription_required":sending.length?"sending":list.some(d=>d.state==="retrying")?"retrying":list.some(d=>d.state==="connecting")?"connecting":hasUnknown?"unknown":list.some(d=>d.state==="waiting")?"waiting":"idle");
-   state(document.getElementById("overview-state"),admin?overall:(data.input_state||overall));
+   state(document.getElementById("overview-state"),admin?(data.online===true?"online":data.online===false?"offline":"unknown"):(data.input_state||overall));
    const next=document.getElementById("dr-next-action");if(next&&next.getAttribute("href")==="/my-stream"&&data.input_state)next.textContent=data.input_state==="online"?tr("مدیریت پخش","Manage stream"):tr("راهنمای اتصال OBS","OBS connection guide");
    document.getElementById("overview-count").textContent=hasUnknown?(sending.length?num(sending.length)+"+":"—"):num(sending.length);
    const bitrate=!hasUnknown&&sending.every(d=>Number.isFinite(d.kbps))?sending.reduce((n,d)=>n+d.kbps,0):null;

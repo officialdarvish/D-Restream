@@ -49,7 +49,7 @@
 }
 .panel-ui main :is(input,select,textarea):focus-visible{border-color:var(--dr-primary,#83c8ff)}
 .panel-ui main :is(button,.button){min-height:40px;border-radius:9px;padding:8px 13px;font-weight:600;line-height:1.45;color:var(--dr-on-primary)}
-.panel-ui main :is(button,.button):not(.secondary):not(.delete):not(.stop):not(.copy-control):not(.node-select){background:linear-gradient(110deg,#5b45b3,#4358ad);border-color:#8277d4}
+.panel-ui main :is(button,.button):not(.secondary):not(.delete):not(.stop):not(.copy-control):not(.node-select){background:var(--dr-primary);border-color:var(--dr-primary);color:var(--dr-on-primary);box-shadow:none}
 .panel-ui main :is(button,.button).secondary,.panel-ui main .stop{background:var(--dr-raised);border-color:var(--dr-border);color:var(--dr-text)}
 .panel-ui main :is(button,.button).delete{background:#41243b;border-color:#985576;color:#ffd2df}
 
@@ -159,7 +159,7 @@
 .panel-ui .sidebar-modern nav a.active .nav-icon{background:#d6baff24;color:#f1eaff}
 .panel-ui .sidebar-modern .sidebar-profile-card{background:var(--dr-surface);border-color:#4b6084;box-shadow:none}
 .panel-ui .sidebar-modern .sidebar-profile-avatar{background:var(--dr-surface);border-color:#a998ea;box-shadow:none}
-.panel-ui main section{border-color:#3a4b69;box-shadow:inset 0 1px 0 var(--p-edge),0 6px 20px #03081638}
+.panel-ui main section{border-color:var(--dr-border);box-shadow:none}
 .panel-ui main .dash-hero,.panel-ui main .plan-intro,.panel-ui main .settings-banner,.panel-ui main .finance-head{
  background:var(--dr-surface);
  border-color:#635c9d;box-shadow:none;
@@ -173,8 +173,8 @@
 }
 .panel-ui main .dash-kpi>strong{font-size:var(--type-stat-compact)}
 .panel-ui main .ui-emblem{
- background:var(--dr-surface);
- border-color:color-mix(in srgb,var(--tone,#91b9ff) 48%,#354761);
+ background:var(--dr-raised);
+ border-color:var(--dr-border);
  box-shadow:none;
 }
 .panel-ui main .platform-symbol{
@@ -207,7 +207,7 @@
 .panel-ui main .usage-legend span{padding:3px 7px;border-radius:6px;background:#202e4790}
 .panel-ui main .usage-day-summary{border-color:#40516e}
 .panel-ui main :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea){background:var(--dr-bg);border-color:var(--dr-border);box-shadow:inset 0 1px 3px #00000022}
-.panel-ui main :is(button,.button):not(.secondary):not(.delete):not(.stop):not(.copy-control):not(.node-select):not(.plan-buy){background:linear-gradient(110deg,#7049ce,#4c57b9);border-color:#9c85e6;box-shadow:inset 0 1px 0 #f3e5ff26,0 3px 9px #080d2235}
+.panel-ui main :is(button,.button):not(.secondary):not(.delete):not(.stop):not(.copy-control):not(.node-select):not(.plan-buy){background:var(--dr-primary);border-color:var(--dr-primary);color:var(--dr-on-primary);box-shadow:none}
 .panel-ui main :is(button,.button).secondary,.panel-ui main .stop{background:var(--dr-raised);border-color:var(--dr-border);color:var(--dr-text)}
 .panel-ui main :is(button,.button).delete{background:linear-gradient(145deg,#583048,#39243b);border-color:#ab6183}
 .panel-ui main .item{background:var(--dr-surface);border-color:#425371}

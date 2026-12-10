@@ -1,6 +1,6 @@
 {% from "ui.html" import icon, emblem, status, action %}
 <section class="precision-live dr-card" id="overview-live" data-admin="{{ '1' if admin else '0' }}">
-  <div class="dr-card-head"><h2>{{ icon('live') }} {{ tr('وضعیت پخش','Broadcast status') }}</h2><div class="dr-status" id="overview-state" data-state="unknown" role="status"><i class="dr-status-dot"></i><span>{{ tr('در حال دریافت وضعیت','Checking status') }}</span></div></div>
+  <div class="dr-card-head"><h2>{{ icon('live') }} {{ tr('وضعیت پخش','Broadcast status') }}</h2><div class="dr-status" id="overview-state" data-state="{{ 'unavailable' if not admin and not dash_assignment else 'unknown' }}" role="status"><i class="dr-status-dot"></i><span>{{ tr('سرور یا اشتراک فعال نیست','No active server or subscription') if not admin and not dash_assignment else tr('در حال دریافت وضعیت','Checking status') }}</span></div></div>
   {% if admin %}<div class="precision-preview"><video id="overview-preview" preload="none" muted playsinline controls aria-label="{{ tr('پیش‌نمایش ورودی مدیر','Admin input preview') }}"></video><div id="overview-preview-empty">{{ icon('live') }}<span>{{ tr('منتظر تصویر OBS','Waiting for OBS video') }}</span></div></div>{% else %}
   <p class="muted" id="dr-input-description">{{ tr('وضعیت ورودی از سرور اختصاصی دریافت می‌شود.','Input status is reported by your assigned server.') if dash_assignment else tr('هنوز سروری برای پخش اختصاص داده نشده است.','No streaming server has been assigned yet.') }}</p>
   {% endif %}
