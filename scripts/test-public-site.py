@@ -1,5 +1,6 @@
 """Responsive SSR fixtures, lab-only LCP/CLS/resource payloads and screenshots."""
-import csv,gzip,io,json,sys,threading
+import csv,gzip,io,json,sys,threading,base64
+from PIL import Image
 from pathlib import Path
 from functools import partial
 from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
@@ -59,6 +60,24 @@ def main():
                 if item["name"]=="plans":
                     assert page.locator(".site-plan .dr-action").count()==4
                 context.close()
+        # Actual rendered panel crops; fixture-only inputs and no account header.
+        for name,selector in (("obs",".restream-panel"),("destinations",".destination-add-surface"),("chat",".pc-add")):
+            ctx=browser.new_context(viewport={"width":1100,"height":900},reduced_motion="reduce")
+            pg=ctx.new_page()
+            pg.route("**/*",lambda r:r.abort() if not r.request.url.startswith(origin+"/") else r.fulfill(json={"input_state":"offline","destinations":{},"quota":{"total":200000000000,"used":0,"remaining":200000000000}}) if "/api/" in r.request.url else r.continue_())
+            pg.goto(origin+"/guide-source-"+name+".html",wait_until="load")
+            pg.evaluate("document.fonts.ready")
+            pg.evaluate("""()=>{for(const e of document.querySelectorAll('input')){e.value='';if(e.id==='cluster-url')e.placeholder='rtmps://example.invalid/live';if(e.id==='cluster-key')e.placeholder='••••••••'} }""")
+            crop=pg.locator(selector).first.screenshot(animations="disabled")
+            with Image.open(io.BytesIO(crop)) as original:
+                image=original.convert("RGB")
+                image.thumbnail((760,1000),Image.Resampling.LANCZOS)
+                file=out/("guide-"+name+".webp")
+                image.save(file,format="WEBP",quality=82,method=4)
+                encoded=base64.b64encode(file.read_bytes()).decode("ascii")
+                print("GUIDE_ASSET_META",name,image.width,image.height,len(encoded),flush=True)
+                for i in range(0,len(encoded),2000):print("GUIDE_ASSET_CHUNK",name,i//2000,encoded[i:i+2000],flush=True)
+            ctx.close()
         browser.close()
     with (out/"lab-metrics.csv").open("w",newline="",encoding="utf-8") as file:
         w=csv.DictWriter(file,fieldnames=list(rows[0]));w.writeheader();w.writerows(rows)

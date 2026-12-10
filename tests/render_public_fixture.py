@@ -35,6 +35,19 @@ def main():
         return c
     customer=signin(username,password)
     record(customer,"purchase","/purchase/gold/")
+    # Capture actual UI using a disposable account, synthetic node and redacted key.
+    from app import BOX
+    from portal import digest
+    now=int(time.time())
+    with connect() as db:
+        uid=db.execute("SELECT id FROM users WHERE username=?",(username,)).fetchone()[0]
+        db.execute("UPDATE users SET plan='bronze',subscription_start=?,subscription_end=? WHERE id=?",(now-60,now+86400,uid))
+        nid=db.execute("INSERT INTO nodes(name,region,capacity,token_hash,domain,traffic_mode,relay_ready,last_seen) VALUES (?,?,?,?,?,'foreign',1,?)",("سرور نمونه","",20,digest("qa-only"),"guide.example.invalid",now)).lastrowid
+        db.execute("INSERT INTO cluster_streams(user_id,node_id,secret,expires) VALUES (?,?,?,?)",(uid,nid,BOX.encrypt(b"fixture-only-not-a-real-key"),now+86400))
+    for name,path in (("obs","/my-stream"),("destinations","/my-destinations"),("chat","/platform-chat")):
+        r=customer.get(path+"?lang=fa",base_url=base)
+        assert r.status_code==200
+        (out/("guide-source-"+name+".html")).write_text(snapshot(r.get_data(as_text=True)),encoding="utf-8")
     owner=signin("Darvish",os.environ["PANEL_PASSWORD"])
     record(owner,"editor","/admin/site/articles/"+str(aid))
     (out/"site-manifest.json").write_text(json.dumps(manifest),encoding="utf-8")
