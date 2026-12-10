@@ -149,12 +149,18 @@ def main():
             page.wait_for_function("document.querySelector('#dr-studio').firstElementChild.id==='dr-studio-connect'")
             page.unroute("**/api/status")
             page.route("**/api/status",lambda r:r.fulfill(json={"online":False,"destinations":{},"preview":None,"fps":None,"kbps":None}))
+            # Manual preview interaction is a healthy empty-data case, separate from the failure scenario.
+            page.route("**/api/nodes",lambda r:r.fulfill(json={"nodes":[],"summary":{"tx":None,"free":None},"recommended":None,"can_allocate":False,"preferred":None}))
+            page.route("**/api/media-usage**",lambda r:r.fulfill(json={"today":"2026-12-10","selected":"2026-12-10","coverage":"2026-12-10","updated":1796904000,"lifetime":{"ingress":0,"egress":0},"days":[{"day":f"2026-12-{i:02}","ingress":None if i<10 else 0,"egress":None if i<10 else 0} for i in range(1,11)]}))
             page.goto(origin+"/"+find("admin",lang,"/"))
             page.wait_for_function("document.querySelector('#overview-state').dataset.state==='offline'")
             assert not page.locator("#overview-preview-details").evaluate("(e)=>e.open")
             assert page.locator("#overview-live .dr-action").evaluate("(e)=>e.getBoundingClientRect().bottom<=window.innerHeight")
+            assert page.locator(".dr-notice-stack .dr-notice").count()==0
             page.locator("#overview-preview-details summary").click()
             assert page.locator("#overview-preview-details").evaluate("(e)=>e.open")
+            page.unroute("**/api/media-usage**")
+            page.unroute("**/api/nodes")
             page.unroute("**/api/status")
             page.unroute("**/api/**")
         print("PASS: priority card above fold at 390px, OBS offline/online/unknown, server unavailable, masked key and studio order")
