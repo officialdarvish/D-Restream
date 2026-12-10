@@ -126,7 +126,7 @@
      if(!response.ok){
        const result=await response.json().catch(()=>({}));
        show(result.message||tr("درخواست انجام نشد. صفحه را تازه‌سازی کنید.","Request failed. Refresh the page.")+" ("+response.status+")",result.error||"request:"+response.status,result.action);
-       if(result.error==="aparat_server"||result.error==="aparat_key"){form.elements.namedItem(result.error==="aparat_server"?"server":"key")?.focus();}
+       if(result.error==="aparat_server"||result.error==="aparat_key"){const field=form.elements.namedItem(result.error==="aparat_server"?"server":"key");if(field){inlineFieldError(field,result.message||tr("مقدار را بررسی کنید.","Check the value."));field.focus();}}
        return;
      }
      location.assign(location.href);

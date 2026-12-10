@@ -48,7 +48,7 @@ async function tick(signal) {
         if(status.dataset.lastError&&status.dataset.lastError!==d.error)window.DRestreamRecovered?.("admin_relay:"+id+":"+status.dataset.lastError);
         status.dataset.lastError=reason?d.error:"";
         const profile=d.profile==="copy"?local("بدون تبدیل","Stream copy"):"";
-        status.textContent=(reason?label+" · "+reason:label)+(profile?" · "+profile:"");
+        status.textContent=(d.status==="ارسال فعال"?"● ":reason?"! ":"○ ")+(reason?label+" · "+reason:label)+(profile?" · "+profile:"");status.title=local("آخرین دریافت: ","Last refresh: ")+new Intl.DateTimeFormat(faUI?"fa-IR-u-nu-latn":"en-GB",{timeStyle:"short",timeZone:"Asia/Tehran"}).format(new Date());
       }
       if(metrics) metrics.textContent=number(d.fps)+" FPS / "+number(d.kbps)+" kbps";
     }

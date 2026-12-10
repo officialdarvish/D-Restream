@@ -237,7 +237,7 @@ def install_billing(app,connect):
             grants=db.execute("SELECT g.*,group_concat(n.name,', ') AS names FROM traffic_grants g LEFT JOIN traffic_order_nodes x ON x.order_id=g.order_id LEFT JOIN nodes n ON n.id=x.node_id WHERE g.user_id=? GROUP BY g.order_id ORDER BY g.order_id DESC",(uid,)).fetchall()
             quota=quota_state(db,uid,row) if limit else dict(total=0,used=0,remaining=0)
             quotes={k:plan_quote(row,limit,plans,k) for k in plans}
-            pending=db.execute("SELECT id FROM payment_orders WHERE user_id=? AND kind='plan' AND status IN ('awaiting','pending') ORDER BY id LIMIT 1",(uid,)).fetchone()
+            pending=db.execute("SELECT id,upgrade_from,upgrade_start,upgrade_end FROM payment_orders WHERE user_id=? AND kind='plan' AND status IN ('awaiting','pending') ORDER BY id LIMIT 1",(uid,)).fetchone()
         return render_template("billing.html",quota=quota,quotes=quotes,pending_plan=pending,page=kind,account=row,limit=limit,plans=plans,traffic=traffic,packages=packages,grants=grants,traffic_ready=ready,nonce=secrets.token_urlsafe(24),notice=request.args.get("notice",""))
     @app.get("/subscriptions")
     def subscriptions():return page("subscriptions")

@@ -14,7 +14,7 @@
  const format=new Intl.NumberFormat(fa?"fa-IR-u-nu-latn":"en-US",{maximumFractionDigits:1});
  const clock=new Intl.DateTimeFormat(fa?"fa-IR-u-nu-latn":"en-GB",{timeStyle:"short",timeZone:"Asia/Tehran"});
  const num=n=>Number.isFinite(n)?format.format(n):"—";
- function state(el,value){if(!Object.hasOwn(labels,value))value="unknown";el.dataset.state=value;el.querySelector("span").textContent=tr(...labels[value]);}
+ function state(el,value){if(!Object.hasOwn(labels,value))value="unknown";el.dataset.state=value;const text=(value==="sending"||value==="online"?"● ":value==="retrying"?"! ":"○ ")+tr(...labels[value]);if(el.querySelector("span").textContent!==text)el.querySelector("span").textContent=text;}
  function reset(){if(!video)return;epoch++;if(player){player.destroy();player=null;}video.pause();video.removeAttribute("src");video.load();current=null;empty.hidden=false;}
  if(video){video.addEventListener("playing",()=>{empty.hidden=true;window.DRestreamRecovered?.("preview_error")});video.addEventListener("loadeddata",()=>{empty.hidden=true});video.addEventListener("error",()=>{if(current){window.DRestreamIncident?.("preview_error",tr("ارتباط پیش‌نمایش قطع شد.","Preview connection failed."));reset();}});}
  async function attach(url){
@@ -51,7 +51,7 @@
    for(const card of document.querySelectorAll("[data-overview-output]")){
      const d=(data.destinations||{})[card.dataset.overviewOutput];
      const s=d?(admin?(adminStates[d.status]||"unknown"):d.state):"unknown";
-     state(card.querySelector(".precision-output-state"),s);
+     const status=card.querySelector(".precision-output-state");state(status,s);if(d&&Object.hasOwn(relayLabels,d.error))status.querySelector("span").textContent+=" · "+tr(...relayLabels[d.error]);
      card.querySelector(".precision-output-metrics").textContent=(d?num(d.fps):"—")+" FPS · "+(d?num(d.kbps):"—")+" kbps";
    }
    document.getElementById("overview-updated").textContent=tr("آخرین دریافت: ","Updated: ")+clock.format(new Date());
