@@ -93,7 +93,6 @@ def remove_retired_audience(db):
         db.execute("PRAGMA secure_delete="+str(int(previous)))
 
 def init_db():
-    init_content(app.config['PUBLIC_CONTENT_DB'])
     with connect() as db:
         db.execute('PRAGMA journal_mode=WAL')
         init_portal(db, PASSWORD)
@@ -109,6 +108,8 @@ def init_db():
         db.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     with connect() as db:
         db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+    try:init_content(app.config['PUBLIC_CONTENT_DB'])
+    except sqlite3.Error:app.logger.error("Public content store initialization failed; existing panel remains available")
 
 def target_url(server, key, platform=None):
     if platform=="aparat":return aparat_target(server,key)

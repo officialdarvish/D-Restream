@@ -129,4 +129,16 @@ class PublicSiteTests(unittest.TestCase):
         self.assertEqual(self.client.post(response.location,base_url=self.base,data={**payload,"revision":"3","state":"draft","slug":slug+"-new"}).status_code,303)
         self.assertEqual(guest.get("/blog/"+slug+"-new/",base_url=self.base).status_code,404)
         self.assertEqual(guest.get(media,base_url=self.base).status_code,404)
+    def test_guide_assets_and_content_failure_isolation(self):
+        import sqlite3
+        from unittest.mock import patch
+        guide=self.client.get("/guide/",base_url=self.base)
+        self.assertEqual(guide.status_code,200)
+        for name in ("obs","destinations","chat"):
+            path="/static/site-guide/"+name+".webp"
+            self.assertIn(path,guide.get_data(as_text=True))
+            self.assertEqual(self.client.get(path,base_url=self.base).mimetype,"image/webp")
+        with patch("app.init_content",side_effect=sqlite3.OperationalError("fixture")):
+            init_db()
+        self.assertEqual(self.client.get("/login",base_url=self.base).status_code,200)
 if __name__=="__main__":unittest.main()

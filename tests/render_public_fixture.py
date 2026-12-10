@@ -11,7 +11,7 @@ def main():
     base="https://servicegaming.ir"
     with open_content(app.config["PUBLIC_CONTENT_DB"]) as db:
         row=dict(db.execute("SELECT * FROM articles WHERE slug='obs-multistream'").fetchone())
-        save_article(db,row["id"],{**row,"revision":str(row["revision"]),"author":"QA fixture — not a published author","state":"published","image":"","alt":""})
+        save_article(db,row["id"],{**row,"revision":str(row["revision"]),"author":"QA fixture — not a published author","state":"published","image":"guide-obs","alt":"نمای اتصال OBS در پنل آزمایشی"})
         aid=row["id"]
     guest=app.test_client()
     manifest=[]

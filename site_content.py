@@ -3,10 +3,11 @@ from contextlib import contextmanager
 from datetime import datetime,timezone
 import re,sqlite3,time,hashlib,io
 from PIL import Image,ImageOps
-from flask import current_app
+from flask import current_app,abort
 
-# Existing local brand artwork only; arbitrary HTML, URLs and uploaded executable files are not accepted.
+# Local brand artwork and sanitized guide captures; arbitrary HTML and URLs are not accepted.
 IMAGES={"youtube":"/static/platforms/youtube.png","telelive":"/static/platforms/telelive.png","aparat":"/static/platforms/aparat.svg","kick":"/static/platforms/kick.svg","twitch":"/static/platforms/twitch.svg"}
+IMAGES['guide-obs']='/static/site-guide/obs.webp'
 SEEDS=[
 ("obs-multistream","راه‌اندازی پخش هم‌زمان با OBS","راهنمای عملی انتخاب سرور، تنظیم مقصدها و اتصال OBS به سرویس پخش هم‌زمان.",
 """پخش هم‌زمان به این معناست که یک ورودی از OBS به سرویس می‌رسد و سرویس آن را به مقصدهای تنظیم‌شده ارسال می‌کند. ابتدا ظرفیت اشتراک و دسترسی حساب مقصدها را بررسی کنید؛ یک اتصال ورودی به معنی تضمین کیفیت یا دسترسی همه مقصدها نیست.
@@ -46,8 +47,13 @@ def open_content(path):
     try:
         with db:yield db
     finally:db.close()
+@contextmanager
 def content_db():
-    return open_content(current_app.config["PUBLIC_CONTENT_DB"])
+    try:
+        with open_content(current_app.config["PUBLIC_CONTENT_DB"]) as db:yield db
+    except sqlite3.Error:
+        current_app.logger.error('Public content store unavailable')
+        abort(503)
 def init_content(path):
     with open_content(path) as db:
         db.execute("""CREATE TABLE IF NOT EXISTS articles(id INTEGER PRIMARY KEY,slug TEXT UNIQUE NOT NULL,title TEXT NOT NULL,seo_title TEXT NOT NULL,description TEXT NOT NULL,body TEXT NOT NULL,author TEXT NOT NULL DEFAULT '',image TEXT NOT NULL DEFAULT '',alt TEXT NOT NULL DEFAULT '',state TEXT NOT NULL CHECK(state IN ('draft','published')),published INTEGER,updated INTEGER NOT NULL,revision INTEGER NOT NULL DEFAULT 1)""")
@@ -97,6 +103,7 @@ def store_image(db,upload):
     return key
 
 def image_info(db,key):
+    if key=='guide-obs':return dict(src=IMAGES[key],width=760,height=580,srcset="")
     if key in IMAGES:return dict(src=IMAGES[key],width=240,height=160,srcset="")
     if not media_key(key):return None
     row=db.execute("SELECT width,height,small_width,small_height FROM article_media WHERE key=?",(key,)).fetchone()

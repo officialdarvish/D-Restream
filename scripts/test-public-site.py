@@ -1,5 +1,5 @@
 """Responsive SSR fixtures, lab-only LCP/CLS/resource payloads and screenshots."""
-import csv,gzip,io,json,sys,threading,base64
+import csv,gzip,io,json,sys,threading
 from PIL import Image
 from pathlib import Path
 from functools import partial
@@ -74,9 +74,7 @@ def main():
                 image.thumbnail((760,1000),Image.Resampling.LANCZOS)
                 file=out/("guide-"+name+".webp")
                 image.save(file,format="WEBP",quality=82,method=4)
-                encoded=base64.b64encode(file.read_bytes()).decode("ascii")
-                print("GUIDE_ASSET_META",name,image.width,image.height,len(encoded),flush=True)
-                for i in range(0,len(encoded),2000):print("GUIDE_ASSET_CHUNK",name,i//2000,encoded[i:i+2000],flush=True)
+                print('GUIDE_ASSET',name,image.size,flush=True)
             ctx.close()
         browser.close()
     with (out/"lab-metrics.csv").open("w",newline="",encoding="utf-8") as file:
