@@ -112,7 +112,7 @@ def main():
         for lang in ("fa","en"):
             page.set_viewport_size({"width":390,"height":844})
             page.route("**/api/**",lambda r:r.fulfill(status=503,json={}))
-            for input_state in ("offline","online","unknown","unavailable"):
+            for input_state in ("offline","online","unknown","no_server","subscription_required"):
                 page.route("**/api/my-stream/outputs",lambda r:r.fulfill(json={"input_state":input_state,"destinations":{},"quota":{"total":0,"used":0,"remaining":0}}))
                 page.goto(origin+"/"+find("user",lang,"/"))
                 page.wait_for_function("document.querySelector('#overview-state').dataset.state === "+json.dumps(input_state))
@@ -127,7 +127,35 @@ def main():
                 page.wait_for_function("document.querySelector('#dr-studio').firstElementChild.id === "+json.dumps("dr-studio-preview" if online else "dr-studio-connect"))
                 assert page.locator("#ingest-key").get_attribute("type")=="password"
                 if online:assert page.locator("#dr-preview-details").evaluate("(e)=>e.open")
+                assert page.evaluate("!performance.getEntriesByType('resource').some(e=>e.name.includes('hls.min.js'))")
                 page.unroute("**/api/status")
+            # Mutable fixture: wait for actual poll cycles, not a forced DOM reorder.
+            current={"online":False,"destinations":{},"preview":None,"fps":None,"kbps":None}
+            page.route("**/api/status",lambda r:r.fulfill(status=503,json={}) if current.get("fail") else r.fulfill(json=current))
+            page.goto(origin+"/"+find("admin",lang,"/manage/stream"))
+            page.wait_for_function("document.querySelector('#live-state').dataset.state==='offline'")
+            key=page.locator("#ingest-key");key.focus()
+            current["online"]=True
+            page.wait_for_function("document.querySelector('#live-state').dataset.state==='online'",timeout=20000)
+            assert page.evaluate("document.activeElement.id")== "ingest-key"
+            assert page.locator("#dr-studio").evaluate("(e)=>e.firstElementChild.id")=="dr-studio-connect"
+            page.locator("#main-content").focus()
+            page.wait_for_function("document.querySelector('#dr-studio').firstElementChild.id==='dr-studio-preview'")
+            assert key.get_attribute("type")=="password"
+            current["fail"]=True
+            page.wait_for_function("document.querySelector('#live-state').dataset.state==='error'",timeout=20000)
+            current["fail"]=False;current["online"]=False
+            page.wait_for_function("document.querySelector('#live-state').dataset.state==='offline'",timeout=25000)
+            page.wait_for_function("document.querySelector('#dr-studio').firstElementChild.id==='dr-studio-connect'")
+            page.unroute("**/api/status")
+            page.route("**/api/status",lambda r:r.fulfill(json={"online":False,"destinations":{},"preview":None,"fps":None,"kbps":None}))
+            page.goto(origin+"/"+find("admin",lang,"/"))
+            page.wait_for_function("document.querySelector('#overview-state').dataset.state==='offline'")
+            assert not page.locator("#overview-preview-details").evaluate("(e)=>e.open")
+            assert page.locator("#overview-live .dr-action").evaluate("(e)=>e.getBoundingClientRect().bottom<=window.innerHeight")
+            page.locator("#overview-preview-details summary").click()
+            assert page.locator("#overview-preview-details").evaluate("(e)=>e.open")
+            page.unroute("**/api/status")
             page.unroute("**/api/**")
         print("PASS: priority card above fold at 390px, OBS offline/online/unknown, server unavailable, masked key and studio order")
         browser.close()

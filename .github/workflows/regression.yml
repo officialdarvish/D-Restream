@@ -42,7 +42,7 @@ jobs:
         if: startsWith(github.head_ref, 'design/') || startsWith(github.ref, 'refs/heads/design/')
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 71355f9f2ac52c1f92de18bd644ed43166a44562
+          ref: 7103af3b925913580a28a78a3a8aa07b7226643c
           path: design-baseline
           persist-credentials: false
       - name: Render baseline and measure identical cold-cache browser loads
