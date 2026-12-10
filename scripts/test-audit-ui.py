@@ -6,7 +6,7 @@ from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from playwright.sync_api import sync_playwright
 class Handler(SimpleHTTPRequestHandler):
     def log_message(self,*args):pass
-WIDTHS=(320,390,750,751,1024,1440)
+WIDTHS=(320,390,750,751,768,1024,1440)
 def main():
     folder=Path(sys.argv[1])
     manifest=json.loads((folder/"audit-manifest.json").read_text())
@@ -107,6 +107,28 @@ def main():
             assert len(calls)==1
             page.unroute("**/my-stream/destinations/*/delete",blocked)
         print("PASS: mobile focus, resize, skip link, comparison keyboard, password labels, persistent errors, initial network failure and action review")
+        # Use fixture responses, not a live stream. All displayed state derives from the API.
+        page.unroute("**/api/**")
+        for lang in ("fa","en"):
+            page.set_viewport_size({"width":390,"height":844})
+            page.route("**/api/**",lambda r:r.fulfill(status=503,json={}))
+            for input_state in ("offline","online","unknown","unavailable"):
+                page.route("**/api/my-stream/outputs",lambda r:r.fulfill(json={"input_state":input_state,"destinations":{},"quota":{"total":0,"used":0,"remaining":0}}))
+                page.goto(origin+"/"+find("user",lang,"/"))
+                page.wait_for_function("document.querySelector('#overview-state').dataset.state === "+json.dumps(input_state))
+                assert page.locator("#dr-next-action").evaluate("(e)=>e.getBoundingClientRect().bottom<=window.innerHeight-64"),(lang,input_state,"CTA below fold")
+                assert page.locator("#overview-state").evaluate("(e)=>e.getBoundingClientRect().bottom<=window.innerHeight")
+                assert page.locator(".dr-mobile-shortcuts").evaluate("(e)=>e.getBoundingClientRect().bottom<=window.innerHeight+1")
+                page.unroute("**/api/my-stream/outputs")
+            for online,expected in ((False,"offline"),(True,"online"),(None,"unknown")):
+                page.route("**/api/status",lambda r:r.fulfill(json={"online":online,"destinations":{},"preview":None,"fps":None,"kbps":None}))
+                page.goto(origin+"/"+find("admin",lang,"/manage/stream"))
+                page.wait_for_function("document.querySelector('#live-state').dataset.state === "+json.dumps(expected))
+                page.wait_for_function("document.querySelector('#dr-studio').firstElementChild.id === "+json.dumps("dr-studio-preview" if online else "dr-studio-connect"))
+                assert page.locator("#ingest-key").get_attribute("type")=="password"
+                page.unroute("**/api/status")
+            page.unroute("**/api/**")
+        print("PASS: priority card above fold at 390px, OBS offline/online/unknown, server unavailable, masked key and studio order")
         browser.close()
     server.shutdown()
 if __name__=="__main__":main()
