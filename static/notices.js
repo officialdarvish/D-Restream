@@ -92,6 +92,8 @@
  }
  // Validate at submission only, not during the auth form's live checks.
  // Native constraints and the no-JavaScript fallback remain intact.
+ let fieldErrorId=0;
+ function inlineFieldError(field,message){let error=field._drError;if(!error){error=document.createElement("small");error.id="dr-field-error-"+(++fieldErrorId);error.className="dr-field-error";error.setAttribute("role","alert");(field.closest("label,.auth-field")||field).after(error);field._drError=error;field.addEventListener("input",()=>{if(field.validity.valid){error.hidden=true;field.removeAttribute("aria-invalid");field.setAttribute("aria-describedby",(field.getAttribute("aria-describedby")||"").split(/\s+/).filter(x=>x&&x!==error.id).join(" "));}});}error.hidden=false;error.textContent=message;field.setAttribute("aria-invalid","true");field.setAttribute("aria-describedby",[...new Set((field.getAttribute("aria-describedby")||"").split(/\s+/).filter(Boolean).concat(error.id))].join(" "));}
  const managed=new WeakSet();
  document.addEventListener("submit",e=>{
    const form=e.target;if(!(form instanceof HTMLFormElement)||!managed.has(form)||e.submitter?.formNoValidate||form.checkValidity())return;
@@ -102,7 +104,7 @@
    const message=v?.valueMissing?tr("این فیلد الزامی است.","This field is required."):v?.typeMismatch?tr("قالب اطلاعات واردشده معتبر نیست.","The entered format is invalid."):v?.rangeUnderflow||v?.rangeOverflow?tr("مقدار واردشده خارج از محدوده مجاز است.","The value is outside the permitted range."):v?.tooShort||v?.tooLong?tr("طول مقدار واردشده معتبر نیست.","The entered length is invalid."):tr("مقدار واردشده را بررسی کنید.","Check the entered value.");
    active.get("validation")?.remove();active.delete("validation");
    show((label?label+": ":"")+message,"validation");
-   field?.focus();
+   if(field){inlineFieldError(field,message);field.focus();}
  },true);
  enhance(document);
  new MutationObserver(records=>{for(const r of records)for(const n of r.addedNodes)if(n instanceof Element&&!n.closest(".dr-notice-stack"))enhance(n);}).observe(document.body,{childList:true,subtree:true});
