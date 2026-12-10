@@ -366,7 +366,7 @@ def install_portal(app, connect, box, password, csrf_secret):
             assignment=db.execute("""SELECT n.name,n.domain,n.traffic_mode,n.last_seen,n.relay_ready,n.maintenance,s.active
                 FROM cluster_streams s JOIN nodes n ON n.id=s.node_id
                 WHERE s.user_id=? AND s.expires>?""",(g.user["id"],int(time.time()))).fetchone()
-            return render_template("portal.html",page="home",account=account_summary(db),dash_outputs=outputs,dash_assignment=assignment)
+            return render_template("portal.html",page="home",account=account_summary(db),dash_outputs=outputs,dash_assignment=assignment if account_summary(db)['limit'] else None)
     @app.get("/api/media-usage")
     def media_usage():
         from traffic_stats import report, ADMIN_SCOPE

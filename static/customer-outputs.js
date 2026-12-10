@@ -1,7 +1,7 @@
 "use strict";
 (() => {
   const fa=document.documentElement.lang==="fa", tr=(a,b)=>fa?a:b;
-  const labels={disabled:["غیرفعال","Disabled"],waiting:["منتظر OBS","Waiting for OBS"],unknown:["در انتظار گزارش سرور","Waiting for node report"],connecting:["در حال اتصال","Connecting"],sending:["ارسال فعال","Sending"],retrying:["در حال تلاش مجدد","Retrying"]};
+  const labels={subscription_required:["پخش غیرفعال؛ اشتراک لازم است","Playback unavailable; subscription required"],capacity_exceeded:["خارج از ظرفیت اشتراک","Outside subscription capacity"],disabled:["غیرفعال","Disabled"],waiting:["منتظر OBS","Waiting for OBS"],unknown:["در انتظار گزارش سرور","Waiting for node report"],connecting:["در حال اتصال","Connecting"],sending:["ارسال فعال","Sending"],retrying:["در حال تلاش مجدد","Retrying"]};
   const errors={tls:["خطای TLS","TLS error"],closed:["قطع ارتباط مسیر پخش؛ شبکه و ورودی را بررسی کنید","Media connection closed; check network and input"],dns:["خطای DNS","DNS error"],timeout:["پایان مهلت اتصال","Connection timeout"],authentication:["رد احراز هویت مقصد","Authentication rejected"],codec:["کدک ناسازگار","Codec incompatible"],connection:["خطای شبکه","Network error"],input:["خطای ورودی","Input error"],unknown:["توقف پردازش FFmpeg؛ علت در گزارش سرور","FFmpeg exited; see server diagnostics"],stalled:["عدم پیشرفت ارسال","No media progress"],start:["خطای اجرای FFmpeg","FFmpeg could not start"],policy:["آدرس غیرمجاز","Destination not allowed"]};
   const fields=[...document.querySelectorAll("[data-customer-output]")];
   const text=entry=>tr(entry[0],entry[1]);

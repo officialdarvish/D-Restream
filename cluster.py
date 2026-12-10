@@ -318,7 +318,13 @@ def install_cluster(app, connect, box):
             from billing import node_allowance
             node=db.execute("SELECT n.* FROM nodes n JOIN cluster_streams s ON n.id=s.node_id WHERE s.user_id=? AND s.expires>?",(uid,now)).fetchone()
             remaining=node_allowance(db,uid,node,account) if limit and node else quota["remaining"]
-            return jsonify(destinations=customer_health(db,uid,now),quota=quota,quota_exhausted=bool(limit and not remaining),node_remaining=remaining)
+            health=customer_health(db,uid,now)
+            enabled=db.execute("SELECT id FROM cluster_destinations WHERE user_id=? AND enabled=1 ORDER BY id",(uid,)).fetchall()
+            allowed={str(r['id']) for r in enabled[:limit]}
+            for id,item in health.items():
+                blocked='subscription_required' if not limit else 'capacity_exceeded' if item['state']!='disabled' and id not in allowed else None
+                if blocked:item.update(state=blocked,fps=None,kbps=None,error=None)
+            return jsonify(destinations=health,quota=quota,quota_exhausted=bool(limit and not remaining),node_remaining=remaining)
 
     @app.get("/my-stream")
     def my_stream():
