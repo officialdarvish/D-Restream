@@ -43,6 +43,10 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/store-layout/qa-media
           docker run --rm d-restream-qa sh -c 'mkdir -p /tmp/qa-media && ffmpeg -hide_banner -loglevel error -f lavfi -i color=c=blue:s=320x180:r=24 -t 12 -an -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 24 -sc_threshold 0 -f hls -hls_time 1 -hls_list_size 0 -hls_segment_filename /tmp/qa-media/seg%03d.ts /tmp/qa-media/test.m3u8 && tar -C /tmp/qa-media -cf - .' | tar -C /tmp/store-layout/qa-media -xf -
+      - name: Install AVC-capable Chrome for actual HLS playback
+        run: |
+          python -m playwright install chrome
+          google-chrome --version
       - name: Verify on-demand HLS playback and reconnection
         run: python scripts/test-preview.py /tmp/store-layout
       - name: Checkout comparison baseline
