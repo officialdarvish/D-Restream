@@ -126,6 +126,7 @@ def main():
                 page.wait_for_function("document.querySelector('#live-state').dataset.state === "+json.dumps(expected))
                 page.wait_for_function("document.querySelector('#dr-studio').firstElementChild.id === "+json.dumps("dr-studio-preview" if online else "dr-studio-connect"))
                 assert page.locator("#ingest-key").get_attribute("type")=="password"
+                if online:assert page.locator("#dr-preview-details").evaluate("(e)=>e.open")
                 page.unroute("**/api/status")
             page.unroute("**/api/**")
         print("PASS: priority card above fold at 390px, OBS offline/online/unknown, server unavailable, masked key and studio order")

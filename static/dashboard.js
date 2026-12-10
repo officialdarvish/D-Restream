@@ -33,7 +33,7 @@ async function tick(signal) {
   try {
     const s=await window.DRestreamPoll.json("/api/status",6000,signal);hadData=true;window.DRestreamRecovered?.("stream_status");
     const live=document.getElementById("live-state");
-    if(live){const input=s.online===true?"online":s.online===false?"offline":"unknown";live.textContent=input==="online"?local("OBS متصل است","OBS connected"):input==="offline"?local("OBS قطع است","OBS disconnected"):local("وضعیت نامشخص","Status unknown");live.dataset.state=input;const studio=document.getElementById("dr-studio");if(studio){studio.dataset.input=input;const ids=input==="online"?["dr-studio-preview","dr-studio-outputs","dr-studio-connect"]:["dr-studio-connect","dr-studio-preview","dr-studio-outputs"];if(studio.firstElementChild.id!==ids[0]&&!studio.contains(document.activeElement))ids.forEach(id=>studio.append(document.getElementById(id)));}}
+    if(live){const input=s.online===true?"online":s.online===false?"offline":"unknown";live.querySelector(".dr-status-label").textContent=input==="online"?local("OBS متصل است","OBS connected"):input==="offline"?local("OBS قطع است","OBS disconnected"):local("وضعیت نامشخص","Status unknown");live.dataset.state=input;const studio=document.getElementById("dr-studio");if(studio){const previous=studio.dataset.input;studio.dataset.input=input;const disclosure=document.getElementById("dr-preview-details");if(disclosure&&input==="online"&&previous!=="online")disclosure.open=true;const ids=input==="online"?["dr-studio-preview","dr-studio-outputs","dr-studio-connect"]:["dr-studio-connect","dr-studio-preview","dr-studio-outputs"];if(studio.firstElementChild.id!==ids[0]&&!studio.contains(document.activeElement))ids.forEach(id=>studio.append(document.getElementById(id)));}}
     if(document.getElementById("fps")) document.getElementById("fps").textContent=number(s.fps)+" FPS";
     if(document.getElementById("kbps")) document.getElementById("kbps").textContent=number(s.kbps)+" kbps";
     for (const [id,d] of Object.entries(s.destinations)) {
@@ -57,7 +57,7 @@ async function tick(signal) {
     if(document.hidden)throw error;const message=window.DRestreamPoll.message(error,hadData);
     window.DRestreamIncident?.("stream_status",message);
     if(state)state.textContent=message;
-    const live=document.getElementById("live-state");if(live){live.textContent=message;live.dataset.state="error";const studio=document.getElementById("dr-studio");if(studio)studio.dataset.input="error"}
+    const live=document.getElementById("live-state");if(live){live.querySelector(".dr-status-label").textContent=message;live.dataset.state="error";const studio=document.getElementById("dr-studio");if(studio)studio.dataset.input="error"}
     document.querySelectorAll("[data-status]").forEach(el=>{el.textContent=message;});
     throw error;
   }
