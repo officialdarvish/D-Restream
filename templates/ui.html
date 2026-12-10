@@ -25,3 +25,9 @@
 {%- endmacro %}
 {% macro emblem(name,tone='blue') %}<span class="ui-emblem tone-{{ tone }}">{{ icon(name) }}</span>{% endmacro %}
 {% macro platform(name) %}{% set branded=name in ('youtube','twitch','kick','aparat','telelive','facebook') %}<span class="platform-symbol platform-{{ name if branded else 'custom' }}" aria-hidden="true">{% if branded %}{{ brand_mark(name) }}{% else %}{{ icon('live') }}{% endif %}</span>{% endmacro %}
+
+{% macro page_header(title,subtitle='',parent='') %}<header class="dr-page-header">{% if parent %}<small class="dr-breadcrumb">{{ parent }}</small>{% endif %}<h1>{{ title }}</h1>{% if subtitle %}<p>{{ subtitle }}</p>{% endif %}</header>{% endmacro %}
+{% macro status(label,state='unknown',id='') %}<span class="dr-status" data-state="{{ state }}" {% if id %}id="{{ id }}" role="status"{% endif %}><span aria-hidden="true" class="dr-status-dot"></span><span>{{ label }}</span></span>{% endmacro %}
+{% macro action(label,href,kind='primary',id='') %}<a class="button dr-action{% if kind=='secondary' %} secondary{% endif %}" href="{{ href }}"{% if id %} id="{{ id }}"{% endif %}>{{ label }}</a>{% endmacro %}
+{% macro summary_row(label,value,href,mark) %}<a class="dr-summary-row" href="{{ href }}">{{ emblem(mark) }}<strong>{{ label }}</strong><small><bdi>{{ value }}</bdi></small><span aria-hidden="true" class="dr-chevron">›</span></a>{% endmacro %}
+{% macro empty_state(title,detail='',href='',label='') %}<div class="dr-empty"><strong>{{ title }}</strong>{% if detail %}<p>{{ detail }}</p>{% endif %}{% if href %}{{ action(label,href,'secondary') }}{% endif %}</div>{% endmacro %}

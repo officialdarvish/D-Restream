@@ -33,8 +33,7 @@ async function tick(signal) {
   try {
     const s=await window.DRestreamPoll.json("/api/status",6000,signal);hadData=true;window.DRestreamRecovered?.("stream_status");
     const live=document.getElementById("live-state");
-    if(live) live.textContent=s.online===true?local("آنلاین","Online"):s.online===false?local("آفلاین","Offline"):local("نامشخص","Unknown");
-    if(live) live.className=s.online===true?"good":"bad";
+    if(live){const input=s.online===true?"online":s.online===false?"offline":"unknown";live.textContent=input==="online"?local("OBS متصل است","OBS connected"):input==="offline"?local("OBS قطع است","OBS disconnected"):local("وضعیت نامشخص","Status unknown");live.dataset.state=input;const studio=document.getElementById("dr-studio");if(studio&&studio.dataset.input!==input){studio.dataset.input=input;const focus=studio.contains(document.activeElement);if(!focus){const ids=input==="online"?["dr-studio-preview","dr-studio-outputs","dr-studio-connect"]:["dr-studio-connect","dr-studio-preview","dr-studio-outputs"];ids.forEach(id=>studio.append(document.getElementById(id)));}}}
     if(document.getElementById("fps")) document.getElementById("fps").textContent=number(s.fps)+" FPS";
     if(document.getElementById("kbps")) document.getElementById("kbps").textContent=number(s.kbps)+" kbps";
     for (const [id,d] of Object.entries(s.destinations)) {
@@ -58,7 +57,7 @@ async function tick(signal) {
     if(document.hidden)throw error;const message=window.DRestreamPoll.message(error,hadData);
     window.DRestreamIncident?.("stream_status",message);
     if(state)state.textContent=message;
-    const live=document.getElementById("live-state");if(live){live.textContent=message;live.className="muted"}
+    const live=document.getElementById("live-state");if(live){live.textContent=message;live.dataset.state="error"}
     document.querySelectorAll("[data-status]").forEach(el=>{el.textContent=message;});
     throw error;
   }
