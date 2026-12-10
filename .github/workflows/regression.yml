@@ -47,7 +47,14 @@ jobs:
         run: |
           python -m playwright install chrome
           google-chrome --version
+          # Pinned official Chrome for Testing, before desktop native HLS became default.
+          # Only local synthetic media is opened in this isolated browser.
+          curl --fail --location --retry 3 --silent --show-error https://storage.googleapis.com/chrome-for-testing-public/140.0.7339.207/linux64/chrome-linux64.zip -o /tmp/qa-cft.zip
+          unzip -q /tmp/qa-cft.zip -d /tmp/qa-cft
+          /tmp/qa-cft/chrome-linux64/chrome --version
       - name: Verify on-demand HLS playback and reconnection
+        env:
+          QA_MSE_CHROME: /tmp/qa-cft/chrome-linux64/chrome
         run: python scripts/test-preview.py /tmp/store-layout
       - name: Checkout comparison baseline
         if: startsWith(github.head_ref, 'design/') || startsWith(github.ref, 'refs/heads/design/')

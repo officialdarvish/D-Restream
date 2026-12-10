@@ -1,5 +1,5 @@
 """Synthetic local HLS fixture; no real OBS, accounts or network endpoints."""
-import sys,json,threading,re
+import sys,json,threading,re,os
 from urllib.parse import urlsplit
 from pathlib import Path
 from functools import partial
@@ -26,13 +26,14 @@ def main():
     threading.Thread(target=server.serve_forever,daemon=True).start()
     origin=f"http://127.0.0.1:{server.server_port}"
     with sync_playwright() as pw:
-        # Test both actual decoder paths. BuiltInHlsPlayer is a Chromium feature,
-        # not a JavaScript mock. The probe must confirm native capability differs.
-        for mode,extra_args,expected_library in (
-            ("native",["--enable-features=BuiltInHlsPlayer"],0),
-            ("mse",["--disable-features=BuiltInHlsPlayer"],1),
+        # Current Chrome advertises native HLS even with BuiltInHlsPlayer disabled.
+        # Use a pinned pre-native desktop Chrome for Testing for the MSE path.
+        # Both binaries must really decode AVC. No browser APIs are mocked.
+        for mode,launch_options,expected_library in (
+            ("native",{"channel":"chrome"},0),
+            ("mse",{"executable_path":os.environ["QA_MSE_CHROME"]},1),
         ):
-            browser=pw.chromium.launch(channel="chrome",args=["--autoplay-policy=no-user-gesture-required",*extra_args])
+            browser=pw.chromium.launch(**launch_options,args=["--autoplay-policy=no-user-gesture-required","--disable-features=BuiltInHlsPlayer"] if mode=="mse" else ["--autoplay-policy=no-user-gesture-required"])
             probe=browser.new_page()
             capabilities=probe.evaluate("""()=>({avc:MediaSource.isTypeSupported('video/mp4; codecs="avc1.42c00c"'),baseline:MediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E"'),native:document.createElement('video').canPlayType('application/vnd.apple.mpegurl')})""")
             print("CHROME",browser.version,mode,"MSE CAPABILITIES",capabilities,flush=True)
@@ -81,6 +82,7 @@ def main():
                 })()""")
                 filename=next(x["file"] for x in items if x["role"]=="admin" and x["lang"]==lang and x["route"]=="/manage/stream")
                 state={"online":False,"preview":None,"destinations":{},"fps":None,"kbps":None}
+                page.route("**/*",lambda r:r.continue_() if r.request.url.startswith(origin+"/") else r.abort())
                 page.route("**/api/status",lambda r:r.fulfill(json=state))
                 page.goto(origin+"/"+filename)
                 page.wait_for_function("document.querySelector('#live-state').dataset.state==='offline'")
