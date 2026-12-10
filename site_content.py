@@ -1,7 +1,8 @@
 """Independent SQLite content store. No account DB schema or streaming changes."""
 from contextlib import contextmanager
 from datetime import datetime,timezone
-import re,sqlite3,time
+import re,sqlite3,time,hashlib,io
+from PIL import Image,ImageOps
 from flask import current_app
 
 # Existing local brand artwork only; arbitrary HTML, URLs and uploaded executable files are not accepted.
@@ -52,6 +53,7 @@ def init_content(path):
         db.execute("""CREATE TABLE IF NOT EXISTS articles(id INTEGER PRIMARY KEY,slug TEXT UNIQUE NOT NULL,title TEXT NOT NULL,seo_title TEXT NOT NULL,description TEXT NOT NULL,body TEXT NOT NULL,author TEXT NOT NULL DEFAULT '',image TEXT NOT NULL DEFAULT '',alt TEXT NOT NULL DEFAULT '',state TEXT NOT NULL CHECK(state IN ('draft','published')),published INTEGER,updated INTEGER NOT NULL,revision INTEGER NOT NULL DEFAULT 1)""")
         db.execute("CREATE TABLE IF NOT EXISTS article_aliases(slug TEXT PRIMARY KEY,article_id INTEGER NOT NULL REFERENCES articles(id))")
         db.execute("CREATE TABLE IF NOT EXISTS content_meta(key TEXT PRIMARY KEY)")
+        db.execute("CREATE TABLE IF NOT EXISTS article_media(key TEXT PRIMARY KEY,width INTEGER NOT NULL,height INTEGER NOT NULL,small_width INTEGER NOT NULL,small_height INTEGER NOT NULL,full BLOB NOT NULL,small BLOB NOT NULL)")
         db.execute("BEGIN IMMEDIATE")
         if not db.execute("SELECT 1 FROM content_meta WHERE key='seed-v1'").fetchone():
             for slug,title,desc,body in SEEDS:
@@ -61,14 +63,59 @@ def read_article(db,slug):
     row=db.execute("SELECT * FROM articles WHERE slug=?",(slug,)).fetchone()
     if row:return row,False
     return db.execute("SELECT a.* FROM article_aliases x JOIN articles a ON a.id=x.article_id WHERE x.slug=?",(slug,)).fetchone(),True
-def save_article(db,aid,form):
-    limits={"slug":100,"title":150,"seo_title":120,"description":300,"body":18000,"author":100,"image":40,"alt":180}
+def media_key(value):
+    return isinstance(value,str) and bool(re.fullmatch(r"media-[a-f0-9]{64}",value))
+
+def store_image(db,upload):
+    raw=upload.stream.read(768*1024+1)
+    if not raw or len(raw)>768*1024:raise ValueError("حجم تصویر باید حداکثر 768 کیلوبایت باشد.")
+    try:
+        with Image.open(io.BytesIO(raw),formats=["JPEG","PNG","WEBP"]) as opened:
+            if min(opened.size)<32 or opened.width*opened.height>12_000_000 or getattr(opened,"is_animated",False):
+                raise ValueError("ابعاد یا قالب تصویر مجاز نیست.")
+            opened.load()
+            oriented=ImageOps.exif_transpose(opened)
+            mode="RGBA" if "A" in oriented.getbands() else "RGB"
+            image=Image.new(mode,oriented.size)
+            image.paste(oriented.convert(mode))
+            image.thumbnail((1600,1600),Image.Resampling.LANCZOS)
+            small=image.copy()
+            small.thumbnail((640,640),Image.Resampling.LANCZOS)
+            def encode(img):
+                out=io.BytesIO()
+                img.save(out,format="WEBP",quality=84,method=4)
+                return out.getvalue()
+            full,thumb=encode(image),encode(small)
+    except (OSError,Image.DecompressionBombError) as exc:
+        raise ValueError("تصویر JPEG، PNG یا WebP معتبر انتخاب کنید.") from exc
+    if len(full)+len(thumb)>2*1024*1024:raise ValueError("تصویر بهینه‌شده بیش از حد بزرگ است.")
+    key="media-"+hashlib.sha256(full).hexdigest()
+    if not db.execute("SELECT 1 FROM article_media WHERE key=?",(key,)).fetchone():
+        if db.execute("SELECT COALESCE(sum(length(full)+length(small)),0) FROM article_media").fetchone()[0]+len(full)+len(thumb)>100*1024*1024:
+            raise ValueError("ظرفیت کتابخانه تصاویر تکمیل است.")
+        db.execute("INSERT INTO article_media VALUES (?,?,?,?,?,?,?)",(key,image.width,image.height,small.width,small.height,full,thumb))
+    return key
+
+def image_info(db,key):
+    if key in IMAGES:return dict(src=IMAGES[key],width=240,height=160,srcset="")
+    if not media_key(key):return None
+    row=db.execute("SELECT width,height,small_width,small_height FROM article_media WHERE key=?",(key,)).fetchone()
+    if not row:return None
+    root="/blog/media/"+key+"/"
+    return dict(src=root+"full.webp",width=row["width"],height=row["height"],
+                srcset=(root+"small.webp "+str(row["small_width"])+"w, "+root+"full.webp "+str(row["width"])+"w") if row["small_width"]!=row["width"] else "")
+
+def save_article(db,aid,form,upload=None):
+    limits={"slug":100,"title":150,"seo_title":120,"description":300,"body":18000,"author":100,"image":80,"alt":180}
     v={k:form.get(k,"").strip() for k in limits}
     state=form.get("state","")
     if any(len(v[k])>n for k,n in limits.items()) or not valid_slug(v["slug"]) or not all(v[k] for k in ("title","seo_title","description","body")) or state not in ("draft","published"):
         raise ValueError("نامک و اطلاعات ضروری مقاله را بررسی کنید.")
     if state=="published" and not v["author"]:raise ValueError("نام نویسنده برای انتشار لازم است.")
-    if v["image"] and (v["image"] not in IMAGES or not v["alt"]):raise ValueError("تصویر مجاز و متن جایگزین را انتخاب کنید.")
+    if upload is not None and upload.filename:
+        if not v["alt"]:raise ValueError("متن جایگزین تصویر لازم است.")
+        v["image"]=store_image(db,upload)
+    if v["image"] and (not image_info(db,v["image"]) or not v["alt"]):raise ValueError("تصویر مجاز و متن جایگزین را انتخاب کنید.")
     if not v["image"]:v["alt"]=""
     row=db.execute("SELECT * FROM articles WHERE id=?",(aid,)).fetchone() if aid else None
     if aid and not row:raise ValueError("مقاله پیدا نشد.")

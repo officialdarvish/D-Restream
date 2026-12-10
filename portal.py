@@ -182,6 +182,10 @@ def install_portal(app, connect, box, password, csrf_secret):
             return redirect(url_for("login",notice="session_expired") if sid else url_for("login"))
         if not g.admin and request.endpoint not in user_routes:
             abort(403)
+        if request.endpoint=="site_edit_article" and request.method=="POST":
+            if g.user["role"]!="owner":abort(403)
+            # Scoped multipart limit; every other endpoint retains the old 64 KiB cap.
+            request.max_content_length=900*1024
         if request.method == "POST" and not hmac.compare_digest(request.form.get("csrf",""),g.csrf):
             abort(403)
 

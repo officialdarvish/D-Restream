@@ -2,12 +2,12 @@
 from flask import abort, g, redirect, render_template, request, url_for, Response, current_app
 from billing import catalog, PERIOD, PLANS, entitlement, plan_quote
 from branding import DEFAULT_PUBLIC_PANEL_URL
-from site_content import content_db, read_article, save_article, IMAGES, dates, valid_slug
+from site_content import content_db, read_article, save_article, IMAGES, dates, valid_slug, media_key, image_info
 from xml.etree import ElementTree as ET
 
 SITE_ORIGIN=DEFAULT_PUBLIC_PANEL_URL
 SITE_HOST=SITE_ORIGIN.split("://",1)[1]
-PUBLIC_ENDPOINTS={"site_features","site_guide","site_plans","site_trust","site_blog","site_article","site_sitemap","site_robots"}
+PUBLIC_ENDPOINTS={"site_features","site_guide","site_plans","site_trust","site_blog","site_article","site_sitemap","site_robots","site_media"}
 PLATFORMS=(("aparat","آپارات"),("kick","Kick"),("youtube","YouTube"),("twitch","Twitch"),("telelive","TeleLive"))
 
 TRUST={
@@ -98,13 +98,14 @@ def install_site(app,connect):
     def article_page(row,preview=False):
         stamp=dates(row["published"]) if row["published"] else None
         updated=dates(row["updated"])
+        with content_db() as db:media=image_info(db,row["image"])
         schema=None
         if not preview:
             url=SITE_ORIGIN+"/blog/"+row["slug"]+"/"
             article={"@context":"https://schema.org","@type":"Article","headline":row["title"],"description":row["description"],"author":{"@type":"Person","name":row["author"]},"datePublished":stamp,"dateModified":updated,"mainEntityOfPage":url}
-            if row["image"]:article["image"]=SITE_ORIGIN+IMAGES[row["image"]]
+            if media:article["image"]=SITE_ORIGIN+media["src"]
             schema=[article,{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"خانه","item":SITE_ORIGIN+"/"},{"@type":"ListItem","position":2,"name":"مقاله‌ها","item":SITE_ORIGIN+"/blog/"},{"@type":"ListItem","position":3,"name":row["title"],"item":url}]}]
-        return page("article",row["seo_title"]+" | Service Gaming",row["description"],index=not preview,row=row,stamp=stamp,updated=updated,preview=preview,schema=schema,images=IMAGES,origin=SITE_ORIGIN)
+        return page("article",row["seo_title"]+" | Service Gaming",row["description"],index=not preview,row=row,stamp=stamp,updated=updated,preview=preview,schema=schema,media=media,origin=SITE_ORIGIN)
 
     @app.get("/blog/<slug>/")
     def site_article(slug):
@@ -116,6 +117,20 @@ def install_site(app,connect):
         if not row or row["state"]!="published":abort(404)
         if alias:return redirect(url_for("site_article",slug=row["slug"]),301)
         return article_page(row)
+
+    @app.get("/blog/media/<key>/<variant>.webp")
+    def site_media(key,variant):
+        if not media_key(key) or variant not in ("full","small"):abort(404)
+        with content_db() as db:
+            public=db.execute("SELECT 1 FROM articles WHERE image=? AND state='published' LIMIT 1",(key,)).fetchone()
+            if not public and not (g.user and g.user["role"]=="owner"):abort(404)
+            row=db.execute("SELECT "+variant+" FROM article_media WHERE key=?",(key,)).fetchone()
+        if not row:abort(404)
+        if public:
+            other=canonical_host()
+            if other:return other
+            g.site_indexable=True
+        return Response(row[0],mimetype="image/webp")
 
     @app.get("/sitemap.xml")
     def site_sitemap():
@@ -155,7 +170,7 @@ def install_site(app,connect):
             try:
                 with content_db() as db:
                     db.execute("BEGIN IMMEDIATE")
-                    aid=save_article(db,aid,request.form)
+                    aid=save_article(db,aid,request.form,request.files.get("image_upload"))
                 return redirect(url_for("site_edit_article",aid=aid),303)
             except ValueError as exc:
                 return page("edit","ویرایش مقاله | Service Gaming","ویرایش خصوصی.",index=False,row=request.form,aid=aid,error=str(exc),images=IMAGES),400
