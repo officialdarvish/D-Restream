@@ -212,6 +212,8 @@ def transaction_filters(query):
             result[out]=int(datetime.combine(d+timedelta(days=delta),daytime.min,tzinfo=ZoneInfo("Asia/Tehran")).timestamp())
             result[key]=d.isoformat()
         except (ValueError,OverflowError):result[key]=""
+    result["invalid_range"]=bool(result.get("from_ts") is not None and result.get("to_ts") is not None and result["from_ts"]>=result["to_ts"])
+    result["active"]=any(result.get(k) for k in ("q","status","kind","origin","date_from","date_to"))
     return result
 
 def transaction_csv(rows):
@@ -331,8 +333,8 @@ def install_telegram(app,connect,box):
         current=max(1,min(100000,request.args.get("p",1,type=int)))
         filters=transaction_filters(request.args)
         export=request.args.get("export")=="csv"
-        with connect() as db:rows=history(db,None if g.admin else g.user["id"],current,filters=filters,export=export)
-        if export:return transaction_csv(rows)
+        with connect() as db:rows=[] if filters["invalid_range"] else history(db,None if g.admin else g.user["id"],current,filters=filters,export=export)
+        if export and not filters["invalid_range"]:return transaction_csv(rows)
         return render_template("transactions.html",page="transactions",rows=rows[:50],stamp=stamp,current=current,more=len(rows)>50,filters=filters)
     @app.get("/admin/users")
     def user_directory():
