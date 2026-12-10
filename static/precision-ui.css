@@ -1,7 +1,6 @@
 /* Precision UI v0.1.1 */
 :root{--dr-bg:#0c1220;--dr-surface:#161f30;--dr-border:#344359;--dr-primary:#a99aff;--dr-teal:#36bca9;--dr-success:#66e8a4;--dr-warning:#eab65d;--dr-error:#ff8181;--dr-space:16px;--dr-radius:14px}
 body.panel-ui{background:var(--dr-bg);color:#edf2fa}
-.panel-ui main{min-width:0}
 .panel-ui main :is(.dash-kpi,.node-compact,.precision-output-card,.transaction-record,.destination-record,.pc-surface,.restream-panel,.finance-tile,.settings-card){background:var(--dr-surface);border-color:var(--dr-border);box-shadow:none;border-radius:var(--dr-radius)}
 .panel-ui main :is(.dash-hero,.pc-hero,.plan-intro){background:linear-gradient(115deg,#22273e,#172438);border-color:var(--dr-border);box-shadow:none}
 .panel-ui main .precision-welcome{min-height:0;padding:16px 20px}
@@ -10,7 +9,7 @@ body.panel-ui{background:var(--dr-bg);color:#edf2fa}
 .panel-ui main .dash-kpi{padding:14px}
 .panel-ui main .dash-kpi>strong{font-variant-numeric:tabular-nums}
 .panel-ui main :is(button,.button,input:not([type=hidden]):not([type=checkbox]):not([type=radio]),select){min-height:44px}
-.panel-ui :is(button,a,input,select,summary):focus-visible{outline:2px solid var(--dr-primary);outline-offset:3px}
+.panel-ui :is(button,a,input,select,textarea,summary,.button,[tabindex='0']):focus-visible{outline:2px solid var(--dr-primary);outline-offset:3px}
 .panel-ui .sidebar-modern{background:#121c2c}
 .panel-ui .sidebar-modern nav a.active{background:#282742;border-color:#554a83}
 .panel-ui .sidebar-modern nav a.active:before{background:var(--dr-primary)}
@@ -59,4 +58,5 @@ body.panel-ui{background:var(--dr-bg);color:#edf2fa}
 
 #action-review{max-width:min(460px,calc(100% - 32px));color:#edf2fa;background:#161f30;border:1px solid #344359;border-radius:14px;padding:20px}#action-review::backdrop{background:#0009}#action-review-message{white-space:pre-line;overflow-wrap:anywhere}#action-review .actions{gap:16px;flex-wrap:wrap}
 
-.audit-sr,.skip-main:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.skip-main:focus{position:fixed;inset-block-start:8px;inset-inline-start:8px;z-index:10000;background:#161f30;color:#fff;padding:12px;border:2px solid #a99aff}.mobile-sidebar-close,.mobile-sidebar-backdrop{display:none}.comparison-scroll:focus-visible{outline:2px solid #a99aff;outline-offset:3px}.dr-field-error{display:block;color:#ff9a9a;margin:4px 0 8px}.dr-field-error[hidden]{display:none}.panel-ui #menu,.panel-ui #desktop-sidebar-toggle,.mobile-sidebar-close{min-width:44px;min-height:44px}.sidebar-profile[data-current=true]{outline:1px solid #554a83}@media(max-width:750px){.mobile-sidebar-backdrop:not([hidden]){display:block;position:fixed;inset:0;background:#0009;z-index:90}.panel-ui .sidebar.open{z-index:100}.mobile-sidebar-close{display:block;order:-1;align-self:flex-end}.panel-ui .sidebar:not(.open){visibility:hidden}}
+.audit-sr,.skip-main:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.skip-main:focus{position:fixed;inset-block-start:8px;inset-inline-start:8px;z-index:10000;background:#161f30;color:#fff;padding:12px;border:2px solid #a99aff}.mobile-sidebar-close,.mobile-sidebar-backdrop{display:none}.comparison-scroll:focus-visible{outline:2px solid #a99aff;outline-offset:3px}.panel-ui #menu,.panel-ui #desktop-sidebar-toggle,.mobile-sidebar-close{min-width:44px;min-height:44px}.sidebar-profile[data-current=true]{outline:1px solid #554a83}@media(max-width:750px){.mobile-sidebar-backdrop:not([hidden]){display:block;position:fixed;inset:0;background:#0009;z-index:90}.panel-ui .sidebar.open{z-index:100}.mobile-sidebar-close{display:block;order:-1;align-self:flex-end}.panel-ui .sidebar:not(.open){visibility:hidden}}
+.panel-ui .audit-page-heading{font-size:var(--type-card);margin:0;line-height:var(--line-heading)}.panel-ui .destination-card .delete,.panel-ui .transaction-record .delete{margin-inline-start:8px}.panel-ui .precision-output-state[data-state=stale],.panel-ui .precision-output-state[data-state=forbidden]{color:var(--dr-warning)}
