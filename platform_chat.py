@@ -376,7 +376,7 @@ def install_chat(app,connect,box):
             try:token=box.decrypt(row["token"]).decode()
             except Exception:continue
             links.append(dict(id=row["id"],platform=row["platform"],slug=row["slug"],url=url_for("platform_chat_dock",_external=True,_scheme="https")+"#"+token))
-        return render_template("platform_chat.html",page="platform_chat",links=links)
+        return render_template("platform_chat.html",page="platform_chat",links=links,max_links=MAX_LINKS)
 
     @app.post("/platform-chat/add")
     def platform_chat_add():

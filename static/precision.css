@@ -47,12 +47,12 @@
 .panel-ui main :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea){
  min-height:42px;border-radius:9px;border-color:#425574;background:#0d192d;color:#edf2ff;
 }
-.panel-ui main :is(input,select,textarea):focus-visible{outline:2px solid #83c8ff;outline-offset:2px;border-color:#83c8ff}
+.panel-ui main :is(input,select,textarea):focus-visible{border-color:var(--dr-primary,#83c8ff)}
 .panel-ui main :is(button,.button){min-height:40px;border-radius:9px;padding:8px 13px;font-weight:600;line-height:1.45}
 .panel-ui main :is(button,.button):not(.secondary):not(.delete):not(.stop):not(.copy-control):not(.node-select){background:linear-gradient(110deg,#5b45b3,#4358ad);border-color:#8277d4}
 .panel-ui main :is(button,.button).secondary,.panel-ui main .stop{background:#20324d;border-color:#486182;color:#dce7fa}
 .panel-ui main :is(button,.button).delete{background:#41243b;border-color:#985576;color:#ffd2df}
-.panel-ui main :is(button,.button):focus-visible,.panel-ui .sidebar-modern nav a:focus-visible{outline:2px solid #a9ddff;outline-offset:2px}
+
 .panel-ui main :is(button,.button):disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
 .panel-ui main .item{border:1px solid #35445e;background:#132238;border-radius:10px;padding:12px;gap:8px;margin-block:8px}
 .panel-ui main .item strong{min-width:0;overflow-wrap:anywhere}
@@ -117,7 +117,7 @@
 .panel-ui .precision-empty{grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:16px;border:1px dashed #465a79;border-radius:11px;background:#111d31}
 .panel-ui .precision-empty>div{flex:1;min-width:150px}
 .panel-ui .precision-empty p{margin:5px 0 0;color:var(--p-muted);font-size:var(--type-caption)}
-@media(max-width:1250px){.panel-ui .precision-dashboard-grid{grid-template-columns:minmax(0,1fr)}}
+
 @media(max-width:1000px){.panel-ui .layout{grid-template-columns:226px minmax(0,1fr)}}
 @media(max-width:750px){
  .panel-ui .layout{display:block}.panel-ui main{padding:12px}

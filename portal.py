@@ -141,7 +141,10 @@ def install_portal(app, connect, box, password, csrf_secret):
                 sidebar_account=dict(management=False,active=bool(limit),
                     days=math.ceil(max(0,row["subscription_end"]-now)/86400) if limit else 0,
                     limit=limit,plan=PLANS.get(row["plan"]) if limit else None)
-        return dict(sidebar_account=sidebar_account,tr=tr, lang=getattr(g,"lang","fa"), admin=getattr(g,"admin",False),
+        from billing import PLANS
+        def plan_name(value):
+            return PLANS.get(value,{}).get(getattr(g,"lang","fa"),value)
+        return dict(sidebar_account=sidebar_account,plan_name=plan_name,tr=tr, lang=getattr(g,"lang","fa"), admin=getattr(g,"admin",False),
                     nav=(admin_nav+[("stream","◉","اطلاعات ری‌استریم مدیر","Admin restream"),("subscription_admin","◇","مدیریت اشتراک‌ها","Manage subscriptions")]+(owner_extra if g.user["role"]=="owner" else []) if getattr(g,"admin",False) else user_nav), csrf=getattr(g,"csrf",""), display_birth=display_birth, local_digits=local_digits)
 
     @app.before_request
@@ -347,7 +350,8 @@ def install_portal(app, connect, box, password, csrf_secret):
         used=db.execute("SELECT count(*) FROM cluster_destinations WHERE user_id=?",(g.user["id"],)).fetchone()[0]
         left=max(0,row["subscription_end"]-now) if limit else 0
         quota=quota_state(db,g.user["id"],row) if limit else dict(total=0,used=0,remaining=0)
-        return dict(quota=quota,username=g.user["username"],
+        pending=db.execute("SELECT id FROM payment_orders WHERE user_id=? AND kind='plan' AND status IN ('awaiting','pending') ORDER BY id LIMIT 1",(g.user["id"],)).fetchone()
+        return dict(pending_order=pending["id"] if pending else None,quota=quota,username=g.user["username"],
                     expiry=row["subscription_end"] if limit else None,traffic=round(row["traffic_bytes"]/1e9,3),plan=PLANS.get(row["plan"]) if limit else None,days=math.ceil(left/86400),limit=limit,used=used,available=max(0,limit-used))
     @app.get("/")
     def home():
@@ -366,7 +370,8 @@ def install_portal(app, connect, box, password, csrf_secret):
             assignment=db.execute("""SELECT n.name,n.domain,n.traffic_mode,n.last_seen,n.relay_ready,n.maintenance,s.active
                 FROM cluster_streams s JOIN nodes n ON n.id=s.node_id
                 WHERE s.user_id=? AND s.expires>?""",(g.user["id"],int(time.time()))).fetchone()
-            return render_template("portal.html",page="home",account=account_summary(db),dash_outputs=outputs,dash_assignment=assignment)
+            account=account_summary(db)
+            return render_template("portal.html",page="home",account=account,dash_outputs=outputs,dash_assignment=assignment if account["limit"] else None)
     @app.get("/api/media-usage")
     def media_usage():
         from traffic_stats import report, ADMIN_SCOPE

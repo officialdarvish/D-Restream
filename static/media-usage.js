@@ -17,7 +17,7 @@
   };
   const sum=(a,b)=>a===null||b===null?null:a+b;
   const input=by("usage-day");
-  let followToday=true, seq=0, lastFetch=0;
+  let followToday=true, seq=0, lastFetch=0, hadData=false, controller=null;
   function text(id,value){by(id).textContent=value}
   function make(tag,cls,value){const el=document.createElement(tag);if(cls)el.className=cls;if(value!==undefined)el.textContent=value;return el}
   function render(d){
@@ -72,16 +72,14 @@
     text("usage-status",tr("آخرین دریافت: ","Last refresh: ")+stamp);
   }
   async function refresh(){
-    const token=++seq;lastFetch=Date.now();
+    if(document.hidden)return;controller?.abort();controller=new AbortController();const token=++seq;lastFetch=Date.now();
     try{
       const url="/api/media-usage"+(!followToday&&input.value?"?day="+encodeURIComponent(input.value):"");
-      const response=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(10000)});
-      if(!response.ok)throw Error("usage");
-      const data=await response.json();if(token===seq){render(data);window.DRestreamRecovered?.("media_usage");}
-    }catch{if(token===seq){const message=tr("دریافت آمار ناموفق؛ اطلاعات قبلی حفظ شده است.","Refresh failed; previous values retained.");text("usage-status",message);window.DRestreamIncident?.("media_usage",message);}}
+      const data=await window.DRestreamPoll.json(url,10000,controller.signal);if(token===seq){render(data);hadData=true;window.DRestreamRecovered?.("media_usage");}
+    }catch(error){if(token===seq&&!document.hidden){const message=window.DRestreamPoll.message(error,hadData);text("usage-status",message);window.DRestreamIncident?.("media_usage",message);}}
   }
   input.addEventListener("change",()=>{followToday=!input.value||input.value===input.max;refresh()});
   by("usage-today").addEventListener("click",()=>{followToday=true;refresh()});
-  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&Date.now()-lastFetch>=600000)refresh()});
+  document.addEventListener("visibilitychange",()=>{if(document.hidden){seq++;controller?.abort()}else if(Date.now()-lastFetch>=600000||!hadData)refresh()});
   setInterval(()=>{if(!document.hidden)refresh()},600000);refresh();
 })();

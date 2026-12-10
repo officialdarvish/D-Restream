@@ -54,3 +54,5 @@
 .plan-quota-card .quota-warning{color:#ffd2da;background:#352639;border:1px solid #a76178;border-radius:10px;padding:12px;line-height:1.8}
 .plan-quota-card .quota-warning[hidden]{display:none!important}
 @media(max-width:650px){.panel-ui main .plan-quota-card{padding:12px;gap:12px}.plan-quota-card .quota-heading{grid-template-columns:36px minmax(0,1fr)}.plan-quota-card .quota-icon{width:36px;height:36px}.plan-quota-card .quota-buy{grid-column:1/-1;justify-self:start}.plan-quota-card .quota-metric{padding:10px;min-height:76px}.plan-quota-card .quota-progress-wrap{padding:10px}}
+
+.dr-field-error{display:block;color:#ff9a9a;margin:4px 0 8px;overflow-wrap:anywhere}.dr-field-error[hidden]{display:none}

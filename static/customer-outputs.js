@@ -1,22 +1,21 @@
 "use strict";
 (() => {
   const fa=document.documentElement.lang==="fa", tr=(a,b)=>fa?a:b;
-  const labels={disabled:["غیرفعال","Disabled"],waiting:["منتظر OBS","Waiting for OBS"],unknown:["در انتظار گزارش سرور","Waiting for node report"],connecting:["در حال اتصال","Connecting"],sending:["ارسال فعال","Sending"],retrying:["در حال تلاش مجدد","Retrying"]};
+  const labels={subscription_required:["پخش غیرفعال؛ اشتراک لازم است","Playback unavailable; subscription required"],capacity_exceeded:["خارج از ظرفیت اشتراک","Outside subscription capacity"],disabled:["غیرفعال","Disabled"],waiting:["منتظر OBS","Waiting for OBS"],unknown:["در انتظار گزارش سرور","Waiting for node report"],connecting:["در حال اتصال","Connecting"],sending:["ارسال فعال","Sending"],retrying:["در حال تلاش مجدد","Retrying"]};
   const errors={tls:["خطای TLS","TLS error"],closed:["قطع ارتباط مسیر پخش؛ شبکه و ورودی را بررسی کنید","Media connection closed; check network and input"],dns:["خطای DNS","DNS error"],timeout:["پایان مهلت اتصال","Connection timeout"],authentication:["رد احراز هویت مقصد","Authentication rejected"],codec:["کدک ناسازگار","Codec incompatible"],connection:["خطای شبکه","Network error"],input:["خطای ورودی","Input error"],unknown:["توقف پردازش FFmpeg؛ علت در گزارش سرور","FFmpeg exited; see server diagnostics"],stalled:["عدم پیشرفت ارسال","No media progress"],start:["خطای اجرای FFmpeg","FFmpeg could not start"],policy:["آدرس غیرمجاز","Destination not allowed"]};
   const fields=[...document.querySelectorAll("[data-customer-output]")];
   const text=entry=>tr(entry[0],entry[1]);
   const lastErrors=new Map();
   if(!fields.length)return;
-  async function refresh(){
+  let hadData=false;
+  async function refresh(signal){
     try{
-      const response=await fetch("/api/my-stream/outputs",{cache:"no-store",signal:AbortSignal.timeout(6000)});
-      if(!response.ok)throw Error();
-      const payload=await response.json();window.DRestreamRecovered?.("stream_status");
+      const payload=await window.DRestreamPoll.json("/api/my-stream/outputs",6000,signal);hadData=true;window.DRestreamRecovered?.("stream_status");
       if(payload.quota)window.DRestreamQuota?.(payload.quota);
       const data=payload.destinations;
       for(const field of fields){
         const d=data[field.dataset.customerOutput];if(!d)continue;
-        const parts=[text(labels[d.state]||labels.unknown)];
+        const parts=[(d.state==="sending"?"● ":d.state==="retrying"?"! ":"○ ")+text(labels[d.state]||labels.unknown)];
         if(Object.hasOwn(errors,d.error)){
           parts.push(text(errors[d.error]));
           if(lastErrors.get(field.dataset.customerOutput)!==d.error){
@@ -31,10 +30,9 @@
         for(const [value,unit] of [[d.fps,"FPS"],[d.kbps,"kbps"]])if(d.state==="sending"&&Number.isFinite(value)){
           field.append(" · ");const metric=document.createElement("bdi");metric.dir="ltr";metric.textContent=value+" "+unit;field.append(metric);
         }
-        field.className="state-chip "+(d.state==="sending"?"is-success":"is-muted");
+        field.className="state-chip "+(d.state==="sending"?"is-success":"is-muted");field.title=tr("آخرین دریافت: ","Last refresh: ")+new Intl.DateTimeFormat(fa?"fa-IR-u-nu-latn":"en-GB",{timeStyle:"short",timeZone:"Asia/Tehran"}).format(new Date());
       }
-    }catch{window.DRestreamIncident?.("stream_status",tr("دریافت وضعیت مقصدهای پخش ناموفق بود.","Could not refresh streaming destinations."));for(const field of fields){field.textContent=tr("گزارش در دسترس نیست","Status unavailable");field.className="state-chip is-muted"}}
-    finally{setTimeout(refresh,5000)}
+    }catch(error){if(document.hidden)throw error;const message=window.DRestreamPoll.message(error,hadData);window.DRestreamIncident?.("stream_status",message);for(const field of fields){field.textContent=message;field.className="state-chip is-muted"}throw error}
   }
-  refresh();
+  window.DRestreamPoll.loop(refresh,5000);
 })();

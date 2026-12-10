@@ -110,7 +110,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('viewBox="0 0 360 374"',html)
                     self.assertIn('portal.css?v=0846',html)
                     self.assertIn('v'+app.jinja_env.globals['project_version'],html)
-                    self.assertIn('auth.js?v=0839',html)
+                    self.assertIn('auth.js?v=audit1',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
                     self.assertIn('aria-current="page"',html)
@@ -155,7 +155,7 @@ class PortalTest(unittest.TestCase):
         for lang in ("fa","en"):
             html=self.client.get("/?lang="+lang,base_url=self.base).get_data(as_text=True)
             self.assertIn('id="media-usage"',html)
-            self.assertIn("/static/media-usage.js?v=0839",html)
+            self.assertIn("/static/media-usage.js?v=audit1",html)
         self.client=app.test_client()
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         self.assertEqual(self.client.get("/api/media-usage",base_url=self.base).get_json()["scope"],"shared_admin")
@@ -314,10 +314,10 @@ class PortalTest(unittest.TestCase):
                         page_html=page_response.get_data(as_text=True)
                         self.assertNotIn('class="workspace-topbar"',page_html)
                         self.assertNotIn('id="workspace-clock"',page_html)
-                        self.assertIn('class="page-title-sr"',page_html)
+                        self.assertIn('class="audit-page-heading"' if endpoint in ('platform_chat','my_stream') else 'class="page-title-sr"',page_html)
                         self.assertIn('id="menu"',page_html)
-                        self.assertIn('/static/precision.css?v=011',page_html)
-                        self.assertIn('/static/precision-ui.css?v=011',page_html)
+                        self.assertIn('/static/precision.css?v=audit1',page_html)
+                        self.assertIn('/static/precision-ui.css?v=audit1',page_html)
                         self.assertIn('id="desktop-sidebar-toggle"',page_html)
             if username=="navcustomer":
                 for path in ("/my-stream","/my-destinations","/profile","/transactions"):
@@ -405,7 +405,7 @@ class PortalTest(unittest.TestCase):
             self.assertNotIn("Precision other destination",html)
             self.assertNotIn("hidden-test-key",html)
             self.assertNotIn('id="overview-preview"',html)
-            self.assertIn('/static/overview.js?v=0844',html)
+            self.assertIn('/static/overview.js?v=audit1',html)
         self.client=app.test_client()
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         html=self.client.get("/",base_url=self.base).get_data(as_text=True)
@@ -457,8 +457,8 @@ class PortalTest(unittest.TestCase):
                     self.assertIn("/static/panel.css?v=0846",html)
                     self.assertIn('id="panel-sidebar"',html)
                     self.assertIn('class="sidebar-profile"',html)
-                    self.assertIn('/static/precision.css?v=011',html)
-                    self.assertIn('/static/precision-ui.css?v=011',html)
+                    self.assertIn('/static/precision.css?v=audit1',html)
+                    self.assertIn('/static/precision-ui.css?v=audit1',html)
                     self.assertNotIn('class="workspace-topbar"',html)
                     self.assertNotIn('id="workspace-clock"',html)
                     self.assertNotIn('/static/precision.js',html)
@@ -630,7 +630,7 @@ class PortalTest(unittest.TestCase):
             self.assertEqual(result.status_code,400)
             html=result.get_data(as_text=True)
             self.assertIn('class="dr-notice-title"',html)
-            self.assertIn("notices.css?v=0839",html)
+            self.assertIn("notices.css?v=audit1",html)
             self.assertIn("آپارات" if lang=="fa" else "Aparat",html)
         result=self.client.post(endpoint,base_url=self.base,data=aparat)
         self.assertEqual(result.status_code,303)
@@ -929,4 +929,62 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(self.client.post("/api/cluster/poll",base_url=self.base,headers=headers,json={}).status_code,401)
     def test_no_node_token(self):
         self.assertEqual(self.client.post("/api/nodes/heartbeat",base_url=self.base,json={}).status_code,401)
+
+    def test_audit_saved_outputs_and_expired_open_order(self):
+        import time,secrets
+        from app import BOX
+        now=int(time.time())
+        password=secrets.token_urlsafe(24)
+        with connect() as db:
+            uid=db.execute("INSERT INTO users(username,first_name,last_name,birth_date,email,password_hash,created) VALUES (?,?,?,?,?,?,?)",("auditcapacity","Test","Fixture","2000-01-01","auditcapacity@example.invalid",PH.hash(password),now)).lastrowid
+            ids=[db.execute("INSERT INTO cluster_destinations(user_id,platform,target,name,enabled) VALUES (?,?,?,?,?)",(uid,"kick",BOX.encrypt(b""),"Fixture",i!=3)).lastrowid for i in range(4)]
+        self.assertEqual(self.sign_in("auditcapacity",password).status_code,303)
+        for plan,start,end,expected in ((None,None,None,"subscription_required"),("bronze",now-100,now-1,"subscription_required"),("bronze",now-100,now+1000,"waiting")):
+            with connect() as db:db.execute("UPDATE users SET plan=?,subscription_start=?,subscription_end=? WHERE id=?",(plan,start,end,uid))
+            data=self.client.get("/api/my-stream/outputs",base_url=self.base).get_json()["destinations"]
+            self.assertEqual(data[str(ids[0])]["state"],expected)
+            if expected=="waiting":
+                self.assertEqual(data[str(ids[2])]["state"],"capacity_exceeded")
+                self.assertEqual(data[str(ids[3])]["state"],"disabled")
+            else:
+                for lang,label in (("en","No active capacity"),("fa","بدون ظرفیت فعال")):
+                    page=self.client.get("/my-destinations?lang="+lang,base_url=self.base)
+                    self.assertEqual(page.status_code,200)
+                    self.assertTrue(label in page.get_data(as_text=True),"missing inactive-capacity explanation")
+        with connect() as db:
+            db.execute("UPDATE users SET subscription_end=? WHERE id=?",(now-1,uid))
+            oid=db.execute("INSERT INTO payment_orders(user_id,kind,product,amount,card,status,created,nonce,upgrade_from,upgrade_start,upgrade_end,upgrade_price_from,upgrade_price_to) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",(uid,"plan","silver",1000,"","awaiting",now-2,secrets.token_urlsafe(24),"bronze",now-100,now-1,1000,2000)).lastrowid
+        for lang,label in (("en","Open order"),("fa","سفارش باز")):
+            html=self.client.get("/subscriptions?lang="+lang,base_url=self.base).get_data(as_text=True)
+            self.assertEqual(html.count('class="plan-buy" disabled'),4)
+            self.assertTrue(label in html,"missing open order label")
+            self.assertTrue(("/card/"+str(oid)) in html,"missing order link")
+        with connect() as db:
+            self.assertEqual(db.execute("SELECT status FROM payment_orders WHERE id=?",(oid,)).fetchone()[0],"awaiting")
+            self.assertEqual(db.execute("SELECT count(*) FROM cluster_destinations WHERE user_id=?",(uid,)).fetchone()[0],4)
+    def test_audit_transaction_query_failure(self):
+        from unittest.mock import patch
+        self.assertEqual(self.sign_in("Darvish",os.environ["PANEL_PASSWORD"]).status_code,303)
+        with patch("telegram_payments.history",side_effect=sqlite3.OperationalError("fixture")):
+            for path in ("/transactions","/admin/billing"):
+                for suffix in ("?lang=en","?lang=en&export=csv"):
+                    response=self.client.get(path+suffix,base_url=self.base)
+                    self.assertEqual(response.status_code,503)
+                    self.assertIn(b"Transaction records could not be loaded",response.data)
+                    self.assertNotIn(b"No transactions.",response.data)
+                    self.assertNotIn("text/csv",response.content_type)
+    def test_audit_invalid_transaction_range_and_csv(self):
+        from telegram_payments import transaction_filters,transaction_csv
+        from datetime import datetime,timezone
+        valid=transaction_filters({"date_from":"2026-03-21","date_to":"2026-03-21"})
+        self.assertFalse(valid["invalid_range"])
+        self.assertEqual(valid["to_ts"]-valid["from_ts"],86400)
+        self.assertEqual(datetime.fromtimestamp(valid["from_ts"],timezone.utc).isoformat(),"2026-03-20T20:30:00+00:00")
+        self.assertTrue(transaction_filters({"date_from":"2026-03-22","date_to":"2026-03-21"})["invalid_range"])
+        row=dict(id=1,user_id=2,product="=1+1",kind="plan",amount=1000,status="approved",origin="web",event_at=valid["from_ts"])
+        data=transaction_csv([row]).get_data()
+        self.assertTrue(data.startswith(b"\xef\xbb\xbf"))
+        self.assertIn(b"Event (UTC)",data)
+        self.assertIn(b"'=1+1",data)
+
 if __name__=="__main__": unittest.main()

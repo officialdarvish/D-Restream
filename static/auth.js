@@ -7,7 +7,7 @@ const username=document.getElementById("username"), status=document.getElementBy
 const pass=document.getElementById("password"), confirm=document.getElementById("confirm");
 function state(input,valid){if(input===username&&status){status.dataset.state=valid===true?"valid":valid===false?"invalid":"neutral";}input.classList.toggle("field-valid",valid===true);input.classList.toggle("field-invalid",valid===false);if(valid===false)input.setAttribute("aria-invalid","true");else input.removeAttribute("aria-invalid");}
 function check(input){if(!register){state(input,null);return;}if(!input.value){state(input,null);return;}let ok=input.checkValidity()&&input.value.trim().length>0;if(input.type==="email")ok=ok&&/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.value);if(input===confirm)ok=ok&&input.value===pass.value;state(input,ok);}
-document.querySelectorAll("[data-reveal]").forEach(b=>b.addEventListener("click",()=>{const input=document.getElementById(b.dataset.reveal),show=input.type==="password";input.type=show?"text":"password";b.setAttribute("aria-pressed",String(show));b.setAttribute("aria-label",show?tr("مخفی کردن رمز عبور","Hide password"):tr("نمایش رمز عبور","Show password"));}));
+document.querySelectorAll("[data-reveal]").forEach(b=>b.addEventListener("click",()=>{const input=document.getElementById(b.dataset.reveal),show=input.type==="password";input.type=show?"text":"password";b.setAttribute("aria-pressed",String(show));b.setAttribute("aria-label",b.dataset.reveal==="confirm"?(show?tr("مخفی کردن تکرار رمز","Hide password confirmation"):tr("نمایش تکرار رمز","Show password confirmation")):(show?tr("مخفی کردن رمز عبور","Hide password"):tr("نمایش رمز عبور","Show password")));}));
 let timer, controller, seq=0;
 const validUsername=v=>/^[A-Za-z][A-Za-z0-9_]{2,23}$/.test(v)&&! /^(admin|darvish|user_[0-9]+)$/i.test(v);
 function usernameCheck(){clearTimeout(timer);controller?.abort();const id=++seq,value=username.value.trim();mark.textContent="";
@@ -57,7 +57,7 @@ if(dates){
  fields.forEach(i=>{i.addEventListener("change",update);i.addEventListener("input",update);});
  window.addEventListener("pageshow",update,{signal:life.signal});update();
 }
-if(form.dataset.authFailed==="1"){state(username,false);state(pass,false);}
+if(form.dataset.authFailed==="1"){state(username,false);state(pass,false);for(const field of [username,pass])field.setAttribute("aria-describedby",[field.getAttribute("aria-describedby"),"auth-error-detail"].filter(Boolean).join(" "));}
 form.addEventListener("submit",e=>{if(register&&(!validUsername(username.value)||username.classList.contains("field-invalid")||pass.value!==confirm.value||dates?.querySelector(".field-invalid"))){e.preventDefault();if(pass.value!==confirm.value)state(confirm,false);form.querySelector(".field-invalid")?.focus();window.DRestreamNotice?.(pass.value!==confirm.value?tr("رمز عبور و تکرار آن یکسان نیستند.","Passwords do not match."):tr("اطلاعات ثبت‌نام را بررسی کنید.","Check your registration details."),"auth_validation");}});
 
 return ()=>{life.abort();clearTimeout(timer);controller?.abort();++seq;};

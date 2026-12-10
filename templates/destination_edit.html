@@ -12,13 +12,13 @@
 {% macro edit_destination(row,options,action) %}
 <details class="destination-edit">
 <summary class="button secondary destination-edit-toggle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l5-1L21 7l-4-4L5 15z"/></svg>{{ tr("ویرایش","Edit") }}</summary>
-<form method="post" action="{{ action }}" class="destination-edit-form destination-form">
+<form method="post" action="{{ action }}" class="destination-edit-form destination-form" {% if row.enabled %}data-review="{{ tr('تغییر اتصال مقصد روشن ممکن است ارسال را قطع و دوباره برقرار کند.','Changing an enabled destination can interrupt and reconnect its output.') }} #{{ row.id }}"{% endif %}>
 <input type="hidden" name="csrf" value="{{ csrf }}">
 <h3>{{ tr("ویرایش مقصد پخش","Edit destination") }} #{{ row.id }}</h3>
 {{ destination_fields(options,row.platform,true) }}
 <p class="muted destination-help">{{ tr("برای تغییر اتصال یا پلتفرم، هر دو فیلد آدرس و کلید را تکمیل کنید. اگر هر دو خالی باشند، اتصال قبلی حفظ می‌شود. کلید قبلی به مرورگر ارسال نمی‌شود.","To change the connection or platform, provide both the server URL and stream key. Leave both blank to keep the existing connection. The existing key is never sent to the browser.") }}</p>
 {% if row.enabled %}<p class="muted destination-help">{{ tr("تغییر اطلاعات اتصال، فقط همین مقصد را مجدداً متصل می‌کند.","Changing connection settings reconnects this destination only.") }}</p>{% endif %}
-<div class="destination-form-actions"><button type="submit">{{ icon("check") }}{{ tr("ذخیره تغییرات","Save changes") }}</button></div>
+<div class="destination-form-actions"><button type="button" class="secondary" data-cancel-destination>{{ tr("انصراف","Cancel") }}</button><button type="submit">{{ icon("check") }}{{ tr("ذخیره تغییرات","Save changes") }}</button></div>
 </form>
 </details>
 {% endmacro %}

@@ -237,7 +237,7 @@ def install_billing(app,connect):
             grants=db.execute("SELECT g.*,group_concat(n.name,', ') AS names FROM traffic_grants g LEFT JOIN traffic_order_nodes x ON x.order_id=g.order_id LEFT JOIN nodes n ON n.id=x.node_id WHERE g.user_id=? GROUP BY g.order_id ORDER BY g.order_id DESC",(uid,)).fetchall()
             quota=quota_state(db,uid,row) if limit else dict(total=0,used=0,remaining=0)
             quotes={k:plan_quote(row,limit,plans,k) for k in plans}
-            pending=db.execute("SELECT id FROM payment_orders WHERE user_id=? AND kind='plan' AND status IN ('awaiting','pending') ORDER BY id LIMIT 1",(uid,)).fetchone()
+            pending=db.execute("SELECT id,upgrade_from,upgrade_start,upgrade_end FROM payment_orders WHERE user_id=? AND kind='plan' AND status IN ('awaiting','pending') ORDER BY id LIMIT 1",(uid,)).fetchone()
         return render_template("billing.html",quota=quota,quotes=quotes,pending_plan=pending,page=kind,account=row,limit=limit,plans=plans,traffic=traffic,packages=packages,grants=grants,traffic_ready=ready,nonce=secrets.token_urlsafe(24),notice=request.args.get("notice",""))
     @app.get("/subscriptions")
     def subscriptions():return page("subscriptions")
@@ -286,11 +286,11 @@ def install_billing(app,connect):
         q=request.args.get("q","").strip()[:254]
         now=int(time.time())
         with connect() as db:
-            rows=db.execute("SELECT id,username,email,plan,subscription_start,subscription_end FROM users WHERE role='user' AND (instr(lower(username),lower(?))>0 OR instr(lower(COALESCE(email,'')),lower(?))>0) ORDER BY username LIMIT 50",(q,q)).fetchall() if q else []
+            rows=db.execute("SELECT id,username,email,plan,subscription_start,subscription_end FROM users WHERE role='user' AND (instr(lower(username),lower(?))>0 OR instr(lower(COALESCE(email,'')),lower(?))>0) ORDER BY username,id LIMIT 51",(q,q)).fetchall() if q else []
             totals=db.execute("SELECT count(*) AS total,COALESCE(sum(CASE WHEN plan IN ('bronze','silver','gold','platinum') AND subscription_start<=? AND subscription_end>? THEN 1 ELSE 0 END),0) AS active FROM users WHERE role='user'",(now,now)).fetchone()
             recent=db.execute("SELECT b.*,u.username AS actor_name FROM extension_batches b JOIN users u ON u.id=b.actor ORDER BY b.created DESC LIMIT 20").fetchall()
         from telegram_payments import stamp
-        return render_template("subscription_admin.html",page="subscription_admin",rows=rows,q=q,totals=totals,plans=PLANS,recent=recent,stamp=stamp,now=now,nonce=secrets.token_urlsafe,affected_count=max(0,request.args.get("count",0,type=int)))
+        return render_template("subscription_admin.html",page="subscription_admin",rows=rows[:50],more_customers=len(rows)>50,q=q,totals=totals,plans=PLANS,recent=recent,stamp=stamp,now=now,nonce=secrets.token_urlsafe,affected_count=max(0,request.args.get("count",0,type=int)))
     @app.get("/admin/billing")
     def billing_admin():
         if not g.admin:abort(403)
@@ -302,12 +302,17 @@ def install_billing(app,connect):
         start=end-PERIOD
         filters=transaction_filters(request.args)
         export=request.args.get("export")=="csv"
+        transaction_error=False
         with connect() as db:
             report=financial_period(db,start,end)
             weeks=weekly_sales(db,start,end)
-            rows=history(db,None,current,start,end,filters=filters,export=export)
-        if export:return transaction_csv(rows)
-        return render_template("billing_admin.html",page="billing_admin",rows=rows[:50],stamp=stamp,current=current,more=len(rows)>50,period=period,start=start,end=end,report=report,weeks=weeks,filters=filters)
+            try:
+                rows=[] if filters["invalid_range"] else history(db,None,current,start,end,filters=filters,export=export)
+            except sqlite3.Error:
+                rows=[]
+                transaction_error=True
+        if export and not filters["invalid_range"] and not transaction_error:return transaction_csv(rows)
+        return render_template("billing_admin.html",page="billing_admin",rows=rows[:50],stamp=stamp,current=current,more=len(rows)>50,period=period,start=start,end=end,report=report,weeks=weeks,filters=filters,transaction_error=transaction_error),503 if transaction_error else 200
 
 def traffic_ready(db):
     return any(p['ready'] for p in traffic_packages(db))

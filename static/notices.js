@@ -69,11 +69,10 @@
  // Other pages use their existing status poll; use a lightweight account
  // refresh on the stream, profile and subscription pages only.
  if(quotaCards.length&&["my_stream","profile","subscriptions"].includes(document.body.dataset.page)){
-   async function refreshQuota(){
-     try{if(!document.hidden){const r=await fetch("/api/my-stream/outputs",{cache:"no-store",signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error();updateQuota((await r.json()).quota);recovered("quota_refresh");}}catch{incident("quota_refresh",tr("دریافت سهمیه ترافیک ناموفق بود. اطلاعات قبلی ممکن است قدیمی باشد.","Traffic quota could not be refreshed. Previous values may be stale."));}
-     setTimeout(refreshQuota,10000);
+   async function refreshQuota(signal){
+     try{const data=await window.DRestreamPoll.json("/api/my-stream/outputs",6000,signal);updateQuota(data.quota);recovered("quota_refresh");}catch(error){if(!document.hidden)incident("quota_refresh",window.DRestreamPoll.message(error,true));throw error;}
    }
-   setTimeout(refreshQuota,10000);
+   window.DRestreamPoll.loop(refreshQuota,10000);
  }
 
  // Upgrade only actual failure banners; retain native HTML fallback without JS.
@@ -92,6 +91,8 @@
  }
  // Validate at submission only, not during the auth form's live checks.
  // Native constraints and the no-JavaScript fallback remain intact.
+ let fieldErrorId=0;
+ function inlineFieldError(field,message){let error=field._drError;if(!error){error=document.createElement("small");error.id="dr-field-error-"+(++fieldErrorId);error.className="dr-field-error";error.setAttribute("role","alert");(field.closest("label,.auth-field")||field).after(error);field._drError=error;field.addEventListener("input",()=>{if(field.validity.valid){error.hidden=true;field.removeAttribute("aria-invalid");field.setAttribute("aria-describedby",(field.getAttribute("aria-describedby")||"").split(/\s+/).filter(x=>x&&x!==error.id).join(" "));}});}error.hidden=false;error.textContent=message;field.setAttribute("aria-invalid","true");field.setAttribute("aria-describedby",[...new Set((field.getAttribute("aria-describedby")||"").split(/\s+/).filter(Boolean).concat(error.id))].join(" "));}
  const managed=new WeakSet();
  document.addEventListener("submit",e=>{
    const form=e.target;if(!(form instanceof HTMLFormElement)||!managed.has(form)||e.submitter?.formNoValidate||form.checkValidity())return;
@@ -102,7 +103,7 @@
    const message=v?.valueMissing?tr("این فیلد الزامی است.","This field is required."):v?.typeMismatch?tr("قالب اطلاعات واردشده معتبر نیست.","The entered format is invalid."):v?.rangeUnderflow||v?.rangeOverflow?tr("مقدار واردشده خارج از محدوده مجاز است.","The value is outside the permitted range."):v?.tooShort||v?.tooLong?tr("طول مقدار واردشده معتبر نیست.","The entered length is invalid."):tr("مقدار واردشده را بررسی کنید.","Check the entered value.");
    active.get("validation")?.remove();active.delete("validation");
    show((label?label+": ":"")+message,"validation");
-   field?.focus();
+   if(field){inlineFieldError(field,message);field.focus();}
  },true);
  enhance(document);
  new MutationObserver(records=>{for(const r of records)for(const n of r.addedNodes)if(n instanceof Element&&!n.closest(".dr-notice-stack"))enhance(n);}).observe(document.body,{childList:true,subtree:true});
@@ -116,19 +117,23 @@
    const submitter=e.submitter;
    let data;
    try{data=new FormData(form,submitter)}catch{return;}
-   e.preventDefault();form.dataset.noticeBusy="1";
-   if(submitter)submitter.disabled=true;
+   e.preventDefault();form.dataset.noticeBusy="1";form.setAttribute("aria-busy","true");
+   const controls=Array.from(form.querySelectorAll('button:not([type]),button[type="submit"],input[type="submit"]')).filter(c=>!c.disabled);
+   for(const c of controls)c.disabled=true;
+   form.querySelector(".dr-form-conflict")?.remove();
    try{
      const response=await fetch(url.href,{method:"POST",body:data,headers:{Accept:"application/json"},cache:"no-store"});
      if(response.redirected){location.assign(response.url);return;}
      if(!response.ok){
        const result=await response.json().catch(()=>({}));
        show(result.message||tr("درخواست انجام نشد. صفحه را تازه‌سازی کنید.","Request failed. Refresh the page.")+" ("+response.status+")",result.error||"request:"+response.status,result.action);
-       if(result.error==="aparat_server"||result.error==="aparat_key"){form.elements.namedItem(result.error==="aparat_server"?"server":"key")?.focus();}
+       if(result.error==="traffic_package_conflict"){const detail=document.createElement("p");detail.className="dr-field-error dr-form-conflict";detail.setAttribute("role","alert");detail.textContent=result.message||tr("رکورد تغییر کرده است. پیش از تلاش مجدد صفحه را تازه‌سازی کنید.","This record has changed. Refresh before retrying.");form.append(detail);}
+       if(result.error==="platform_chat_invalid"){const field=form.elements.namedItem("url");if(field){inlineFieldError(field,result.message||tr("لینک را بررسی کنید.","Check the URL."));field.focus();}}
+       if(result.error==="aparat_server"||result.error==="aparat_key"){const field=form.elements.namedItem(result.error==="aparat_server"?"server":"key");if(field){inlineFieldError(field,result.message||tr("مقدار را بررسی کنید.","Check the value."));field.focus();}}
        return;
      }
      location.assign(location.href);
    }catch{show(tr("پاسخ سرور دریافت نشد. پیش از تلاش دوباره وضعیت عملیات را بررسی کنید.","No server response. Check whether the operation completed before retrying."),"network");}
-   finally{delete form.dataset.noticeBusy;if(submitter)submitter.disabled=false;}
+   finally{delete form.dataset.noticeBusy;form.removeAttribute("aria-busy");for(const c of controls)c.disabled=false;}
  });
 })();

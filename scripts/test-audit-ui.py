@@ -1,0 +1,112 @@
+"""Browser checks for the audit. No live service or external account is contacted."""
+import json,sys,threading
+from pathlib import Path
+from functools import partial
+from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
+from playwright.sync_api import sync_playwright
+class Handler(SimpleHTTPRequestHandler):
+    def log_message(self,*args):pass
+WIDTHS=(320,390,750,751,1024,1440)
+def main():
+    folder=Path(sys.argv[1])
+    manifest=json.loads((folder/"audit-manifest.json").read_text())
+    server=ThreadingHTTPServer(("127.0.0.1",0),partial(Handler,directory=str(folder)))
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    origin=f"http://127.0.0.1:{server.server_port}"
+    failures=[]
+    count=0
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch()
+        page=browser.new_page(reduced_motion="reduce")
+        page.route("**/api/**",lambda r:r.fulfill(status=503,content_type="application/json",body="{}"))
+        def find(role,lang,route):
+            return next(m["file"] for m in manifest if (m["role"],m["lang"],m["route"])==(role,lang,route))
+        for item in manifest:
+            for width in WIDTHS:
+                page.set_viewport_size({"width":width,"height":900})
+                page.goto(origin+"/"+item["file"],wait_until="load")
+                page.evaluate("document.fonts.ready")
+                page.evaluate("Promise.all([...document.images].map(i=>i.decode().catch(()=>{})))")
+                measured=page.evaluate("""()=>({overflow:Math.max(0,document.documentElement.scrollWidth-document.documentElement.clientWidth),headings:document.querySelectorAll('h1').length,menu:[...document.querySelectorAll('#menu,#desktop-sidebar-toggle')].filter(e=>e.getClientRects().length).map(e=>[e.getBoundingClientRect().width,e.getBoundingClientRect().height])})""")
+                if measured["overflow"]>1 or any(w<43.5 or h<43.5 for w,h in measured["menu"]):
+                    failures.append((item["role"],item["lang"],item["route"],width,measured))
+                if item["role"]!="public" and measured["headings"]!=1:
+                    failures.append((item["role"],item["lang"],item["route"],width,"heading count"))
+                count+=1
+        assert not failures,failures
+        print(f"PASS: {count} route/language/width layouts (including operator role)")
+        for lang in ("fa","en"):
+            page.set_viewport_size({"width":390,"height":900})
+            page.goto(origin+"/"+find("user",lang,"/profile"))
+            assert page.locator("#panel-sidebar [aria-current=page]").count()==1
+            page.locator(".skip-main").focus()
+            page.keyboard.press("Enter")
+            assert page.evaluate("document.activeElement.id")== "main-content"
+            menu=page.locator("#menu")
+            menu.click()
+            assert menu.get_attribute("aria-expanded")=="true"
+            assert page.evaluate("document.querySelector('main').inert")
+            assert page.evaluate("document.querySelector('.sidebar').contains(document.activeElement)")
+            for _ in range(25):
+                page.keyboard.press("Tab")
+                assert page.evaluate("document.querySelector('.sidebar').contains(document.activeElement)")
+            page.keyboard.press("Escape")
+            assert menu.get_attribute("aria-expanded")=="false"
+            assert page.evaluate("document.activeElement.id")=="menu"
+            menu.click()
+            page.set_viewport_size({"width":1024,"height":900})
+            # Resize delivers the matchMedia change on the next browser task.
+            page.wait_for_function("!document.querySelector('main').inert && document.querySelector('#menu').getAttribute('aria-expanded') === 'false'")
+            toggle=page.locator("#desktop-sidebar-toggle")
+            previous=toggle.get_attribute("aria-label")
+            toggle.click()
+            assert toggle.get_attribute("aria-label")!=previous
+            page.set_viewport_size({"width":320,"height":900})
+            page.goto(origin+"/"+find("user",lang,"/subscriptions"))
+            comparison=page.locator(".comparison-scroll")
+            comparison.focus()
+            assert comparison.get_attribute("tabindex")=="0"
+            assert comparison.locator("caption").count()==1
+            assert comparison.evaluate("(e)=>e.scrollWidth>e.clientWidth")
+            page.keyboard.press("ArrowRight" if lang=="en" else "ArrowLeft")
+            page.wait_for_timeout(250)
+            assert comparison.evaluate("(e)=>Math.abs(e.scrollLeft)>0")
+            page.goto(origin+"/"+find("public",lang,"/login"))
+            password=page.locator("#password")
+            assert password.evaluate("(e)=>e.labels.length===1 && !e.labels[0].querySelector('button')")
+            page.locator('[data-reveal="password"]').click()
+            assert password.get_attribute("type")=="text"
+            page.locator('[data-reveal="password"]').click()
+            assert password.get_attribute("type")=="password"
+            # Empty form: error remains even after toast dismissal.
+            page.locator("form button[type=submit],form .auth-submit").first.click()
+            assert page.locator(".dr-field-error:visible").count()>=1
+            page.goto(origin+"/"+find("user",lang,"/"))
+            page.locator("#overview-updated").wait_for()
+            page.wait_for_function("document.querySelector('#overview-updated').textContent.includes("+json.dumps("No data has been received" if lang=="en" else "هنوز داده‌ای دریافت نشده است")+")")
+            page.goto(origin+f"/brand-user-destinations-{lang}.html")
+            button=page.locator("form[data-review] button.delete").first
+            button.click()
+            dialog=page.locator("#action-review")
+            assert dialog.is_visible()
+            assert page.evaluate("document.activeElement.id")=="action-review-cancel"
+            page.keyboard.press("Escape")
+            assert not dialog.is_visible()
+            page.wait_for_function("document.activeElement.matches('form[data-review] button.delete')")
+            button.click()
+            page.keyboard.press("Enter")
+            assert not dialog.is_visible()
+            calls=[]
+            def blocked(route):
+                calls.append(1)
+                route.fulfill(status=400,content_type="application/json",body='{"error":"qa","message":"Fixture"}')
+            page.route("**/my-stream/destinations/*/delete",blocked)
+            button.click()
+            page.locator("#action-review-confirm").click()
+            page.wait_for_function("!document.querySelector('form[data-review][data-notice-busy]')")
+            assert len(calls)==1
+            page.unroute("**/my-stream/destinations/*/delete",blocked)
+        print("PASS: mobile focus, resize, skip link, comparison keyboard, password labels, persistent errors, initial network failure and action review")
+        browser.close()
+    server.shutdown()
+if __name__=="__main__":main()
