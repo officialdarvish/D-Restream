@@ -32,7 +32,7 @@ def main():
                 context=browser.new_context(viewport={"width":width,"height":844 if width<768 else 900},reduced_motion="reduce")
                 page=context.new_page()
                 page.route("**/*",lambda r:r.continue_() if r.request.url.startswith(origin+"/") else r.abort())
-                page.add_init_script("""window.qaMetrics={lcp:null,cls:0};new PerformanceObserver(l=>{for(const e of l.getEntries())window.qaMetrics.lcp=e.startTime}).observe({type:'largest-contentful-paint',buffered:true});new PerformanceObserver(l=>{for(const e of l.getEntries())if(!e.hadRecentInput)window.qaMetrics.cls+=e.value}).observe({type:'layout-shift',buffered:true});""")
+                page.add_init_script("""window.qaMetrics={lcp:null,cls:0,shifts:[]};new PerformanceObserver(l=>{for(const e of l.getEntries())window.qaMetrics.lcp=e.startTime}).observe({type:'largest-contentful-paint',buffered:true});new PerformanceObserver(l=>{for(const e of l.getEntries())if(!e.hadRecentInput){window.qaMetrics.cls+=e.value;window.qaMetrics.shifts.push({value:e.value,sources:e.sources.map(s=>({tag:s.node?.tagName,cls:typeof s.node?.className==='string'?s.node.className.slice(0,100):'',from:s.previousRect.y,to:s.currentRect.y}))})}}).observe({type:'layout-shift',buffered:true});""")
                 page.goto(origin+"/"+item["file"],wait_until="load")
                 page.evaluate("document.fonts.ready")
                 page.evaluate("Promise.all([...document.images].filter(i=>i.loading!=='lazy').map(i=>i.decode().catch(()=>{})))")
@@ -41,7 +41,7 @@ def main():
                 assert measured["overflow"]<=1 and measured["h1"]==1,(item,width,measured)
                 assert measured["js_requests"]==0,(item,width,measured)
                 assert measured["lcp_ms"] is not None,(item,width,measured)
-                assert measured["cls"]<=0.1,(item,width,measured)
+                assert measured["cls"]<=0.1,(item,width,measured,page.evaluate("window.qaMetrics.shifts"))
                 assert page.evaluate("""()=>{const lum=s=>{const x=s.trim().replace('#','');const v=[0,2,4].map(i=>parseInt(x.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return v[0]*.2126+v[1]*.7152+v[2]*.0722};const c=getComputedStyle(document.documentElement);return [['--dr-text','--dr-bg'],['--dr-muted','--dr-surface'],['--dr-on-primary','--dr-primary'],['--dr-primary','--dr-raised']].every(([a,b])=>{const x=lum(c.getPropertyValue(a)),y=lum(c.getPropertyValue(b));return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)>=4.5})}"""),"token contrast"
                 rows.append(dict(page=item["name"],width=width,**measured))
                 if width in (390,1440):
