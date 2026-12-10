@@ -42,6 +42,8 @@ def main():
                             if not r.request.url.startswith(origin+"/"):return r.abort()
                             if "/api/status" in r.request.url:return r.fulfill(json={"online":False,"destinations":{},"preview":None,"fps":None,"kbps":None})
                             if "/api/my-stream/outputs" in r.request.url:return r.fulfill(json={"input_state":"unavailable","destinations":{},"quota":{"total":0,"used":0,"remaining":0}})
+                            if "/api/nodes" in r.request.url:return r.fulfill(json={"nodes":[],"summary":{"tx":None,"free":None},"recommended":None,"can_allocate":False,"preferred":None})
+                            if "/api/media-usage" in r.request.url:return r.fulfill(json={"today":"2026-12-10","selected":"2026-12-10","coverage":None,"updated":None,"lifetime":{"ingress":0,"egress":0},"days":[]})
                             if "/api/" in r.request.url:return r.fulfill(status=503,json={})
                             return r.continue_()
                         page.route("**/*",response)
@@ -49,6 +51,9 @@ def main():
                         page.evaluate("document.fonts.ready")
                         page.evaluate("Promise.all([...document.images].map(i=>i.decode().catch(()=>{})))")
                         page.wait_for_timeout(500)
+                        # Scrubbed connection inputs remain empty; neutral placeholders denote redacted fixture values.
+                        page.evaluate("""()=>{for(const id of [\'ingest-url\',\'cluster-url\']){const e=document.getElementById(id);if(e)e.placeholder=\'rtmps://…\'}for(const id of [\'ingest-key\',\'cluster-key\']){const e=document.getElementById(id);if(e)e.placeholder=\'••••••••\'}}""")
+                        assert page.locator(".dr-notice-stack .dr-notice").count()==0,(label,name,lang,width,"unexpected error in healthy fixture")
                         # No raw HTML, account values or URL lists are published.
                         metrics=page.evaluate("""()=>{const out={css:0,js:0,css_requests:0,js_requests:0};for(const e of performance.getEntriesByType('resource')){const p=new URL(e.name).pathname;const type=p.endsWith('.css')?'css':p.endsWith('.js')?'js':null;if(type){out[type]+=e.encodedBodySize;out[type+'_requests']++;}}return out}""")
                         records.append(dict(version=label,page=name,language=lang,width=width,**metrics))

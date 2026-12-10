@@ -5,7 +5,7 @@
 }
 .panel-ui .sidebar-modern .side-languages{
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;
-  padding:3px;border:1px solid #3b506b;border-radius:10px;background:#101d30;
+  padding:3px;border:1px solid #3b506b;border-radius:10px;background:var(--dr-bg);
 }
 .panel-ui .sidebar-modern .side-languages a{
   display:flex;align-items:center;justify-content:center;min-height:30px;
@@ -13,11 +13,11 @@
   color:#aec2dc;background:transparent;line-height:1.2;font-size:12px;font-weight:600;
 }
 .panel-ui .sidebar-modern .side-languages a.active{
-  color:#f0f9ff;background:#284560;border-color:#587999;
+  color:#f0f9ff;background:var(--dr-raised);border-color:var(--dr-border);
 }
 .panel-ui .sidebar-profile-card{
   min-width:0;display:grid;gap:10px;padding:10px;
-  border:1px solid #405b79;border-radius:15px;
+  border:1px solid var(--dr-border);border-radius:15px;
   background:var(--dr-surface);
   box-shadow:none;
 }
@@ -30,7 +30,7 @@
 .panel-ui .sidebar-profile-card .sidebar-profile:hover{background:#ffffff07}
 .panel-ui .sidebar-profile-card .sidebar-profile-avatar{
   display:grid;place-items:center;flex:none;width:44px;height:44px;
-  border-radius:50%;border:1px solid #729db5;color:#c5f6ff;
+  border-radius:50%;border:1px solid var(--dr-border);color:#c5f6ff;
   background:var(--dr-surface);
   box-shadow:none;
 }
@@ -65,7 +65,7 @@ html[dir=rtl] .panel-ui .sidebar-profile-chevron{transform:rotate(180deg)}
 .panel-ui .sidebar-stat-row{
   min-width:0;min-height:34px;display:grid;grid-template-columns:minmax(0,1fr) auto;
   align-items:center;gap:5px;padding:5px 6px;
-  border:1px solid #ffffff09;border-radius:8px;background:#101f32a6;
+  border:1px solid #ffffff09;border-radius:8px;background:var(--dr-bg);
 }
 .panel-ui .sidebar-stat-row dt{
   min-width:0;display:flex;align-items:center;gap:5px;
@@ -74,7 +74,7 @@ html[dir=rtl] .panel-ui .sidebar-profile-chevron{transform:rotate(180deg)}
 .panel-ui .sidebar-stat-row dt svg{width:14px;height:14px;flex:none;color:#9bbce5}
 .panel-ui .sidebar-stat-value{
   margin:0;padding:3px 6px;min-width:28px;max-width:100px;border-radius:6px;
-  border:1px solid #46658b75;background:#244162;color:#e4efff;
+  border:1px solid var(--dr-border);background:var(--dr-raised);color:#e4efff;
   font-size:11px;font-weight:600;line-height:1.35;
   text-align:center;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;
 }
@@ -93,7 +93,7 @@ html[dir=rtl] .panel-ui .sidebar-profile-chevron{transform:rotate(180deg)}
 .panel-ui .sidebar-modern .side-languages a:focus-visible,
 .panel-ui .sidebar-profile-card .sidebar-profile:focus-visible,
 .panel-ui .sidebar-modern .side-logout:focus-visible{
-  outline:2px solid #9edbff;outline-offset:2px;
+  outline:2px solid var(--dr-primary);outline-offset:2px;
 }
 .panel-ui .sidebar-modern .side-logout svg{width:17px;height:17px;flex:none}
 html[dir=rtl] .panel-ui .sidebar-modern .side-logout svg{transform:scaleX(-1)}

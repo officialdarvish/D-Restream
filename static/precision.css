@@ -157,8 +157,8 @@
 .panel-ui .sidebar-modern{background:var(--dr-bg)}
 .panel-ui .sidebar-modern nav a.active{background:var(--dr-raised);border-color:#a88af3;box-shadow:none}
 .panel-ui .sidebar-modern nav a.active .nav-icon{background:#d6baff24;color:#f1eaff}
-.panel-ui .sidebar-modern .sidebar-profile-card{background:var(--dr-surface);border-color:#4b6084;box-shadow:none}
-.panel-ui .sidebar-modern .sidebar-profile-avatar{background:var(--dr-surface);border-color:#a998ea;box-shadow:none}
+.panel-ui .sidebar-modern .sidebar-profile-card{background:var(--dr-surface);border-color:var(--dr-border);box-shadow:none}
+.panel-ui .sidebar-modern .sidebar-profile-avatar{background:var(--dr-surface);border-color:var(--dr-border);box-shadow:none}
 .panel-ui main section{border-color:var(--dr-border);box-shadow:none}
 .panel-ui main .dash-hero,.panel-ui main .plan-intro,.panel-ui main .settings-banner,.panel-ui main .finance-head{
  background:var(--dr-surface);
