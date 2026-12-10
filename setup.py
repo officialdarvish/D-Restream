@@ -2,6 +2,7 @@
 import base64
 import os
 import secrets
+from branding import public_panel_url
 from pathlib import Path
 
 os.umask(0o077)
@@ -17,7 +18,7 @@ reader = secrets.token_hex(24)
 key = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()
 csrf = secrets.token_hex(32)
 with env.open("x") as f:
-    f.write(f"PANEL_PASSWORD={password}\nPUBLISH_PASSWORD={publish}\nREADER_PASSWORD={reader}\nENCRYPTION_KEY={key}\nCSRF_SECRET={csrf}\n")
+    f.write(f"PANEL_PASSWORD={password}\nPUBLISH_PASSWORD={publish}\nREADER_PASSWORD={reader}\nENCRYPTION_KEY={key}\nCSRF_SECRET={csrf}\nPUBLIC_PANEL_URL={public_panel_url()}\n")
 with config.open("x") as f:
     f.write(f"""logLevel: warn
 authMethod: internal

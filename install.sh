@@ -67,7 +67,7 @@ install -d -m 0700 /etc/d-restream
 printf '%s\n' "$role" > /etc/d-restream/role
 printf '%s\n' "$domain" > /etc/d-restream/domain
 if [[ "$role" == master ]]; then
-    /usr/bin/python3 setup.py
+    PUBLIC_PANEL_URL="https://$domain" /usr/bin/python3 setup.py
     sed -i 's/127.0.0.1:8080:8080/127.0.0.1:18080:8080/;s/127.0.0.1:1935:1935/127.0.0.1:11935:1935/' compose.yaml
     docker compose -p d-restream config --quiet
     docker compose -p d-restream build

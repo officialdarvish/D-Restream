@@ -4,12 +4,14 @@ set -Eeuo pipefail
 umask 077
 [[ $EUID -eq 0 ]] || { echo "Run as root"; exit 1; }
 cd "$(dirname "$(readlink -f "$0")")/.."
-read -rp 'Central HTTPS URL [https://stream.botgiftshop.ir]: ' endpoint
-endpoint=${endpoint:-https://stream.botgiftshop.ir}
+default_endpoint=$(python3 -c 'from branding import public_panel_url; print(public_panel_url())')
+read -rp "Central HTTPS URL [$default_endpoint] (verify HTTPS first): " endpoint
+endpoint=$(python3 -c 'from branding import validate_origin; import sys; print(validate_origin(sys.argv[1]))' "${endpoint:-$default_endpoint}")
 read -rp 'Host network interface (e.g. eth0, ens3): ' iface
 [[ "$iface" =~ ^[a-zA-Z0-9_.-]+$ && -d "/sys/class/net/$iface/statistics" && "$iface" != lo ]] || { echo "Invalid interface"; exit 1; }
 read -rsp 'Node enrollment token: ' token; echo
 [[ "$token" =~ ^[0-9]+\.[A-Za-z0-9_-]+$ ]] || { echo "Invalid token"; exit 1; }
+[[ ! -e /etc/d-restream-node/node.json ]] || { echo "Existing node configuration; refusing to overwrite."; exit 1; }
 install -d -m 0755 /usr/local/lib/d-restream
 install -m 0644 node_agent.py /usr/local/lib/d-restream/node_agent.py
 install -d -m 0700 /etc/d-restream-node
