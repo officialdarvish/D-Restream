@@ -12,7 +12,7 @@
 {% macro edit_destination(row,options,action) %}
 <details class="destination-edit">
 <summary class="button secondary destination-edit-toggle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l5-1L21 7l-4-4L5 15z"/></svg>{{ tr("ویرایش","Edit") }}</summary>
-<form method="post" action="{{ action }}" class="destination-edit-form destination-form">
+<form method="post" action="{{ action }}" class="destination-edit-form destination-form" {% if row.enabled %}data-review="{{ tr('تغییر اتصال مقصد روشن ممکن است ارسال را قطع و دوباره برقرار کند.','Changing an enabled destination can interrupt and reconnect its output.') }} #{{ row.id }}"{% endif %}>
 <input type="hidden" name="csrf" value="{{ csrf }}">
 <h3>{{ tr("ویرایش مقصد پخش","Edit destination") }} #{{ row.id }}</h3>
 {{ destination_fields(options,row.platform,true) }}

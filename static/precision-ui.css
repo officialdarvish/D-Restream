@@ -56,3 +56,5 @@ body.panel-ui{background:var(--dr-bg);color:#edf2fa}
 .panel-ui .pc-card{border-color:var(--dr-border);box-shadow:none}
 .panel-ui .destination-card .destination-enabled-label{white-space:normal}
 .panel-ui .node-state[data-state=full]{color:var(--dr-error);background:#ff818114}
+
+#action-review{max-width:min(460px,calc(100% - 32px));color:#edf2fa;background:#161f30;border:1px solid #344359;border-radius:14px;padding:20px}#action-review::backdrop{background:#0009}#action-review-message{white-space:pre-line;overflow-wrap:anywhere}#action-review .actions{gap:16px;flex-wrap:wrap}
