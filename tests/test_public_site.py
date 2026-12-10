@@ -57,4 +57,41 @@ class PublicSiteTests(unittest.TestCase):
         self.assertEqual(self.client.get("/",base_url=self.base).status_code,200)
         self.assertEqual(self.client.get("/dashboard",base_url=self.base).status_code,200)
         with connect() as db:self.assertEqual(db.execute("SELECT count(*) FROM payment_orders").fetchone()[0],count)
+    def test_article_workflow(self):
+        import secrets
+        from portal import digest
+        from site_content import open_content
+        with open_content(app.config["PUBLIC_CONTENT_DB"]) as db:
+            seed=db.execute("SELECT * FROM articles WHERE slug='obs-multistream'").fetchone()
+            self.assertIsNotNone(seed)
+        self.assertEqual(self.client.get("/blog/obs-multistream/",base_url=self.base).status_code,404)
+        self.assertNotIn("obs-multistream",self.client.get("/sitemap.xml",base_url=self.base).get_data(as_text=True))
+        self.client.get("/login",base_url=self.base)
+        token=self.client.get_cookie("dr_guest").value
+        self.assertEqual(self.client.post("/login",base_url=self.base,data={"username":"Darvish","password":"test-admin-secret","csrf":token}).status_code,303)
+        with connect() as db:
+            csrf=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(self.client.get_cookie("dr_session").value),)).fetchone()[0]
+        slug="qa-obs-"+secrets.token_hex(4)
+        payload=dict(csrf=csrf,slug=slug,title=seed["title"],seo_title=seed["seo_title"],description=seed["description"],body=seed["body"]+"\n\n<script>alert(1)</script>",author="QA fixture",image="",alt="",state="draft")
+        self.assertEqual(self.client.post("/admin/site/articles/0",base_url=self.base,data={**payload,"csrf":"wrong"}).status_code,403)
+        response=self.client.post("/admin/site/articles/0",base_url=self.base,data=payload)
+        self.assertEqual(response.status_code,303)
+        aid=int(response.location.rsplit("/",1)[1])
+        preview=self.client.get(response.location+"/preview",base_url=self.base)
+        self.assertEqual(preview.status_code,200)
+        self.assertIn("noindex",preview.headers["X-Robots-Tag"])
+        self.assertIn("&lt;script&gt;",preview.get_data(as_text=True))
+        guest=app.test_client()
+        self.assertEqual(guest.get("/blog/"+slug+"/",base_url=self.base).status_code,404)
+        self.assertNotEqual(guest.get(response.location+"/preview",base_url=self.base).status_code,200)
+        self.assertEqual(self.client.post(response.location,base_url=self.base,data={**payload,"revision":"1","state":"published"}).status_code,303)
+        article=guest.get("/blog/"+slug+"/",base_url=self.base)
+        self.assertEqual(article.status_code,200)
+        self.assertIn("application/ld+json",article.get_data(as_text=True))
+        self.assertIn("/blog/"+slug+"/",guest.get("/sitemap.xml",base_url=self.base).get_data(as_text=True))
+        self.assertEqual(self.client.post(response.location,base_url=self.base,data={**payload,"revision":"2","state":"published","slug":slug+"-new"}).status_code,303)
+        self.assertEqual(guest.get("/blog/"+slug+"/",base_url=self.base).location,"/blog/"+slug+"-new/")
+        self.assertNotIn("/blog/"+slug+"/",guest.get("/sitemap.xml",base_url=self.base).get_data(as_text=True))
+        self.assertEqual(self.client.post(response.location,base_url=self.base,data={**payload,"revision":"3","state":"draft","slug":slug+"-new"}).status_code,303)
+        self.assertEqual(guest.get("/blog/"+slug+"-new/",base_url=self.base).status_code,404)
 if __name__=="__main__":unittest.main()

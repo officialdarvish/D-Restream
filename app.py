@@ -24,6 +24,7 @@ from diagnostics import LOCAL as DIAGNOSTICS, run as diagnostics_run
 from traffic_stats import admin_input, admin_output
 from portal import init_portal, install_portal
 from public_site import install_site, is_public_indexable
+from site_content import init_content
 from platform_chat import init_chat, install_chat
 from cluster import init_cluster, install_cluster, aparat_target, AparatTargetError
 from billing import init_billing, install_billing
@@ -50,6 +51,7 @@ LOCAL_INGEST_URL = os.getenv("LOCAL_INGEST_URL", "rtmp://127.0.0.1:11935/live")
 PLATFORMS = {"youtube": "YouTube", "kick": "Kick", "twitch": "Twitch", "aparat": "Aparat", "telelive": "TeleLive", "facebook": "Facebook Live", "custom": "Custom RTMP / RTMPS"}
 BOX = Fernet(os.environ["ENCRYPTION_KEY"].encode())
 DB = os.getenv("DATABASE_PATH", "/data/panel.db")
+app.config["PUBLIC_CONTENT_DB"]=str(Path(DB).with_name("site-content.db"))
 LOCK = threading.RLock()
 jobs = {}
 retry = {}
@@ -91,6 +93,7 @@ def remove_retired_audience(db):
         db.execute("PRAGMA secure_delete="+str(int(previous)))
 
 def init_db():
+    init_content(app.config['PUBLIC_CONTENT_DB'])
     with connect() as db:
         db.execute('PRAGMA journal_mode=WAL')
         init_portal(db, PASSWORD)
