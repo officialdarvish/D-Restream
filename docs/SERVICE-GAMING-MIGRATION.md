@@ -9,3 +9,23 @@ Code baseline 7103af3; web identity only. Repository, database, Compose project,
 6. Rollback: remove only new web redirects, restore previous public origin in .env and recreate panel from known-good image as needed. Keep both vhosts available while old links exist; restore old vhost config if necessary, verify nginx -t before reload. Retain database, sessions on their original host, node config and stream certificates. Never roll back by regenerating tokens or reinstalling.
 ## Separate verification
 No DNS, TLS issuance, production deployment, node enrollment, live stream, order or payment performed during this PR. Browser fixture results do not prove network readiness. Real Safari/Firefox/device and end-to-end migration gates are required before changing production DNS or ingest.
+
+## Web-only helper for the existing Service Gaming master
+The 503 source must still be diagnosed on the host. This helper is not a claim that the public route is fixed. To download ops-only changes without invoking the normal update/rebuild/relay procedure, run as root:
+
+```bash
+cd /opt/d-restream
+git pull --ff-only origin main
+python3 scripts/web-domain.py check
+```
+The check reports direct upstream, DNS and loopback HTTP/HTTPS, certificate SANs and server-side DNS-path results; it prints no environment secrets. It is not an independent external network probe. Review the output and obtain operator approval before applying:
+
+```bash
+python3 scripts/web-domain.py apply --confirm-web-only
+```
+The helper refuses existing explicit Service Gaming vhosts, differing DNS address sets, IPv6, unhealthy legacy HTTPS or panel upstream, and any preexisting dedicated certificate lineage. Those cases require manual diagnosis; it will never overwrite an existing vhost or lineage. It creates a new dedicated Nginx configuration and ACME webroot certificate for both names, tests certificate validation and proxying locally before www redirect, and rolls back only its own config on failure. Certificate issuance can leave a retained lineage; inspect it privately before a manual retry. It never writes .env, changes DNS, restarts containers, changes ingress or edits node settings. The old host has no new redirect. For a successful new configuration, rollback is:
+
+```bash
+python3 scripts/web-domain.py rollback --confirm-web-only
+```
+After success, verify both roles, assets, dock and payment navigation from an independent network as above. Only after separate approval switch PUBLIC_PANEL_URL, preserving the old origin for rollback. The helper does not perform that switch. If an upstream proxy or DNS issue causes the external 503, local success alone does not resolve it.
