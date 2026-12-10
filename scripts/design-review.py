@@ -43,7 +43,7 @@ def main():
                             if "/api/status" in r.request.url:return r.fulfill(json={"online":False,"destinations":{},"preview":None,"fps":None,"kbps":None})
                             if "/api/my-stream/outputs" in r.request.url:return r.fulfill(json={"input_state":"unavailable","destinations":{},"quota":{"total":0,"used":0,"remaining":0}})
                             if "/api/nodes" in r.request.url:return r.fulfill(json={"nodes":[],"summary":{"tx":None,"free":None},"recommended":None,"can_allocate":False,"preferred":None})
-                            if "/api/media-usage" in r.request.url:return r.fulfill(json={"today":"2026-12-10","selected":"2026-12-10","coverage":None,"updated":None,"lifetime":{"ingress":0,"egress":0},"days":[]})
+                            if "/api/media-usage" in r.request.url:return r.fulfill(json={"today":"2026-12-10","selected":"2026-12-10","coverage":"2026-12-10","updated":1796904000,"lifetime":{"ingress":0,"egress":0},"days":[{"day":f"2026-12-{i:02}","ingress":None if i<10 else 0,"egress":None if i<10 else 0} for i in range(1,11)]})
                             if "/api/" in r.request.url:return r.fulfill(status=503,json={})
                             return r.continue_()
                         page.route("**/*",response)

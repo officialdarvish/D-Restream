@@ -436,7 +436,7 @@ class PortalTest(unittest.TestCase):
                 self.assertIn('data-profile-state="'+state+'"',html)
                 self.assertIn('data-profile-days="'+days+'"',html)
                 self.assertIn('data-profile-limit="'+limit+'"',html)
-                self.assertIn("/static/sidebar-profile.css?v=design1",html)
+                self.assertIn("/static/sidebar-profile.css?v=design2",html)
                 self.assertLess(html.index('id="sidebar-account-card"'),html.index('action="/logout"'))
                 if state=="management":
                     self.assertIn("Shared output limit" if lang=="en" else "سقف مشترک خروجی",html)
@@ -632,7 +632,7 @@ class PortalTest(unittest.TestCase):
             self.assertEqual(result.status_code,400)
             html=result.get_data(as_text=True)
             self.assertIn('class="dr-notice-title"',html)
-            self.assertIn("notices.css?v=design1",html)
+            self.assertIn("notices.css?v=design2",html)
             self.assertIn("آپارات" if lang=="fa" else "Aparat",html)
         result=self.client.post(endpoint,base_url=self.base,data=aparat)
         self.assertEqual(result.status_code,303)
