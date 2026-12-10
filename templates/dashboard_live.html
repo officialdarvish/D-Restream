@@ -1,10 +1,12 @@
-{% from "ui.html" import icon, emblem %}
-<section class="precision-live" id="overview-live" data-admin="{{ '1' if admin else '0' }}">
-  <div class="precision-section-title"><div>{{ emblem('live','teal') }}<h2>{{ tr('وضعیت پخش','Broadcast status') }}</h2></div><a href="{{ '/manage/stream' if admin else '/my-stream' }}">{{ tr('استودیو','Studio') }} <span aria-hidden="true">↗</span></a></div>
-  <div class="precision-live-status" id="overview-state" data-state="unknown" role="status"><i></i><span>{{ tr('در حال دریافت وضعیت','Checking status') }}</span></div>
+{% from "ui.html" import icon, emblem, status, action %}
+<section class="precision-live dr-card" id="overview-live" data-admin="{{ '1' if admin else '0' }}">
+  <div class="dr-card-head"><h2>{{ icon('live') }} {{ tr('وضعیت پخش','Broadcast status') }}</h2>{{ status(tr('سرور یا اشتراک فعال نیست','No active server or subscription') if not admin and not dash_assignment else tr('در حال دریافت وضعیت','Checking status'),'unavailable' if not admin and not dash_assignment else 'unknown','overview-state') }}</div>
   {% if admin %}<div class="precision-preview"><video id="overview-preview" preload="none" muted playsinline controls aria-label="{{ tr('پیش‌نمایش ورودی مدیر','Admin input preview') }}"></video><div id="overview-preview-empty">{{ icon('live') }}<span>{{ tr('منتظر تصویر OBS','Waiting for OBS video') }}</span></div></div>{% else %}
-  <div class="precision-assignment">{{ emblem('server','blue') }}<div><small>{{ tr('سرور انتخاب‌شده','Selected server') }}</small><strong dir="auto">{{ dash_assignment.name if dash_assignment else tr('انتخاب‌نشده','Not selected') }}</strong>{% if dash_assignment %}<small dir="ltr">{{ dash_assignment.domain }}</small>{% endif %}</div></div>
-  <p class="muted">{{ tr('وضعیت ارسال از نود اختصاصی حساب دریافت می‌شود.','Output status is reported by your assigned node.') }}</p>{% endif %}
-  <div class="precision-live-metrics"><div><small>{{ tr('خروجی‌های در حال ارسال','Sending outputs') }}</small><strong id="overview-count">—</strong></div><div><small>{{ tr('مجموع بیت‌ریت خروجی','Total output bitrate') }}</small><strong id="overview-bitrate" dir="ltr">—</strong></div></div>
-  <small id="overview-updated" class="muted">—</small>
+  <p class="muted" id="dr-input-description">{{ tr('وضعیت ورودی از سرور اختصاصی دریافت می‌شود.','Input status is reported by your assigned server.') if dash_assignment else tr('هنوز سروری برای پخش اختصاص داده نشده است.','No streaming server has been assigned yet.') }}</p>
+  {% endif %}
+  <div class="precision-live-metrics dr-metric-pair"><div><small>{{ tr('مقصدهای در حال ارسال','Sending destinations') }}</small><strong id="overview-count">—</strong></div><div><small>{{ tr('ورودی OBS','OBS input') }}</small><strong id="dr-input-signal">{{ tr('در انتظار گزارش','Waiting for status') }}</strong></div></div>
+  {% if admin %}{{ action(tr('استودیوی پخش','Broadcast studio'),'/manage/stream') }}{% else %}
+  {{ action(tr('مشاهده سفارش باز','View open order') if account.pending_order else tr('خرید اشتراک','Buy subscription') if not account.limit else tr('انتخاب سرور','Choose server') if not dash_assignment else tr('مدیریت پخش','Manage stream') if dash_assignment.active else tr('راهنمای اتصال OBS','OBS connection guide'),url_for('card_detail',oid=account.pending_order) if account.pending_order else '/subscriptions' if not account.limit else '/servers' if not dash_assignment else '/my-stream',id='dr-next-action') }}
+  {% endif %}
+  <div class="dr-status-foot"><small>{{ tr('بیت‌ریت خروجی','Output bitrate') }}: <bdi id="overview-bitrate">—</bdi></small><small id="overview-updated" class="muted">—</small></div>
 </section>

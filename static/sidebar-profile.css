@@ -5,7 +5,7 @@
 }
 .panel-ui .sidebar-modern .side-languages{
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;
-  padding:3px;border:1px solid #3b506b;border-radius:10px;background:#101d30;
+  padding:3px;border:1px solid #3b506b;border-radius:10px;background:var(--dr-bg);
 }
 .panel-ui .sidebar-modern .side-languages a{
   display:flex;align-items:center;justify-content:center;min-height:30px;
@@ -13,13 +13,13 @@
   color:#aec2dc;background:transparent;line-height:1.2;font-size:12px;font-weight:600;
 }
 .panel-ui .sidebar-modern .side-languages a.active{
-  color:#f0f9ff;background:#284560;border-color:#587999;
+  color:#f0f9ff;background:var(--dr-raised);border-color:var(--dr-border);
 }
 .panel-ui .sidebar-profile-card{
   min-width:0;display:grid;gap:10px;padding:10px;
-  border:1px solid #405b79;border-radius:15px;
-  background:radial-gradient(ellipse at 90% 0%,#345b7a44,transparent 58%),linear-gradient(145deg,#1d324c,#15243a);
-  box-shadow:inset 0 1px 0 #ffffff09,0 6px 16px #07111c30;
+  border:1px solid var(--dr-border);border-radius:15px;
+  background:var(--dr-surface);
+  box-shadow:none;
 }
 .panel-ui .sidebar-profile-card .sidebar-profile{
   display:grid;grid-template-columns:44px minmax(0,1fr) 12px;
@@ -30,9 +30,9 @@
 .panel-ui .sidebar-profile-card .sidebar-profile:hover{background:#ffffff07}
 .panel-ui .sidebar-profile-card .sidebar-profile-avatar{
   display:grid;place-items:center;flex:none;width:44px;height:44px;
-  border-radius:50%;border:1px solid #729db5;color:#c5f6ff;
-  background:radial-gradient(circle at 30% 25%,#397b9f,#234a70 55%,#1d355b);
-  box-shadow:0 0 0 3px #769dcb16,inset 0 0 10px #63d8ff15;
+  border-radius:50%;border:1px solid var(--dr-border);color:#c5f6ff;
+  background:var(--dr-surface);
+  box-shadow:none;
 }
 .panel-ui .sidebar-profile-avatar svg{width:24px;height:24px}
 .panel-ui .sidebar-profile-card .sidebar-account-text{
@@ -65,7 +65,7 @@ html[dir=rtl] .panel-ui .sidebar-profile-chevron{transform:rotate(180deg)}
 .panel-ui .sidebar-stat-row{
   min-width:0;min-height:34px;display:grid;grid-template-columns:minmax(0,1fr) auto;
   align-items:center;gap:5px;padding:5px 6px;
-  border:1px solid #ffffff09;border-radius:8px;background:#101f32a6;
+  border:1px solid #ffffff09;border-radius:8px;background:var(--dr-bg);
 }
 .panel-ui .sidebar-stat-row dt{
   min-width:0;display:flex;align-items:center;gap:5px;
@@ -74,7 +74,7 @@ html[dir=rtl] .panel-ui .sidebar-profile-chevron{transform:rotate(180deg)}
 .panel-ui .sidebar-stat-row dt svg{width:14px;height:14px;flex:none;color:#9bbce5}
 .panel-ui .sidebar-stat-value{
   margin:0;padding:3px 6px;min-width:28px;max-width:100px;border-radius:6px;
-  border:1px solid #46658b75;background:#244162;color:#e4efff;
+  border:1px solid var(--dr-border);background:var(--dr-raised);color:#e4efff;
   font-size:11px;font-weight:600;line-height:1.35;
   text-align:center;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;
 }
@@ -83,17 +83,17 @@ html[dir=rtl] .panel-ui .sidebar-profile-chevron{transform:rotate(180deg)}
 .panel-ui .sidebar-plan-management{color:#b4eaf3;background:#1e4455;border-color:#5495a788}
 .panel-ui .sidebar-modern .side-logout{
   min-height:42px;width:100%;padding:8px 10px;gap:8px;
-  background:linear-gradient(110deg,#3b273a,#33263b);border:1px solid #8a526c;
+  background:var(--dr-surface);border:1px solid #8a526c;
   border-radius:10px;color:#ffd2df;box-shadow:none;font-weight:600;
 }
 .panel-ui .sidebar-modern .side-logout:hover,
 .panel-ui .sidebar-modern .side-logout:focus-visible{
-  color:#fff1f4;background:#523147;border-color:#e48ba9;box-shadow:0 2px 8px #00000028;
+  color:#fff1f4;background:#523147;border-color:#e48ba9;box-shadow:none;
 }
 .panel-ui .sidebar-modern .side-languages a:focus-visible,
 .panel-ui .sidebar-profile-card .sidebar-profile:focus-visible,
 .panel-ui .sidebar-modern .side-logout:focus-visible{
-  outline:2px solid #9edbff;outline-offset:2px;
+  outline:2px solid var(--dr-primary);outline-offset:2px;
 }
 .panel-ui .sidebar-modern .side-logout svg{width:17px;height:17px;flex:none}
 html[dir=rtl] .panel-ui .sidebar-modern .side-logout svg{transform:scaleX(-1)}

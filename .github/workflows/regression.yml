@@ -4,6 +4,7 @@ on:
     branches:
       - main
       - 'qa/**'
+      - 'design/**'
   pull_request:
 permissions:
   contents: read
@@ -37,6 +38,28 @@ jobs:
         run: python scripts/test-store-layout.py /tmp/store-layout
       - name: Audit route matrix and keyboard interactions
         run: python scripts/test-audit-ui.py /tmp/store-layout
+      - name: Checkout comparison baseline
+        if: startsWith(github.head_ref, 'design/') || startsWith(github.ref, 'refs/heads/design/')
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 71355f9f2ac52c1f92de18bd644ed43166a44562
+          path: design-baseline
+          persist-credentials: false
+      - name: Render baseline and measure identical cold-cache browser loads
+        if: startsWith(github.head_ref, 'design/') || startsWith(github.ref, 'refs/heads/design/')
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/design-before /tmp/design-review
+          docker build --tag d-restream-before design-baseline
+          docker run --rm d-restream-before sh -c 'python tests/render_store_fixture.py >&2 && python tests/render_audit_fixture.py >&2 && tar -C /tmp/store-layout -cf - .' | tar -C /tmp/design-before -xf -
+          python scripts/design-review.py /tmp/design-before /tmp/store-layout /tmp/design-review
+      - name: Upload sanitized comparison screenshots and transfer measurements
+        if: startsWith(github.head_ref, 'design/') || startsWith(github.ref, 'refs/heads/design/')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: design-review
+          path: /tmp/design-review
+          if-no-files-found: error
 
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

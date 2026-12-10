@@ -1,17 +1,17 @@
 /* Precision notices: logical RTL/LTR grid, isolated from global form styles. */
 .dr-notice-stack{position:fixed;inset-block-start:20px;inset-inline-end:20px;z-index:10000;display:grid;align-content:start;gap:12px;width:min(420px,calc(100vw - 40px));max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow-y:auto;overscroll-behavior:contain;pointer-events:none}
-.dr-notice-stack .dr-notice,.error-notice-wrap .dr-notice{box-sizing:border-box;display:grid;grid-template-columns:36px minmax(0,1fr) 36px;grid-template-areas:"icon title close" "body body body";align-items:center;gap:12px;padding:16px;margin:0;min-width:0;width:100%;border:1px solid #ad6479;border-radius:14px;background:linear-gradient(145deg,#2c2436,#19253a 65%);color:#f3f5ff;box-shadow:0 10px 24px #05091766;pointer-events:auto;font:inherit;font-size:13px;line-height:1.75;text-align:start}
+.dr-notice-stack .dr-notice,.error-notice-wrap .dr-notice{box-sizing:border-box;display:grid;grid-template-columns:36px minmax(0,1fr) 36px;grid-template-areas:"icon title close" "body body body";align-items:center;gap:12px;padding:16px;margin:0;min-width:0;width:100%;border:1px solid #ad6479;border-radius:14px;background:var(--dr-surface);color:var(--dr-text);box-shadow:none;pointer-events:auto;font:inherit;font-size:13px;line-height:1.75;text-align:start}
 .dr-notice .dr-notice-icon{grid-area:icon;box-sizing:border-box;display:grid;place-items:center;width:36px;height:36px;border:1px solid #b46c80;border-radius:10px;background:#573345;color:#ffd2dd}
 .dr-notice .dr-notice-icon svg,.dr-notice .dr-notice-close svg{display:block;width:18px;height:18px;flex:none}
 .dr-notice .dr-notice-title{grid-area:title;display:block;min-width:0;margin:0;padding:0;color:#ffe0e8;font-size:14px;font-weight:700;line-height:1.6;overflow-wrap:anywhere;text-align:start}
 .dr-notice .dr-notice-text{grid-area:body;display:grid;gap:10px;min-width:0;margin:0;padding:12px 0 0;border-top:1px solid #62465d;text-align:start;overflow-wrap:anywhere}
 .dr-notice .dr-notice-text p{margin:0;padding:0;color:#e5eaf5;font-size:13px;line-height:1.85;unicode-bidi:plaintext;text-align:start}
 .dr-notice .dr-notice-text small{color:#b9c9de;font-size:11px;text-align:start}
-.dr-notice .dr-notice-action{display:inline-flex;align-items:center;justify-content:center;justify-self:start;box-sizing:border-box;min-height:36px;max-width:100%;margin:0;padding:6px 12px;border:1px solid #4d6588;border-radius:8px;background:#22334e;color:#b8d9ff;font-size:12px;font-weight:600;line-height:1.5;text-decoration:none;text-align:center;overflow-wrap:anywhere}
+.dr-notice .dr-notice-action{display:inline-flex;align-items:center;justify-content:center;justify-self:start;box-sizing:border-box;min-height:36px;max-width:100%;margin:0;padding:6px 12px;border:1px solid #4d6588;border-radius:8px;background:var(--dr-raised);color:var(--dr-text);font-size:12px;font-weight:600;line-height:1.5;text-decoration:none;text-align:center;overflow-wrap:anywhere}
 .dr-notice button.dr-notice-close{grid-area:close;appearance:none;display:grid;place-items:center;box-sizing:border-box;justify-self:end;width:36px;min-width:36px;max-width:36px;height:36px;min-height:36px;max-height:36px;margin:0;padding:0;border:1px solid #68536c;border-radius:10px;background:#22283d;color:#e9cfdf;box-shadow:none;line-height:1;cursor:pointer;transform:none}
 .dr-notice button.dr-notice-close:hover{background:#473047;border-color:#ad6479}
 .dr-notice button.dr-notice-close:focus-visible,.dr-notice .dr-notice-action:focus-visible{outline:2px solid #a8daff;outline-offset:2px}
-.error-notice-page{margin:0;min-height:100vh;display:grid;place-items:center;background:#090f21;color:#edf2ff;font-family:system-ui,sans-serif}.error-notice-wrap{width:min(520px,calc(100% - 32px));margin:0;padding:0}
+.error-notice-page{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--dr-bg);color:var(--dr-text);font-family:system-ui,sans-serif}.error-notice-wrap{width:min(520px,calc(100% - 32px));margin:0;padding:0}
 .error-notice-wrap .dr-notice{grid-template-columns:36px minmax(0,1fr);grid-template-areas:"icon title" "body body"}
 @media(max-width:520px){.dr-notice-stack{inset-block-start:12px;inset-inline-end:12px;width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}.dr-notice-stack .dr-notice,.error-notice-wrap .dr-notice{padding:12px;gap:10px}}
 /* Suppress upgraded duplicate banners only after the notification is created. */
@@ -19,9 +19,9 @@
 .dr-notice-stack:empty{display:none}
 .error-notice-page{font-family:var(--ui-font,system-ui,sans-serif)}
 /* Shared ingress quota: graphic metrics, logical alignment and native progress. */
-.panel-ui main .plan-quota-card{display:grid;gap:16px;min-width:0;box-sizing:border-box;margin:14px 0;padding:18px;border:1px solid #4a6083;border-radius:16px;background:radial-gradient(ellipse at 90% 0%,#384d7545,transparent 65%),linear-gradient(145deg,#1b2b46,#122035);color:#e8f2ff;box-shadow:0 5px 14px #05091733;text-align:start}
+.panel-ui main .plan-quota-card{display:grid;gap:16px;min-width:0;box-sizing:border-box;margin:14px 0;padding:18px;border:1px solid #4a6083;border-radius:16px;background:var(--dr-surface);color:#e8f2ff;box-shadow:none;text-align:start}
 .plan-quota-card .quota-heading{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:12px}
-.plan-quota-card .quota-icon{display:grid;place-items:center;width:44px;height:44px;border:1px solid #627eac;border-radius:12px;background:linear-gradient(145deg,#334b77,#203551);color:#a8d7ff}
+.plan-quota-card .quota-icon{display:grid;place-items:center;width:44px;height:44px;border:1px solid #627eac;border-radius:12px;background:var(--dr-surface);color:#a8d7ff}
 .plan-quota-card .quota-icon svg{width:24px;height:24px}
 .plan-quota-card h3{margin:0;line-height:1.6;color:#edf4ff}
 .plan-quota-card p{margin:0}
@@ -30,7 +30,7 @@
 .plan-quota-card .quota-buy:focus-visible{outline:2px solid #a9ddff;outline-offset:3px}
 .plan-quota-card .quota-buy svg,.plan-quota-card .quota-footnote svg{width:16px;height:16px;flex:none}
 .plan-quota-card .quota-values{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}
-.plan-quota-card .quota-metric{--quota-tone:#a7d7ff;display:grid;grid-template-columns:40px minmax(0,1fr);align-items:center;gap:12px;padding:14px;border:1px solid color-mix(in srgb,var(--quota-tone) 38%,#405876);border-radius:12px;background:radial-gradient(ellipse at 0% 0%,color-mix(in srgb,var(--quota-tone) 8%,transparent),transparent 65%),#111e32;min-width:0;min-height:92px;text-align:start}
+.plan-quota-card .quota-metric{--quota-tone:#a7d7ff;display:grid;grid-template-columns:40px minmax(0,1fr);align-items:center;gap:12px;padding:14px;border:1px solid color-mix(in srgb,var(--quota-tone) 38%,#405876);border-radius:12px;background:var(--dr-surface);min-width:0;min-height:92px;text-align:start}
 .plan-quota-card .quota-remaining{--quota-tone:#8de5c6}.plan-quota-card .quota-used{--quota-tone:#c6a9fb}
 .plan-quota-card .quota-metric-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:11px;color:var(--quota-tone);background:color-mix(in srgb,var(--quota-tone) 12%,#16263d);border:1px solid color-mix(in srgb,var(--quota-tone) 38%,#405876)}
 .plan-quota-card .quota-metric-icon svg{width:22px;height:22px}
