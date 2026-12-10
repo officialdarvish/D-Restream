@@ -18,8 +18,8 @@
 .panel-ui .sidebar-profile-card{
   min-width:0;display:grid;gap:10px;padding:10px;
   border:1px solid #405b79;border-radius:15px;
-  background:radial-gradient(ellipse at 90% 0%,#345b7a44,transparent 58%),linear-gradient(145deg,#1d324c,#15243a);
-  box-shadow:inset 0 1px 0 #ffffff09,0 6px 16px #07111c30;
+  background:var(--dr-surface);
+  box-shadow:none;
 }
 .panel-ui .sidebar-profile-card .sidebar-profile{
   display:grid;grid-template-columns:44px minmax(0,1fr) 12px;
@@ -31,8 +31,8 @@
 .panel-ui .sidebar-profile-card .sidebar-profile-avatar{
   display:grid;place-items:center;flex:none;width:44px;height:44px;
   border-radius:50%;border:1px solid #729db5;color:#c5f6ff;
-  background:radial-gradient(circle at 30% 25%,#397b9f,#234a70 55%,#1d355b);
-  box-shadow:0 0 0 3px #769dcb16,inset 0 0 10px #63d8ff15;
+  background:var(--dr-surface);
+  box-shadow:none;
 }
 .panel-ui .sidebar-profile-avatar svg{width:24px;height:24px}
 .panel-ui .sidebar-profile-card .sidebar-account-text{
@@ -83,12 +83,12 @@ html[dir=rtl] .panel-ui .sidebar-profile-chevron{transform:rotate(180deg)}
 .panel-ui .sidebar-plan-management{color:#b4eaf3;background:#1e4455;border-color:#5495a788}
 .panel-ui .sidebar-modern .side-logout{
   min-height:42px;width:100%;padding:8px 10px;gap:8px;
-  background:linear-gradient(110deg,#3b273a,#33263b);border:1px solid #8a526c;
+  background:var(--dr-surface);border:1px solid #8a526c;
   border-radius:10px;color:#ffd2df;box-shadow:none;font-weight:600;
 }
 .panel-ui .sidebar-modern .side-logout:hover,
 .panel-ui .sidebar-modern .side-logout:focus-visible{
-  color:#fff1f4;background:#523147;border-color:#e48ba9;box-shadow:0 2px 8px #00000028;
+  color:#fff1f4;background:#523147;border-color:#e48ba9;box-shadow:none;
 }
 .panel-ui .sidebar-modern .side-languages a:focus-visible,
 .panel-ui .sidebar-profile-card .sidebar-profile:focus-visible,

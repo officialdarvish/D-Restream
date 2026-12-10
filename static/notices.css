@@ -19,9 +19,9 @@
 .dr-notice-stack:empty{display:none}
 .error-notice-page{font-family:var(--ui-font,system-ui,sans-serif)}
 /* Shared ingress quota: graphic metrics, logical alignment and native progress. */
-.panel-ui main .plan-quota-card{display:grid;gap:16px;min-width:0;box-sizing:border-box;margin:14px 0;padding:18px;border:1px solid #4a6083;border-radius:16px;background:radial-gradient(ellipse at 90% 0%,#384d7545,transparent 65%),linear-gradient(145deg,#1b2b46,#122035);color:#e8f2ff;box-shadow:0 5px 14px #05091733;text-align:start}
+.panel-ui main .plan-quota-card{display:grid;gap:16px;min-width:0;box-sizing:border-box;margin:14px 0;padding:18px;border:1px solid #4a6083;border-radius:16px;background:var(--dr-surface);color:#e8f2ff;box-shadow:none;text-align:start}
 .plan-quota-card .quota-heading{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:12px}
-.plan-quota-card .quota-icon{display:grid;place-items:center;width:44px;height:44px;border:1px solid #627eac;border-radius:12px;background:linear-gradient(145deg,#334b77,#203551);color:#a8d7ff}
+.plan-quota-card .quota-icon{display:grid;place-items:center;width:44px;height:44px;border:1px solid #627eac;border-radius:12px;background:var(--dr-surface);color:#a8d7ff}
 .plan-quota-card .quota-icon svg{width:24px;height:24px}
 .plan-quota-card h3{margin:0;line-height:1.6;color:#edf4ff}
 .plan-quota-card p{margin:0}
@@ -30,7 +30,7 @@
 .plan-quota-card .quota-buy:focus-visible{outline:2px solid #a9ddff;outline-offset:3px}
 .plan-quota-card .quota-buy svg,.plan-quota-card .quota-footnote svg{width:16px;height:16px;flex:none}
 .plan-quota-card .quota-values{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}
-.plan-quota-card .quota-metric{--quota-tone:#a7d7ff;display:grid;grid-template-columns:40px minmax(0,1fr);align-items:center;gap:12px;padding:14px;border:1px solid color-mix(in srgb,var(--quota-tone) 38%,#405876);border-radius:12px;background:radial-gradient(ellipse at 0% 0%,color-mix(in srgb,var(--quota-tone) 8%,transparent),transparent 65%),#111e32;min-width:0;min-height:92px;text-align:start}
+.plan-quota-card .quota-metric{--quota-tone:#a7d7ff;display:grid;grid-template-columns:40px minmax(0,1fr);align-items:center;gap:12px;padding:14px;border:1px solid color-mix(in srgb,var(--quota-tone) 38%,#405876);border-radius:12px;background:var(--dr-surface);min-width:0;min-height:92px;text-align:start}
 .plan-quota-card .quota-remaining{--quota-tone:#8de5c6}.plan-quota-card .quota-used{--quota-tone:#c6a9fb}
 .plan-quota-card .quota-metric-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:11px;color:var(--quota-tone);background:color-mix(in srgb,var(--quota-tone) 12%,#16263d);border:1px solid color-mix(in srgb,var(--quota-tone) 38%,#405876)}
 .plan-quota-card .quota-metric-icon svg{width:22px;height:22px}

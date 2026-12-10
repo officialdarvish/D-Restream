@@ -3,7 +3,7 @@
 .panel-ui main .plan-intro.premium-store-header{display:grid;grid-template-columns:52px minmax(0,1fr) minmax(148px,190px);align-items:center;gap:16px;text-align:start}
 .panel-ui main .premium-store-header .store-heading,.panel-ui main .premium-store-header .store-heading :is(h2,p,.plan-intro-kicker){min-width:0;text-align:start;overflow-wrap:anywhere}
 .premium-store-header .plan-intro-kicker{display:block;letter-spacing:1px}
-.panel-ui main .premium-store-header .plan-current{--current-tone:#bcb0ed;display:grid;gap:4px;place-items:center;align-content:center;text-align:center;min-width:0;min-height:84px;padding:12px;border:1px solid color-mix(in srgb,var(--current-tone) 68%,#425470);border-radius:14px;background:linear-gradient(145deg,color-mix(in srgb,var(--current-tone) 13%,#1b2b44),#111e33)}
+.panel-ui main .premium-store-header .plan-current{--current-tone:#bcb0ed;display:grid;gap:4px;place-items:center;align-content:center;text-align:center;min-width:0;min-height:84px;padding:12px;border:1px solid color-mix(in srgb,var(--current-tone) 68%,#425470);border-radius:14px;background:var(--dr-surface)}
 .panel-ui main .premium-store-header .plan-current :is(small,strong){width:100%;text-align:center;overflow-wrap:anywhere}
 .premium-store-header .plan-current strong{color:var(--current-tone);line-height:1.55}
 .premium-store-header .plan-current.current-tier-bronze{--current-tone:#f0b78c}
@@ -16,7 +16,7 @@
 .panel-ui main .premium-plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:14px}
 @container (min-width:1120px){.panel-ui main .premium-plans{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @container (max-width:570px){.panel-ui main .premium-plans{grid-template-columns:minmax(0,1fr)}}
-.panel-ui main .premium-plans .membership-card{--glow:#d88b51;--tone:#35231f;--edge:#b9815d;--deep:#1d1923;--metal:#f1be93;position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;align-items:stretch;min-width:0;box-sizing:border-box;text-align:center;gap:10px;padding:16px;border:1px solid var(--edge);border-radius:16px;background:radial-gradient(ellipse at 50% 12%,color-mix(in srgb,var(--glow) 19%,transparent),transparent 44%),linear-gradient(160deg,var(--tone),var(--deep) 46%,#101b2c 82%);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--glow) 30%,transparent),0 6px 16px #03081650}
+.panel-ui main .premium-plans .membership-card{--glow:#d88b51;--tone:#35231f;--edge:#b9815d;--deep:#1d1923;--metal:#f1be93;position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;align-items:stretch;min-width:0;box-sizing:border-box;text-align:center;gap:10px;padding:16px;border:1px solid var(--edge);border-radius:16px;background:var(--dr-surface);box-shadow:none}
 .panel-ui main .premium-plans .plan-silver{--glow:#59afff;--tone:#172b4c;--edge:#73b6f0;--deep:#0e1728;--metal:#a7d6ff}
 .panel-ui main .premium-plans .plan-gold{--glow:#f4b52b;--tone:#463013;--edge:#d9ab55;--deep:#171b26;--metal:#ffdc76}
 .panel-ui main .premium-plans .plan-platinum{--glow:#c65bff;--tone:#32204d;--edge:#be81f4;--deep:#151125;--metal:#e4bbff}
@@ -31,7 +31,7 @@
 .premium-plans .membership-card h2{color:#f7f5fb;line-height:1.5;min-height:60px;margin:0;display:grid;place-items:center;overflow-wrap:anywhere}
 .premium-plans .plan-price{min-height:82px;display:grid;align-content:center;justify-items:center;gap:2px;line-height:1.3;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .premium-plans .plan-price small{margin:0}
-.premium-plans :is(.rank-quota,.rank-bitrate,.plan-output){display:grid;grid-template-columns:36px minmax(0,1fr);align-items:center;gap:10px;min-width:0;text-align:start;padding:10px;border:1px solid color-mix(in srgb,var(--edge) 42%,#34445c);border-radius:12px;background:linear-gradient(145deg,color-mix(in srgb,var(--glow) 6%,#15243a),#101b2e)}
+.premium-plans :is(.rank-quota,.rank-bitrate,.plan-output){display:grid;grid-template-columns:36px minmax(0,1fr);align-items:center;gap:10px;min-width:0;text-align:start;padding:10px;border:1px solid color-mix(in srgb,var(--edge) 42%,#34445c);border-radius:12px;background:var(--dr-surface)}
 .premium-plans .rank-quota{min-height:84px}.premium-plans .rank-bitrate,.premium-plans .plan-output{min-height:64px}
 .premium-plans :is(.rank-quota,.plan-output) .ui-emblem,.premium-plans .rank-bitrate .rank-infinity{display:grid;place-items:center;width:36px;height:36px;border:1px solid color-mix(in srgb,var(--edge) 55%,transparent);border-radius:10px;background:color-mix(in srgb,var(--glow) 13%,#101a2b);color:var(--metal)}
 .premium-plans .rank-infinity{line-height:1}.premium-plans .ui-emblem .ui-icon{width:19px;height:19px}
@@ -48,7 +48,7 @@
 .premium-plans.has-active-plan .plan-action-detail{min-height:120px}
 .premium-plans .plan-action-detail .upgrade-summary{padding:10px;min-height:100%;border-radius:10px;overflow-wrap:anywhere}
 .premium-plans .plan-action-detail .plan-locked{padding:10px;line-height:1.7;overflow-wrap:anywhere}
-.panel-ui main .premium-plans .membership-card .plan-buy{width:100%;min-height:48px;display:flex;align-items:center;justify-content:center;padding:8px 10px;border-radius:10px;color:#101827;background:linear-gradient(125deg,var(--metal),color-mix(in srgb,var(--metal) 75%,#f3f6ff));border:1px solid var(--edge);box-shadow:inset 0 1px 0 #ffffff60;white-space:normal;text-shadow:none}
+.panel-ui main .premium-plans .membership-card .plan-buy{width:100%;min-height:48px;display:flex;align-items:center;justify-content:center;padding:8px 10px;border-radius:10px;color:var(--dr-on-primary);background:var(--dr-primary);border:1px solid var(--dr-primary);box-shadow:none;white-space:normal;text-shadow:none}
 .panel-ui main .premium-plans .membership-card .plan-buy:disabled{opacity:.55;box-shadow:none}
 .premium-plans .plan-buy:focus-visible,.plan-quota-card .quota-buy:focus-visible{outline:2px solid #a9ddff;outline-offset:3px}
 @media(max-width:750px){.panel-ui main .plan-intro.premium-store-header{grid-template-columns:44px minmax(0,1fr);gap:10px;padding:15px}.premium-store-header .velocity-hero-icon{width:44px;height:44px}.panel-ui main .premium-store-header .plan-current{grid-column:1/-1;min-height:68px}}
