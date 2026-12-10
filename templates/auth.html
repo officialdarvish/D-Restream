@@ -17,8 +17,8 @@
 {% macro auth_card(mode,error="",retained={},auth_failed=false,show_registered=false) %}
 <div class="glass auth-card auth-card--{{ mode }}">
 <nav class="auth-tabs" aria-label="{{ tr('نوع حساب','Authentication') }}">
-<a href="{{ url_for('login',lang=lang) }}" class="{{ 'active' if mode=='login' else '' }}" {% if mode=='login' %}aria-current="page"{% endif %}>{{ ui_icon('login') }}<span>{{ tr('ورود','Sign in') }}</span></a>
-<a href="{{ url_for('register',lang=lang) }}" class="{{ 'active' if mode=='register' else '' }}" {% if mode=='register' %}aria-current="page"{% endif %}>{{ ui_icon('add') }}<span>{{ tr('ثبت‌نام','Register') }}</span></a>
+<a href="{{ url_for('login',lang=lang,plan=selected_plan) }}" class="{{ 'active' if mode=='login' else '' }}" {% if mode=='login' %}aria-current="page"{% endif %}>{{ ui_icon('login') }}<span>{{ tr('ورود','Sign in') }}</span></a>
+<a href="{{ url_for('register',lang=lang,plan=selected_plan) }}" class="{{ 'active' if mode=='register' else '' }}" {% if mode=='register' %}aria-current="page"{% endif %}>{{ ui_icon('add') }}<span>{{ tr('ثبت‌نام','Register') }}</span></a>
 </nav>
 <div class="auth-card-intro"><span class="auth-intro-orbit" aria-hidden="true"></span>
 <div class="auth-emblem" aria-hidden="true">{{ ui_icon('login' if mode=='login' else 'add') }}<span class="auth-emblem-dot"></span></div>
@@ -28,7 +28,7 @@
 </div>
 {% if error or (mode=='login' and request.args.get('notice')=='session_expired') %}<div class="auth-alert auth-alert-error" role="alert">{{ ui_icon('alert') }}<span>{{ error or tr("نشست شما پایان یافته است. دوباره وارد شوید.","Your session has expired. Sign in again.") }}</span></div>{% endif %}
 {% if show_registered and mode=='login' %}<div class="auth-alert auth-alert-success" role="status">{{ ui_icon('check') }}<span>{{ tr('حساب شما ساخته شد؛ با نام کاربری وارد شوید.','Account created; sign in with your username.') }}</span></div>{% endif %}
-<form method="post" action="{{ url_for(mode,lang=lang) }}" class="auth-form" {% if error %}aria-describedby="auth-error-detail"{% endif %} data-mode="{{ mode }}" data-auth-failed="{{ 1 if auth_failed else 0 }}">
+<form method="post" action="{{ url_for(mode,lang=lang,plan=selected_plan) }}" class="auth-form" {% if error %}aria-describedby="auth-error-detail"{% endif %} data-mode="{{ mode }}" data-auth-failed="{{ 1 if auth_failed else 0 }}">
 <input type="hidden" name="csrf" value="{{ guest_csrf }}">
 {% if mode=='register' %}
 <div class="auth-group-heading auth-personal-heading">{{ ui_icon('user') }}<h2>{{ tr('اطلاعات شخصی','Personal details') }}</h2></div>
@@ -60,7 +60,7 @@
 {% endif %}
 {% if error %}<p id="auth-error-detail" class="dr-field-error">{{ error }}</p>{% endif %}<button type="submit" class="wide auth-submit"><span>{{ tr('ورود به داشبورد','Sign in') if mode=='login' else tr('ایجاد حساب کاربری','Create account') }}</span>{{ ui_icon('arrow') }}</button>
 </form>
-<div class="auth-card-bottom"><p class="auth-alt">{{ tr('حساب کاربری ندارید؟','No account yet?') if mode=='login' else tr('قبلاً ثبت‌نام کرده‌اید؟','Already registered?') }} <a href="{{ url_for('register' if mode=='login' else 'login',lang=lang) }}">{{ tr('ثبت‌نام','Register') if mode=='login' else tr('ورود','Sign in') }}</a></p><span class="auth-secure-note">{{ ui_icon('shield') }}{{ tr('اتصال امن HTTPS','Secure HTTPS connection') }}</span></div>
+<div class="auth-card-bottom"><p class="auth-alt">{{ tr('حساب کاربری ندارید؟','No account yet?') if mode=='login' else tr('قبلاً ثبت‌نام کرده‌اید؟','Already registered?') }} <a href="{{ url_for('register' if mode=='login' else 'login',lang=lang,plan=selected_plan) }}">{{ tr('ثبت‌نام','Register') if mode=='login' else tr('ورود','Sign in') }}</a></p><span class="auth-secure-note">{{ ui_icon('shield') }}{{ tr('اتصال امن HTTPS','Secure HTTPS connection') }}</span></div>
 </div>
 {% endmacro %}
 <!doctype html><html lang="{{ lang }}" dir="{{ 'rtl' if lang=='fa' else 'ltr' }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ brand_name }} · {{ tr('ورود','Sign in') if mode=='login' else tr('ثبت‌نام','Register') }}</title>{% if lang=="fa" %}<link rel="preload" href="/static/fonts/noto-sans-arabic-arabic-wght-normal.woff2?v=088" as="font" type="font/woff2" crossorigin>{% else %}<link rel="preload" href="/static/fonts/noto-sans-latin-wght-normal.woff2?v=088" as="font" type="font/woff2" crossorigin>{% endif %}<link rel="stylesheet" href="/static/design-tokens.css?v=sg1"><link rel="stylesheet" href="/static/portal.css?v=sg1"><link rel="stylesheet" href="/static/typography.css?v=design1"><link rel="stylesheet" href="/static/notices.css?v=design2"><link rel="icon" type="image/svg+xml" href="/static/service-gaming-mark.svg"></head><body class="auth-page auth-premium auth-spectrum">

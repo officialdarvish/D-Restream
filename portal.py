@@ -12,7 +12,7 @@ import time
 from datetime import date, datetime, timezone
 from flask import abort, g, jsonify, make_response, redirect, render_template, request, url_for
 from error_notices import form_failure
-from public_site import PUBLIC_ENDPOINTS, public_root, landing
+from public_site import PUBLIC_ENDPOINTS, public_root, landing, selected_plan
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from itsdangerous import URLSafeTimedSerializer, BadSignature
@@ -114,7 +114,7 @@ def init_portal(db, initial_password):
 def install_portal(app, connect, box, password, csrf_secret):
     serializer = URLSafeTimedSerializer(csrf_secret, salt="drestream-guest")
     public = {"login", "register", "static", "node_heartbeat", "check_username","cluster_enroll","cluster_poll","cluster_domain","cluster_remove"}
-    user_routes = {"platform_chat","platform_chat_add","platform_chat_change","customer_output_status","media_usage","telegram_link","telegram_code","telegram_unlink","transactions","card_order","card_detail","card_cancel","subscriptions","traffic_shop","home", "profile", "servers", "node_status", "choose_node", "logout", "static","my_stream","user_destinations","allocate_stream","release_stream","stream_destination","stream_destination_change"}
+    user_routes = {"site_order_review","platform_chat","platform_chat_add","platform_chat_change","customer_output_status","media_usage","telegram_link","telegram_code","telegram_unlink","transactions","card_order","card_detail","card_cancel","subscriptions","traffic_shop","home", "profile", "servers", "node_status", "choose_node", "logout", "static","my_stream","user_destinations","allocate_stream","release_stream","stream_destination","stream_destination_change"}
     common_nav=[("home","▦","داشبورد","Dashboard"),("servers","◉","سرورها","Servers")]
     user_nav=common_nav+[("user_destinations","↗","مقصدها","Destinations"),("my_stream","◉","اطلاعات ری‌استریم","Restream information"),("platform_chat","◉","چت پلتفرم","Platform chat"),("subscriptions","◇","خرید اشتراک","Subscriptions"),("traffic_shop","↕","شارژ حجم","Traffic packages"),("telegram_link","↗","اتصال تلگرام","Telegram connection"),("transactions","≡","تاریخچه تراکنش‌ها","Transaction history"),("profile","○","حساب کاربری","Account")]
     admin_nav=common_nav+[("destinations","↗","مقصدها","Destinations"),("platform_chat","◉","چت پلتفرم","Platform chat"),("telegram_link","↗","اتصال تلگرام","Telegram connection"),("transactions","≡","تاریخچه تراکنش‌ها","Transaction history"),("billing_admin","▤","مدیریت مالی","Financial management"),("traffic_admin","↕","مدیریت حجم","Traffic packages"),("profile","○","حساب کاربری","Account")]
@@ -172,6 +172,11 @@ def install_portal(app, connect, box, password, csrf_secret):
         if request.endpoint in public or request.endpoint in PUBLIC_ENDPOINTS or public_root():
             return
         if not (g.admin or g.user):
+            if request.endpoint=="site_order_review":
+                plan=(request.view_args or {}).get("plan")
+                from billing import PLANS
+                if plan not in PLANS:abort(404)
+                return redirect(url_for("login",plan=plan),303)
             if request.path.startswith(("/api/","/preview/")) or request.accept_mimetypes.best=="application/json":
                 abort(401)
             return redirect(url_for("login",notice="session_expired") if sid else url_for("login"))
@@ -199,7 +204,7 @@ def install_portal(app, connect, box, password, csrf_secret):
         token = serializer.dumps(secrets.token_urlsafe(24))
         years,months=birth_options(g.lang)
         retained={k:request.form.get(k,"")[:254] for k in ("first_name","last_name","username","email","birth_year","birth_month","birth_day")} if request.method=="POST" else {}
-        response = make_response(render_template("auth.html",mode=mode,error=error,guest_csrf=token,birth_years=years,birth_months=months,retained=retained,auth_failed=(mode=="login" and status==401)),status)
+        response = make_response(render_template("auth.html",mode=mode,error=error,guest_csrf=token,birth_years=years,birth_months=months,retained=retained,selected_plan=selected_plan(),auth_failed=(mode=="login" and status==401)),status)
         response.set_cookie("dr_guest",token,max_age=1800,secure=True,httponly=True,samesite="Strict")
         return response
 
@@ -221,7 +226,7 @@ def install_portal(app, connect, box, password, csrf_secret):
         with connect() as db:
             db.execute("DELETE FROM web_sessions WHERE expires<=? OR token_hash=?",(now,digest(request.cookies.get("dr_session",""))))
             db.execute("INSERT INTO web_sessions VALUES (?,?,?,?,?)",(digest(sid),user_id,int(admin),secrets.token_urlsafe(32),now+SESSION_AGE))
-        response=redirect(url_for("home"),303)
+        response=redirect(url_for("site_order_review",plan=selected_plan()) if selected_plan() and not admin else url_for("home"),303)
         response.set_cookie("dr_session",sid,max_age=SESSION_AGE,secure=True,httponly=True,samesite="Strict")
         response.delete_cookie("dr_guest",secure=True,httponly=True,samesite="Strict")
         return response
@@ -230,7 +235,7 @@ def install_portal(app, connect, box, password, csrf_secret):
     def login():
         if request.method=="GET":
             if g.admin or g.user:
-                return redirect(url_for("home"))
+                return redirect(url_for("site_order_review",plan=selected_plan()) if selected_plan() and not g.admin else url_for("home"))
             return auth_page("login")
         if not guest_valid():
             return auth_page("login",tr("اعتبار فرم به پایان رسیده است؛ دوباره تلاش کنید.","Form expired; please try again."),400)
@@ -293,7 +298,7 @@ def install_portal(app, connect, box, password, csrf_secret):
                            (username,first,last,born.isoformat(),email,hashed,int(time.time())))
         except sqlite3.IntegrityError:
             return auth_page("register",tr("نام کاربری یا ایمیل قبلاً ثبت شده است.","Username or email is already registered."),409)
-        return redirect(url_for("login",registered=1),303)
+        return redirect(url_for("login",registered=1,plan=selected_plan()),303)
 
     @app.post("/logout")
     def logout():

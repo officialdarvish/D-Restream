@@ -50,3 +50,5 @@
 @media(max-width:1024px){.site-plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.site-hero,.site-step-grid{grid-template-columns:1fr}.site-header-inner{gap:8px}.site-header nav{order:3;flex:1 0 100%}.site-header nav a{flex:auto;justify-content:center}.site-hero{padding-block:32px}.public-site .dr-card{padding:16px}}
 @media(max-width:480px){.site-plan-grid{grid-template-columns:1fr}.site-actions>*{flex:1 0 100%}.site-header .wordmark img{width:28px;height:28px}.site-header .wordmark{font-size:12px}.site-header .dr-action{padding-inline:10px}}
+
+.site-plan .dr-action{margin-block-start:auto}.site-notice{border:1px solid var(--dr-border);border-inline-start:4px solid var(--dr-warning);background:var(--dr-raised);color:var(--dr-text);border-radius:var(--dr-control);padding:16px;margin-block:16px}.site-review{display:grid;gap:12px}.site-review div{display:flex;justify-content:space-between;gap:12px;border-block-end:1px solid var(--dr-border);padding-block:8px}.site-review dd{margin:0;font-weight:600}
