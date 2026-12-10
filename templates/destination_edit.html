@@ -18,7 +18,7 @@
 {{ destination_fields(options,row.platform,true) }}
 <p class="muted destination-help">{{ tr("برای تغییر اتصال یا پلتفرم، هر دو فیلد آدرس و کلید را تکمیل کنید. اگر هر دو خالی باشند، اتصال قبلی حفظ می‌شود. کلید قبلی به مرورگر ارسال نمی‌شود.","To change the connection or platform, provide both the server URL and stream key. Leave both blank to keep the existing connection. The existing key is never sent to the browser.") }}</p>
 {% if row.enabled %}<p class="muted destination-help">{{ tr("تغییر اطلاعات اتصال، فقط همین مقصد را مجدداً متصل می‌کند.","Changing connection settings reconnects this destination only.") }}</p>{% endif %}
-<div class="destination-form-actions"><button type="submit">{{ icon("check") }}{{ tr("ذخیره تغییرات","Save changes") }}</button></div>
+<div class="destination-form-actions"><button type="button" class="secondary" data-cancel-destination>{{ tr("انصراف","Cancel") }}</button><button type="submit">{{ icon("check") }}{{ tr("ذخیره تغییرات","Save changes") }}</button></div>
 </form>
 </details>
 {% endmacro %}

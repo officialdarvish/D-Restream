@@ -57,7 +57,7 @@ if(dates){
  fields.forEach(i=>{i.addEventListener("change",update);i.addEventListener("input",update);});
  window.addEventListener("pageshow",update,{signal:life.signal});update();
 }
-if(form.dataset.authFailed==="1"){state(username,false);state(pass,false);}
+if(form.dataset.authFailed==="1"){state(username,false);state(pass,false);for(const field of [username,pass])field.setAttribute("aria-describedby",[field.getAttribute("aria-describedby"),"auth-error-detail"].filter(Boolean).join(" "));}
 form.addEventListener("submit",e=>{if(register&&(!validUsername(username.value)||username.classList.contains("field-invalid")||pass.value!==confirm.value||dates?.querySelector(".field-invalid"))){e.preventDefault();if(pass.value!==confirm.value)state(confirm,false);form.querySelector(".field-invalid")?.focus();window.DRestreamNotice?.(pass.value!==confirm.value?tr("رمز عبور و تکرار آن یکسان نیستند.","Passwords do not match."):tr("اطلاعات ثبت‌نام را بررسی کنید.","Check your registration details."),"auth_validation");}});
 
 return ()=>{life.abort();clearTimeout(timer);controller?.abort();++seq;};

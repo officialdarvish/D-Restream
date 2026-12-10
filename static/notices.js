@@ -69,11 +69,10 @@
  // Other pages use their existing status poll; use a lightweight account
  // refresh on the stream, profile and subscription pages only.
  if(quotaCards.length&&["my_stream","profile","subscriptions"].includes(document.body.dataset.page)){
-   async function refreshQuota(){
-     try{if(!document.hidden){const r=await fetch("/api/my-stream/outputs",{cache:"no-store",signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error();updateQuota((await r.json()).quota);recovered("quota_refresh");}}catch{incident("quota_refresh",tr("دریافت سهمیه ترافیک ناموفق بود. اطلاعات قبلی ممکن است قدیمی باشد.","Traffic quota could not be refreshed. Previous values may be stale."));}
-     setTimeout(refreshQuota,10000);
+   async function refreshQuota(signal){
+     try{const data=await window.DRestreamPoll.json("/api/my-stream/outputs",6000,signal);updateQuota(data.quota);recovered("quota_refresh");}catch(error){if(!document.hidden)incident("quota_refresh",window.DRestreamPoll.message(error,true));throw error;}
    }
-   setTimeout(refreshQuota,10000);
+   window.DRestreamPoll.loop(refreshQuota,10000);
  }
 
  // Upgrade only actual failure banners; retain native HTML fallback without JS.
@@ -126,6 +125,7 @@
      if(!response.ok){
        const result=await response.json().catch(()=>({}));
        show(result.message||tr("درخواست انجام نشد. صفحه را تازه‌سازی کنید.","Request failed. Refresh the page.")+" ("+response.status+")",result.error||"request:"+response.status,result.action);
+       if(result.error==="platform_chat_invalid"){const field=form.elements.namedItem("url");if(field){inlineFieldError(field,result.message||tr("لینک را بررسی کنید.","Check the URL."));field.focus();}}
        if(result.error==="aparat_server"||result.error==="aparat_key"){const field=form.elements.namedItem(result.error==="aparat_server"?"server":"key");if(field){inlineFieldError(field,result.message||tr("مقدار را بررسی کنید.","Check the value."));field.focus();}}
        return;
      }
