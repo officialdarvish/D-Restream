@@ -369,13 +369,15 @@ def room_snapshot(slug,platform="kick"):
 def install_chat(app,connect,box):
     @app.get("/platform-chat")
     def platform_chat():
+        from telegram_payments import config
         with connect() as db:
+            origin=config(db)["site"]
             rows=db.execute("SELECT id,platform,slug,token FROM platform_chat_links WHERE user_id=? ORDER BY id",(g.user["id"],)).fetchall()
         links=[]
         for row in rows:
             try:token=box.decrypt(row["token"]).decode()
             except Exception:continue
-            links.append(dict(id=row["id"],platform=row["platform"],slug=row["slug"],url=url_for("platform_chat_dock",_external=True,_scheme="https")+"#"+token))
+            links.append(dict(id=row["id"],platform=row["platform"],slug=row["slug"],url=origin+url_for("platform_chat_dock")+"#"+token))
         return render_template("platform_chat.html",page="platform_chat",links=links,max_links=MAX_LINKS)
 
     @app.post("/platform-chat/add")

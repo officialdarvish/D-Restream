@@ -1,3 +1,4 @@
+from branding import BRAND_NAME
 """Single lightweight Telegram long-polling thread; no inbound webhook or extra dependency."""
 import json,re,time,secrets,logging,urllib.request,urllib.error
 from billing import catalog,entitlement,PLANS,plan_quote,quota_state
@@ -20,7 +21,7 @@ def send_log_document(token,tid,filename,content,count):
         raise ValueError("invalid log document")
     boundary="DRestream"+secrets.token_hex(16)
     parts=[]
-    for name,value in (("chat_id",str(tid)),("caption","D Restream | گزارش خطاهای عملیاتی\nتعداد رویدادها: "+str(count))):
+    for name,value in (("chat_id",str(tid)),("caption",f"{BRAND_NAME} | گزارش خطاهای عملیاتی\nتعداد رویدادها: "+str(count))):
         parts.append(("--"+boundary+"\r\nContent-Disposition: form-data; name=\""+name+"\"\r\n\r\n"+value+"\r\n").encode())
     parts.append(("--"+boundary+"\r\nContent-Disposition: form-data; name=\"document\"; filename=\""+filename+"\"\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n").encode()+content+b"\r\n")
     body=b"".join(parts)+("--"+boundary+"--\r\n").encode()
@@ -44,7 +45,7 @@ def render(token,tid,text,rows=None,message=None,back="home"):
         except RuntimeError:pass
     return api(token,"sendMessage",payload)
 # Plain text by design: dynamic names cannot inject Telegram HTML/Markdown.
-HOME_TEXT="🎥 D Restream | مرکز پخش هم‌زمان\n\nیک استریم، چندین مقصد؛ مدیریت ساده و یکپارچه پخش شما.\n\n✨ کیفیت و پایداری، اولویت ماست.\n🧪 وب‌سایت در نسخه Beta قرار دارد و در حال بهبود است.\n\nاز منوی زیر سرویس خود را مدیریت کنید."
+HOME_TEXT=f"🎥 {BRAND_NAME} | مرکز پخش هم‌زمان\n\nیک استریم، چندین مقصد؛ مدیریت ساده و یکپارچه پخش شما.\n\n✨ کیفیت و پایداری، اولویت ماست.\n🧪 وب‌سایت در نسخه Beta قرار دارد و در حال بهبود است.\n\nاز منوی زیر سرویس خود را مدیریت کنید."
 TIER_ICONS={"bronze":"🥉","silver":"🥈","gold":"🥇","platinum":"💎"}
 def product_name(kind,product):
     return PLANS[product]["fa"] if kind=="plan" and product in PLANS else product+" GB | ترافیک قدیمی ایران" if kind=="traffic" else "سفارش"
@@ -98,14 +99,14 @@ def handle(connect,box,token,update):
     if action in ("support","account","settings","traffic","plans") or msg in ("/support","/paysupport"):
         with connect() as db:state(db,tid)
     if action=="support" or msg in ("/support","/paysupport"):
-        return render(token,tid,"💬 پشتیبانی D Restream\n\nبرای راهنمایی سرویس یا پیگیری پرداخت، با پشتیبانی در ارتباط باشید.\n\nدر پیگیری مالی، شناسه سفارش را اعلام کنید.",[[link("ارتباط با پشتیبانی","https://t.me/"+cfg["support"][1:])]] if cfg["support"] else [[link("پنل کاربری",site+"/profile")]],mid)
+        return render(token,tid,f"💬 پشتیبانی {BRAND_NAME}\n\nبرای راهنمایی سرویس یا پیگیری پرداخت، با پشتیبانی در ارتباط باشید.\n\nدر پیگیری مالی، شناسه سفارش را اعلام کنید.",[[link("ارتباط با پشتیبانی","https://t.me/"+cfg["support"][1:])]] if cfg["support"] else [[link("پنل کاربری",site+"/profile")]],mid)
     if action=="account":
         with connect() as db:
             acct,limit=entitlement(db,uid);u=usage(db,uid);q=quota_state(db,uid,acct) if limit else dict(remaining=0,total=0)
             count=db.execute("SELECT count(*) FROM cluster_destinations WHERE user_id=? AND enabled=1",(uid,)).fetchone()[0]
             pending=db.execute("SELECT id,kind,product FROM payment_orders WHERE user_id=? AND kind IN ('plan','traffic') AND status='awaiting' ORDER BY id DESC LIMIT 3",(uid,)).fetchall()
         days=max(0,(acct["subscription_end"]-int(time.time())+86399)//86400) if limit else 0
-        text=(f"👤 حساب کاربری | D Restream\n\n"
+        text=(f"👤 حساب کاربری | {BRAND_NAME}\n\n"
             f"نام کاربری: {row['username']}\nشناسه: #{uid}\n\n"
             f"💎 عضویت\n"
             f"نوع اشتراک: {PLANS[acct['plan']]['fa'] if limit else 'بدون اشتراک'}\n"
@@ -141,7 +142,7 @@ def handle(connect,box,token,update):
             if quote["amount"] is None:continue
             label="ارتقا" if quote["action"]=="upgrade" else "تمدید" if quote["action"]=="renew" else "خرید"
             rows.append([btn(TIER_ICONS[k]+" "+p["fa"]+" · "+label+" · "+money(quote["amount"]),"plan:"+k)])
-        return render(token,tid,"💎 عضویت D Restream\n\nخرید یا تمدید: ۳۰ روز\nارتقا: مابه‌التفاوت کامل + اعتبار باقی‌مانده + ۲ روز هدیه\nخرید اشتراک ارزان‌تر پس از پایان اعتبار اشتراک فعلی امکان‌پذیر است.",rows,mid)
+        return render(token,tid,f"💎 عضویت {BRAND_NAME}\n\nخرید یا تمدید: ۳۰ روز\nارتقا: مابه‌التفاوت کامل + اعتبار باقی‌مانده + ۲ روز هدیه\nخرید اشتراک ارزان‌تر پس از پایان اعتبار اشتراک فعلی امکان‌پذیر است.",rows,mid)
     if action=="traffic" or action.startswith(("volume:","buy_volume:")):
         return render(token,tid,"📦 بسته‌های حجم اختصاصی سرورها\n\nبسته‌های قابل خرید و سرورهای مجاز را در وب‌سایت مشاهده کنید.",[[link("مشاهده بسته‌ها",site+"/traffic")]],mid)
     plan_choice=action[5:] if action.startswith("plan:") else ""
@@ -254,7 +255,7 @@ def run(connect,box):
         except Exception:
             if not failed:LOCAL.add("telegram_failed",reason="transport")
             failed=True
-            logging.warning("D Restream Telegram connection unavailable; retrying")
+            logging.warning(f"{BRAND_NAME} Telegram connection unavailable; retrying")
             time.sleep(8)
 
 def receipt_bytes(token,file_id):
