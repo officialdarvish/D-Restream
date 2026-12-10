@@ -408,7 +408,7 @@ class PortalTest(unittest.TestCase):
             self.assertNotIn("Precision other destination",html)
             self.assertNotIn("hidden-test-key",html)
             self.assertNotIn('id="overview-preview"',html)
-            self.assertIn('/static/overview.js?v=sg1',html)
+            self.assertIn('/static/overview.js?v=sg2',html)
         self.client=app.test_client()
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         html=self.client.get("/",base_url=self.base).get_data(as_text=True)
@@ -964,8 +964,14 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(self.sign_in("auditcapacity",password).status_code,303)
         for plan,start,end,expected in ((None,None,None,"subscription_required"),("bronze",now-100,now-1,"subscription_required"),("bronze",now-100,now+1000,"waiting")):
             with connect() as db:db.execute("UPDATE users SET plan=?,subscription_start=?,subscription_end=? WHERE id=?",(plan,start,end,uid))
-            data=self.client.get("/api/my-stream/outputs",base_url=self.base).get_json()["destinations"]
+            payload=self.client.get("/api/my-stream/outputs",base_url=self.base).get_json()
+            data=payload["destinations"]
+            self.assertEqual(payload["input_state"],"no_server" if expected=="waiting" else "subscription_required")
             self.assertEqual(data[str(ids[0])]["state"],expected)
+            for lang,label in (("en","Choose server" if expected=="waiting" else "Buy subscription"),("fa","انتخاب سرور" if expected=="waiting" else "خرید اشتراک")):
+                html=self.client.get("/?lang="+lang,base_url=self.base).get_data(as_text=True)
+                self.assertIn('id="dr-next-action"',html)
+                self.assertIn(label,html)
             if expected=="waiting":
                 self.assertEqual(data[str(ids[2])]["state"],"capacity_exceeded")
                 self.assertEqual(data[str(ids[3])]["state"],"disabled")
@@ -982,6 +988,9 @@ class PortalTest(unittest.TestCase):
             self.assertEqual(html.count('class="plan-buy" disabled'),4)
             self.assertTrue(label in html,"missing open order label")
             self.assertTrue(("/card/"+str(oid)) in html,"missing order link")
+            home=self.client.get("/?lang="+lang,base_url=self.base).get_data(as_text=True)
+            self.assertIn('href="/card/'+str(oid)+'" id="dr-next-action"',home)
+            self.assertIn("View open order" if lang=="en" else "مشاهده سفارش باز",home)
         with connect() as db:
             self.assertEqual(db.execute("SELECT status FROM payment_orders WHERE id=?",(oid,)).fetchone()[0],"awaiting")
             self.assertEqual(db.execute("SELECT count(*) FROM cluster_destinations WHERE user_id=?",(uid,)).fetchone()[0],4)
