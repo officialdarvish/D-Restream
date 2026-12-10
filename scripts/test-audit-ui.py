@@ -55,7 +55,8 @@ def main():
             assert page.evaluate("document.activeElement.id")=="menu"
             menu.click()
             page.set_viewport_size({"width":1024,"height":900})
-            assert not page.evaluate("document.querySelector('main').inert")
+            # Resize delivers the matchMedia change on the next browser task.
+            page.wait_for_function("!document.querySelector('main').inert && document.querySelector('#menu').getAttribute('aria-expanded') === 'false'")
             toggle=page.locator("#desktop-sidebar-toggle")
             previous=toggle.get_attribute("aria-label")
             toggle.click()
