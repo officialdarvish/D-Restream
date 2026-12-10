@@ -53,7 +53,7 @@ def install_errors(app):
         lang=getattr(g,"lang",request.cookies.get("dr_lang","fa"))
         lang="en" if lang=="en" else "fa"
         fa,en=MESSAGES.get(status,MESSAGES[500] if status>=500 else MESSAGES[400])
-        back="/" if getattr(g,"user",None) is not None else "/login"
+        back="/dashboard" if getattr(g,"user",None) is not None else "/login"
         code="http_"+str(status)
         detail=DETAILS.get(error.description) if isinstance(error.description,str) else None
         if detail and detail[0]==status:

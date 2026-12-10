@@ -12,6 +12,7 @@ import time
 from datetime import date, datetime, timezone
 from flask import abort, g, jsonify, make_response, redirect, render_template, request, url_for
 from error_notices import form_failure
+from public_site import PUBLIC_ENDPOINTS, public_root, landing
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from itsdangerous import URLSafeTimedSerializer, BadSignature
@@ -168,7 +169,7 @@ def install_portal(app, connect, box, password, csrf_secret):
                         g.user = db.execute("SELECT id,username,role,first_name,last_name,email,birth_date,preferred_node FROM users WHERE id=?", (row["user_id"],)).fetchone()
                     g.admin = bool(g.user and g.user["role"] in ("owner","admin"))
                     g.csrf = row["csrf"] if g.user else ""
-        if request.endpoint in public:
+        if request.endpoint in public or request.endpoint in PUBLIC_ENDPOINTS or public_root():
             return
         if not (g.admin or g.user):
             if request.path.startswith(("/api/","/preview/")) or request.accept_mimetypes.best=="application/json":
@@ -354,7 +355,9 @@ def install_portal(app, connect, box, password, csrf_secret):
         return dict(pending_order=pending["id"] if pending else None,quota=quota,username=g.user["username"],
                     expiry=row["subscription_end"] if limit else None,traffic=round(row["traffic_bytes"]/1e9,3),plan=PLANS.get(row["plan"]) if limit else None,days=math.ceil(left/86400),limit=limit,used=used,available=max(0,limit-used))
     @app.get("/")
+    @app.get("/dashboard")
     def home():
+        if public_root():return landing(connect)
         with connect() as db:
             if g.admin:
                 now=int(time.time())

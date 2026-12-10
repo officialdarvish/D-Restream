@@ -23,6 +23,7 @@ from relay_engine import Relay as SharedRelay, ERROR_LABELS, kick_server
 from diagnostics import LOCAL as DIAGNOSTICS, run as diagnostics_run
 from traffic_stats import admin_input, admin_output
 from portal import init_portal, install_portal
+from public_site import install_site, is_public_indexable
 from platform_chat import init_chat, install_chat
 from cluster import init_cluster, install_cluster, aparat_target, AparatTargetError
 from billing import init_billing, install_billing
@@ -249,6 +250,7 @@ def request_timer():
     g.request_start=time.monotonic()
 
 install_portal(app, connect, BOX, PASSWORD, CSRF)
+install_site(app, connect)
 install_chat(app, connect, BOX)
 install_cluster(app, connect, BOX)
 install_billing(app, connect)
@@ -284,6 +286,8 @@ def headers(response):
     if request.endpoint=="static" and (request.view_args or {}).get("filename","").endswith((".css",".js",".svg")):
         response.vary.add("Accept-Encoding")
     response.headers["Server-Timing"]="app;dur=%.1f"%((time.monotonic()-getattr(g,"request_start",time.monotonic()))*1000)
+    if request.endpoint!="static" and not is_public_indexable(response):
+        response.headers["X-Robots-Tag"]="noindex, nofollow"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
