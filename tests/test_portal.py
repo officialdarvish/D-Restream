@@ -108,7 +108,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art"',html)
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
-                    self.assertIn('portal.css?v=design1',html)
+                    self.assertIn('portal.css?v=design2',html)
                     self.assertIn('v'+app.jinja_env.globals['project_version'],html)
                     self.assertIn('auth.js?v=audit1',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
@@ -171,7 +171,7 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(response.status_code,200)
         html=response.get_data(as_text=True)
         self.assertIn('class="panel-ui"',html)
-        self.assertIn("/static/panel.css?v=design1",html)
+        self.assertIn("/static/panel.css?v=design2",html)
         self.assertIn("dr-summary-list",html)
         self.assertIn("dr-next-action",html)
         self.assertNotIn("precision-welcome-art",html)
@@ -284,7 +284,7 @@ class PortalTest(unittest.TestCase):
                 self.assertNotIn("/static/hls.min.js",html)
 
     def test_static_cache_only(self):
-        with self.client.get("/static/portal.css?v=design1",base_url=self.base) as r:
+        with self.client.get("/static/portal.css?v=design2",base_url=self.base) as r:
             self.assertEqual(r.status_code,200)
             self.assertIn("public",r.headers["Cache-Control"])
             self.assertIn("max-age=604800",r.headers["Cache-Control"])
@@ -318,8 +318,8 @@ class PortalTest(unittest.TestCase):
                         self.assertNotIn('id="workspace-clock"',page_html)
                         self.assertIn('class="dr-page-header"',page_html)
                         self.assertIn('id="menu"',page_html)
-                        self.assertIn('/static/precision.css?v=design1',page_html)
-                        self.assertIn('/static/precision-ui.css?v=design1',page_html)
+                        self.assertIn('/static/precision.css?v=design2',page_html)
+                        self.assertIn('/static/precision-ui.css?v=design2',page_html)
                         self.assertIn('id="desktop-sidebar-toggle"',page_html)
             if username=="navcustomer":
                 for path in ("/my-stream","/my-destinations","/profile","/transactions"):
@@ -336,7 +336,7 @@ class PortalTest(unittest.TestCase):
             r=self.client.get("/login?lang="+lang,base_url=self.base)
             self.assertEqual(r.status_code,200)
             html=r.get_data(as_text=True)
-            self.assertIn("/static/typography.css?v=011",html)
+            self.assertIn("/static/typography.css?v=design1",html)
             self.assertIn('/static/fonts/'+font+'?v=088',html)
             self.assertNotIn("iranian-sans.ttf",html)
         for font in ("noto-sans-arabic-arabic-wght-normal.woff2","noto-sans-arabic-latin-wght-normal.woff2","noto-sans-latin-wght-normal.woff2"):
@@ -344,7 +344,7 @@ class PortalTest(unittest.TestCase):
                 self.assertEqual(r.status_code,200)
                 self.assertEqual(r.data[:4],b"wOF2")
                 self.assertIn("public",r.headers["Cache-Control"])
-        with self.client.get("/static/typography.css?v=011",base_url=self.base) as r:
+        with self.client.get("/static/typography.css?v=design1",base_url=self.base) as r:
             self.assertEqual(r.status_code,200)
             css=r.get_data(as_text=True)
         import re
@@ -359,7 +359,7 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         profile=self.client.get("/profile",base_url=self.base).get_data(as_text=True)
         self.assertNotIn("/admin/appearance/font",profile)
-        self.assertIn("/static/typography.css?v=011",profile)
+        self.assertIn("/static/typography.css?v=design1",profile)
     def test_extension_permissions(self):
         import secrets,time
         from billing import extend_subscriptions
@@ -407,7 +407,7 @@ class PortalTest(unittest.TestCase):
             self.assertNotIn("Precision other destination",html)
             self.assertNotIn("hidden-test-key",html)
             self.assertNotIn('id="overview-preview"',html)
-            self.assertIn('/static/overview.js?v=design1',html)
+            self.assertIn('/static/overview.js?v=design2',html)
         self.client=app.test_client()
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         html=self.client.get("/",base_url=self.base).get_data(as_text=True)
@@ -444,7 +444,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn("Gold" if lang=="en" else "طلایی",html)
                     self.assertNotIn("sidebarexpired@example.com",html)
     def test_aurora_panel_styles(self):
-        with self.client.get("/static/panel.css?v=design1",base_url=self.base) as r:
+        with self.client.get("/static/panel.css?v=design2",base_url=self.base) as r:
             self.assertEqual(r.status_code,200)
             self.assertIn(".panel-ui",r.get_data(as_text=True))
             self.assertIn("public",r.headers["Cache-Control"])
@@ -456,11 +456,11 @@ class PortalTest(unittest.TestCase):
                     self.assertEqual(r.status_code,200)
                     html=r.get_data(as_text=True)
                     self.assertIn('class="panel-ui"',html)
-                    self.assertIn("/static/panel.css?v=design1",html)
+                    self.assertIn("/static/panel.css?v=design2",html)
                     self.assertIn('id="panel-sidebar"',html)
                     self.assertIn('class="sidebar-profile"',html)
-                    self.assertIn('/static/precision.css?v=design1',html)
-                    self.assertIn('/static/precision-ui.css?v=design1',html)
+                    self.assertIn('/static/precision.css?v=design2',html)
+                    self.assertIn('/static/precision-ui.css?v=design2',html)
                     self.assertNotIn('class="workspace-topbar"',html)
                     self.assertNotIn('id="workspace-clock"',html)
                     self.assertNotIn('/static/precision.js',html)

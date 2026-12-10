@@ -32,17 +32,17 @@
 .panel-ui main :where(.dash-kpi,.metric,.finance-tile,.node-compact,.account-card,.membership-card,.traffic-card,.slot-card,.dash-shortcuts a,.restream-metrics article,.transaction-card){
  min-width:0;border-radius:var(--p-radius);box-shadow:none;
 }
-.panel-ui main :where(.dash-kpis,.dash-network,.dash-shortcuts,.dash-customer-grid,.node-grid,.finance-grid,.membership-grid,.traffic-grid,.account-grid,.restream-metrics,.output-slots){gap:12px}
+.panel-ui main :where(.dash-kpis,.dash-network,.dash-shortcuts,.node-grid,.finance-grid,.membership-grid,.traffic-grid,.account-grid,.restream-metrics,.output-slots){gap:12px}
 .panel-ui main .dash-kpi{padding:16px;background:var(--dr-surface);border-color:color-mix(in srgb,var(--tone,#8b9cf0) 38%,#34435e)}
 .panel-ui main .dash-kpi>strong{font-variant-numeric:tabular-nums;font-size:var(--type-stat-compact);line-height:1.4;overflow-wrap:anywhere}
 .panel-ui main .dash-kpi>div{align-items:center;gap:8px}
 .panel-ui main .dash-kpi small{color:#b6c8e3}
 .panel-ui main .dash-kpi-icon .ui-emblem{width:32px;height:32px}
 .panel-ui main .dash-hero,.panel-ui main .plan-intro,.panel-ui main .settings-banner{border-radius:var(--p-radius);border-color:#4c4d84;background:var(--dr-surface);padding:20px;box-shadow:none}
-.panel-ui main .precision-welcome{margin-bottom:16px;min-height:130px}
-.panel-ui .precision-welcome h2{font-size:var(--type-hero-responsive);margin:7px 0}
-.panel-ui .precision-welcome-art{width:clamp(100px,18vw,180px);flex:none;display:grid;place-items:center}
-.panel-ui .precision-welcome-art svg{width:100%;height:auto;max-height:122px}
+
+
+
+
 .panel-ui main label{color:#d2deef;line-height:1.6}
 .panel-ui main :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea){
  min-height:42px;border-radius:9px;border-color:var(--dr-border);background:var(--dr-bg);color:var(--dr-text);
@@ -123,13 +123,13 @@
  .panel-ui .layout{display:block}.panel-ui main{padding:12px}
  .panel-ui main section{padding:14px}
  .panel-ui .precision-dashboard-grid{gap:12px;margin:12px 0}
- .panel-ui .precision-welcome-art{width:100px}
+
  .panel-ui .precision-dashboard-grid .usage-cards{grid-template-columns:repeat(3,minmax(0,1fr))}
  .panel-ui .precision-dashboard-grid .usage-stat{padding:9px}
  .panel-ui .precision-dashboard-grid .usage-stat strong{font-size:var(--type-h4)}
 }
 @media(max-width:450px){
- .panel-ui .precision-welcome-art{display:none}
+
  .panel-ui .precision-dashboard-grid .usage-cards{grid-template-columns:1fr}
  .panel-ui .precision-output-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .panel-ui .precision-output-card{padding:10px}
@@ -164,7 +164,7 @@
  background:var(--dr-surface);
  border-color:#635c9d;box-shadow:none;
 }
-.panel-ui .precision-welcome-art svg{filter:drop-shadow(0 5px 10px #6b43db55)}
+
 .panel-ui main .dash-kpi{
  background:var(--dr-surface);
  border-color:color-mix(in srgb,var(--tone,#8b9cf0) 48%,#394760);
@@ -219,10 +219,10 @@
  .panel-ui main :is(.dash-shortcuts a,.node-compact,.precision-output-card,.traffic-card,.account-card){transition:border-color .18s ease,box-shadow .18s ease}
  .panel-ui main :is(.dash-shortcuts a,.node-compact,.precision-output-card,.traffic-card,.account-card):hover{border-color:#8b8fc4;box-shadow:none}
 }
-@media(max-width:750px){.panel-ui main{padding-block-start:12px}.panel-ui main .dash-kpi{padding:12px}.panel-ui .precision-welcome-art svg{filter:none}}
+@media(max-width:750px){.panel-ui main{padding-block-start:12px}.panel-ui main .dash-kpi{padding:12px}}
 
 
 /* Velocity: reduce unnecessary rendering cost; preserve visual hierarchy. */
 .panel-ui .sidebar-modern,.panel-ui main :is(section,.glass,.membership-card){backdrop-filter:none;-webkit-backdrop-filter:none}
-.panel-ui .precision-welcome-art svg,.panel-ui .usage-line-chart{filter:none}
+.panel-ui .usage-line-chart{filter:none}
 @supports(content-visibility:auto){.panel-ui main :is(.transaction-record){content-visibility:auto;contain-intrinsic-size:auto 90px}}
