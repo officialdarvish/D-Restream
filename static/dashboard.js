@@ -4,8 +4,8 @@ const video = document.getElementById("preview");
 const state = document.getElementById("preview-state");
 let player = null, current = null, retryAfter = 0, loader=null, epoch=0, lastPreview=null;
 const studio=document.getElementById("dr-studio"),disclosure=document.getElementById("dr-preview-details");
-function reorder(){if(!studio||studio.contains(document.activeElement))return;const ids=studio.dataset.input==="online"?["dr-studio-preview","dr-studio-outputs","dr-studio-connect"]:["dr-studio-connect","dr-studio-preview","dr-studio-outputs"];if(studio.firstElementChild.id!==ids[0]){const wasPlaying=video&&!video.paused;const fields=ids.map(id=>document.getElementById(id));if(fields.every(Boolean)){for(const el of fields)if(el!==video?.closest("section"))studio.append(el);if(studio.firstElementChild.id!==ids[0])studio.insertBefore(fields[0],studio.firstElementChild);if(wasPlaying&&video.paused)video.play().catch(()=>{});}}}
-studio?.addEventListener("focusout",()=>queueMicrotask(reorder));
+function reorder(){if(!studio||studio.contains(document.activeElement))return;studio.dataset.layout=studio.dataset.input;const ids=studio.dataset.input==="online"?["dr-studio-preview","dr-studio-outputs","dr-studio-connect"]:["dr-studio-connect","dr-studio-preview","dr-studio-outputs"];if(studio.firstElementChild.id!==ids[0]){const wasPlaying=video&&!video.paused;const fields=ids.map(id=>document.getElementById(id));if(fields.every(Boolean)){const preview=video.closest("section");if(ids[0]==="dr-studio-preview"){studio.append(fields[1],fields[2]);}else{studio.insertBefore(fields[0],preview);studio.append(fields[2]);}if(wasPlaying&&video.paused)video.play().catch(()=>{});}}}
+studio?.addEventListener("focusout",()=>setTimeout(reorder,0));
 function loadHls(){if(window.Hls)return Promise.resolve();if(!loader)loader=new Promise((resolve,reject)=>{const script=document.createElement("script");script.src="/static/hls.min.js?v=1.7.4";script.onload=resolve;script.onerror=()=>{loader=null;script.remove();reject(Error("HLS load"))};document.head.append(script)});return loader}
 disclosure?.addEventListener("toggle",()=>{if(disclosure.open&&lastPreview)attach(lastPreview);else if(!disclosure.open&&current)reset()});
 function reset() {
@@ -26,8 +26,6 @@ async function attach(url) {
     });
     player.loadSource(url); player.attachMedia(video);
     player.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(()=>{}));
-  } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
-    video.src=url; video.play().catch(()=>{});
   } else {
     if(state) state.textContent=local("مرورگر از HLS پشتیبانی نمی‌کند.","HLS is not supported by this browser.");window.DRestreamIncident?.("preview_error",local("مرورگر از HLS پشتیبانی نمی‌کند.","HLS is not supported by this browser."));
   }
@@ -40,7 +38,7 @@ async function tick(signal) {
   try {
     const s=await window.DRestreamPoll.json("/api/status",6000,signal);hadData=true;window.DRestreamRecovered?.("stream_status");
     const live=document.getElementById("live-state");
-    if(live){const input=s.online===true?"online":s.online===false?"offline":"unknown";live.querySelector(".dr-status-label").textContent=input==="online"?local("OBS متصل است","OBS connected"):input==="offline"?local("OBS قطع است","OBS disconnected"):local("وضعیت نامشخص","Status unknown");live.dataset.state=input;if(studio){const previous=studio.dataset.input;studio.dataset.input=input;if(disclosure&&input==="online"&&previous!=="online")disclosure.open=true;reorder();}}
+    if(live){const input=s.online===true?"online":s.online===false?"offline":"unknown";live.querySelector(".dr-status-label").textContent=input==="online"?local("OBS متصل است","OBS connected"):input==="offline"?local("OBS قطع است","OBS disconnected"):local("وضعیت نامشخص","Status unknown");live.dataset.state=input;if(studio){const previous=studio.dataset.input;studio.dataset.input=input;if(disclosure&&input==="online"&&previous!=="online")disclosure.open=true;if(disclosure&&input==="offline"&&previous==="online"&&!disclosure.contains(document.activeElement))disclosure.open=false;reorder();}}
 
     if(document.getElementById("fps")) document.getElementById("fps").textContent=number(s.fps)+" FPS";
     if(document.getElementById("kbps")) document.getElementById("kbps").textContent=number(s.kbps)+" kbps";
