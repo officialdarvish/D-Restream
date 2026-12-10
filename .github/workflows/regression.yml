@@ -28,13 +28,15 @@ jobs:
       - name: Render real storefront and quota fixtures
         run: |
           mkdir -p /tmp/store-layout
-          docker run --rm d-restream-qa sh -c 'python tests/render_store_fixture.py >&2 && tar -C /tmp/store-layout -cf - .' | tar -C /tmp/store-layout -xf -
+          docker run --rm d-restream-qa sh -c 'python tests/render_store_fixture.py >&2 && python tests/render_audit_fixture.py >&2 && tar -C /tmp/store-layout -cf - .' | tar -C /tmp/store-layout -xf -
       - name: Install Chromium test runner
         run: |
           python -m pip install playwright==1.56.0
           python -m playwright install --with-deps chromium
       - name: Check responsive storefront and live quota
         run: python scripts/test-store-layout.py /tmp/store-layout
+      - name: Audit route matrix and keyboard interactions
+        run: python scripts/test-audit-ui.py /tmp/store-layout
 
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
