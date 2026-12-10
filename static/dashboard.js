@@ -75,19 +75,10 @@ const presets = {
  facebook: ["", local("Server URL و Stream Key را از Facebook Live Producer کپی کنید.","Copy the server URL and key from Facebook Live Producer.")],
  custom: ["", local("آدرس و کلید را از داشبورد رسمی مقصد وارد کنید.","Use the URL and key from the official destination dashboard.")]
 };
+let previousPreset=presets[document.getElementById("platform")?.value]?.[0]||"";
 document.getElementById("platform")?.addEventListener("change", e => {
  const p=presets[e.target.value] || presets.custom;
- document.getElementById("destination-server").value=p[0];
- document.getElementById("platform-help").textContent=p[1];
-});
-document.querySelectorAll("[data-copy]").forEach(button => button.addEventListener("click", async () => {
- const field=document.getElementById(button.dataset.copy);
- const status=document.getElementById("copy-state");
- try { await navigator.clipboard.writeText(field.value); status.textContent=local("کپی شد.","Copied."); }
- catch { status.textContent=local("کپی خودکار ممکن نیست؛ مقدار را دستی کپی کنید.","Copy manually.");window.DRestreamNotice?.(status.textContent,"clipboard"); }
-}));
-document.getElementById("toggle-key")?.addEventListener("click", e => {
- const key=document.getElementById("ingest-key");
- key.type=key.type==="password"?"text":"password";
- e.target.textContent=key.type==="password"?local("نمایش کلید","Show key"):local("پنهان‌کردن کلید","Hide key");
+ const field=document.getElementById("destination-server"),help=document.getElementById("platform-help");
+ const manual=field.value.trim()!==""&&field.value!==previousPreset;if(!manual)field.value=p[0];
+ help.textContent=p[1]+(manual?" · "+local("آدرس دستی حفظ شد؛ سازگاری آن را بررسی کنید.","Manual URL retained; verify compatibility."):"");previousPreset=p[0];
 });
