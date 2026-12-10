@@ -9,6 +9,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 
 OLD="stream.botgiftshop.ir"
 APEX="servicegaming.ir"
@@ -29,12 +30,14 @@ def addresses(name):
     try:return sorted({x[4][0] for x in socket.getaddrinfo(name,None,type=socket.SOCK_STREAM)})
     except socket.gaierror:return []
 
-def probe(name,scheme,local=False,path="/login"):
+def probe(name,scheme,local=False,path="/login",diagnostic=False):
     port=443 if scheme=="https" else 80
     args=["curl","--noproxy","*","-sS","--max-time","12","-o","/dev/null","-w","%{http_code}|%{ssl_verify_result}|%{redirect_url}"]
     if local:args+=["--resolve",f"{name}:{port}:127.0.0.1"]
     r=run(*args,f"{scheme}://{name}{path}",check=False)
     parts=r.stdout.split("|",2)
+    if diagnostic:
+        print(f"Probe {name}: curl_exit={r.returncode} HTTP={parts[0] if parts and parts[0].isdigit() else 'unknown'} tls_verify={parts[1] if len(parts)>1 and parts[1].isdigit() else 'unknown'}",flush=True)
     if len(parts)!=3:return 0,False,""
     return int(parts[0] or 0),r.returncode==0 and parts[1]=="0",parts[2]
 
@@ -63,6 +66,44 @@ def check():
             if x.returncode==0:print(x.stdout.strip())
             else:print("certificate unavailable")
         except subprocess.TimeoutExpired:print("certificate inspection timed out")
+
+def wait_https(name,expected,attempts=8):
+    """Reload is asynchronous: require a real verified HTTPS response, not a sleep alone."""
+    for attempt in range(attempts):
+        result=probe(name,"https",True,diagnostic=True)
+        if result[:len(expected)]==expected:return
+        if attempt+1<attempts:time.sleep(1)
+    # Inspect the live SNI certificate before rollback, printing only public metadata.
+    try:
+        s=subprocess.run(["openssl","s_client","-connect","127.0.0.1:443","-servername",name],input="",text=True,capture_output=True,timeout=12)
+        x=subprocess.run(["openssl","x509","-noout","-subject","-issuer","-ext","subjectAltName"],input=s.stdout,text=True,capture_output=True,timeout=12)
+        if x.returncode==0:print("Served certificate:",x.stdout.strip(),flush=True)
+    except subprocess.SubprocessError:pass
+    raise RuntimeError("Verified HTTPS response failed: "+name)
+
+def reusable_certificate():
+    """Only reuse the dedicated lineage, with both names, valid chain and matching key."""
+    renewal=Path("/etc/letsencrypt/renewal/servicegaming-web.conf")
+    if not CERT.exists() and not renewal.exists():return False
+    if not renewal.is_file() or not all((CERT/name).is_file() for name in ("cert.pem","chain.pem","fullchain.pem","privkey.pem")):
+        raise RuntimeError("Incomplete dedicated certificate lineage; inspect manually.")
+    cert=str(CERT/"cert.pem");full=str(CERT/"fullchain.pem")
+    def checked(*args):
+        result=run("openssl",*args,check=False)
+        if result.returncode:raise RuntimeError("Existing dedicated certificate failed validation; inspect manually.")
+        return result.stdout.strip()
+    checked("x509","-in",cert,"-noout","-checkend","0")
+    for name in (APEX,WWW):
+        checked("verify","-CAfile","/etc/ssl/certs/ca-certificates.crt","-untrusted",str(CERT/"chain.pem"),"-verify_hostname",name,cert)
+    san=checked("x509","-in",cert,"-noout","-ext","subjectAltName")
+    if set(re.findall(r"DNS:([^,\s]+)",san))!={APEX,WWW}:
+        raise RuntimeError("Dedicated certificate SAN set differs; refusing reuse.")
+    if checked("x509","-in",cert,"-noout","-fingerprint","-sha256")!=checked("x509","-in",full,"-noout","-fingerprint","-sha256"):
+        raise RuntimeError("Dedicated fullchain leaf mismatch.")
+    if checked("x509","-in",cert,"-noout","-pubkey")!=checked("pkey","-in",str(CERT/"privkey.pem"),"-pubout"):
+        raise RuntimeError("Dedicated certificate/key mismatch.")
+    print("Existing dedicated certificate validated for both names; reusing without ACME issuance.",flush=True)
+    return True
 
 def render(stage):
     acme=f"    location /.well-known/acme-challenge/ {{ root {ROOT}; }}\n"
@@ -136,30 +177,30 @@ def preflight():
         tokens=directive.split()
         if any(t.strip("'\"").lower().rstrip(".") in (APEX,WWW,".servicegaming.ir","*.servicegaming.ir") for t in tokens):
             raise RuntimeError("Existing Service Gaming vhost found; manual review required; no overwrite.")
-    # A separate certificate lineage prevents changes to legacy stream certificates.
-    if CERT.exists() or Path("/etc/letsencrypt/renewal/servicegaming-web.conf").exists():
-        raise RuntimeError("Existing migration certificate lineage; inspect before reuse.")
+    return reusable_certificate()
 
 def apply():
-    preflight()
+    reuse=preflight()
     ROOT.mkdir(parents=True,exist_ok=True)
     created=False
     try:
-        write("challenge")
+        write("verify" if reuse else "challenge")
         ENABLED.symlink_to(AVAILABLE)
         created=True
         reload_nginx()
-        run("certbot","certonly","--webroot","-w",str(ROOT),"--cert-name","servicegaming-web","-d",APEX,"-d",WWW,"--non-interactive","--agree-tos","--register-unsafely-without-email")
-        write("verify")
-        reload_nginx()
+        if not reuse:
+            run("certbot","certonly","--webroot","-w",str(ROOT),"--cert-name","servicegaming-web","-d",APEX,"-d",WWW,"--non-interactive","--agree-tos","--register-unsafely-without-email")
+            if not reusable_certificate():raise RuntimeError("Issued certificate not found.")
+            write("verify")
+            reload_nginx()
         for name in NAMES:
-            if probe(name,"https",True)[:2]!=(200,True):raise RuntimeError("Verified HTTPS login failed: "+name)
+            wait_https(name,(200,True))
         # Only after certificate validation and a healthy www login, enable redirect.
         write("final")
         reload_nginx()
-        if probe(WWW,"https",True)!=(301,True,f"https://{APEX}/login"):raise RuntimeError("www redirect verification failed.")
+        wait_https(WWW,(301,True,f"https://{APEX}/login"))
         for name in (OLD,APEX):
-            if probe(name,"https",True)[:2]!=(200,True):raise RuntimeError("HTTPS login regression: "+name)
+            wait_https(name,(200,True))
         print("Local web checks passed. Verify both roles from an independent network.")
         print("PUBLIC_PANEL_URL remains unchanged. Do not switch it until external acceptance.")
     except Exception:
