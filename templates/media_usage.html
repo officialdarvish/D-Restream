@@ -1,8 +1,8 @@
 <section class="media-usage" id="media-usage" aria-labelledby="usage-heading">
   <div class="usage-head"><div><span class="dash-eyebrow">TRAFFIC ANALYTICS</span><h2 id="usage-heading">{{ tr('مصرف ترافیک استریم','Streaming traffic usage') }}</h2><p class="muted">{{ tr('استریم مشترک مدیران','Shared administrator stream') if admin else tr('مصرف اختصاصی حساب شما','Your account’s media usage') }} · {{ tr('به‌روزرسانی خودکار هر 10 دقیقه','Automatically refreshes every 10 minutes') }}</p></div><div class="usage-filter"><label for="usage-day">{{ tr('انتخاب روز','Select day') }}</label><input id="usage-day" type="date" dir="ltr"><button type="button" class="secondary" id="usage-today">{{ tr('امروز','Today') }}</button></div></div>
   <div class="usage-cards">
-    <article class="usage-stat usage-in"><span>{{ tr('کل حجم ورودی','Lifetime ingress') }}</span><strong id="usage-life-in" dir="ltr">—</strong><small>OBS → D Restream</small></article>
-    <article class="usage-stat usage-out"><span>{{ tr('مجموع حجم خروجی','Lifetime egress') }}</span><strong id="usage-life-out" dir="ltr">—</strong><small>D Restream → {{ tr('همه مقصدها','All destinations') }}</small></article>
+    <article class="usage-stat usage-in"><span>{{ tr('کل حجم ورودی','Lifetime ingress') }}</span><strong id="usage-life-in" dir="ltr">—</strong><small>OBS → {{ brand_name }}</small></article>
+    <article class="usage-stat usage-out"><span>{{ tr('مجموع حجم خروجی','Lifetime egress') }}</span><strong id="usage-life-out" dir="ltr">—</strong><small>{{ brand_name }} → {{ tr('همه مقصدها','All destinations') }}</small></article>
     <article class="usage-stat usage-total"><span>{{ tr('مجموع مصرف ثبت‌شده','Total recorded usage') }}</span><strong id="usage-life-total" dir="ltr">—</strong><small>{{ tr('ورودی + مجموع خروجی','Ingress + egress') }}</small></article>
   </div>
   <div class="usage-chart-card">

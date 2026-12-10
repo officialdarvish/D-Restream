@@ -108,7 +108,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="auth-motion-art"',html)
                     self.assertIn('class="auth-motion-art auth-motion-compact"',html)
                     self.assertIn('viewBox="0 0 360 374"',html)
-                    self.assertIn('portal.css?v=design2',html)
+                    self.assertIn('portal.css?v=sg1',html)
                     self.assertIn('v'+app.jinja_env.globals['project_version'],html)
                     self.assertIn('auth.js?v=audit1',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
@@ -128,7 +128,7 @@ class PortalTest(unittest.TestCase):
                         self.assertNotIn('id="password-strength"',html)
                         self.assertNotIn('name="birth_year"',html)
                     self.assertEqual(html.count('class="packet out"'),6)
-                    for label in ("OBS Studio","D Restream","YouTube","Kick","Twitch"):
+                    for label in ("OBS Studio","Service Gaming","YouTube","Kick","Twitch"):
                         self.assertIn(label,html)
                     self.assertIn('letter-spacing="'+spacing+'"',html)
                     self.assertIsNotNone(self.client.get_cookie("dr_guest"))
@@ -260,8 +260,9 @@ class PortalTest(unittest.TestCase):
                 self.assertEqual(response.status_code,200)
                 html=response.get_data(as_text=True)
                 self.assertIn("/static/velocity.css?v=design1",html)
-                self.assertIn("/static/subscription-store.css?v=design1",html)
-                self.assertIn("premium-store-header",html)
+                self.assertIn("/static/subscription-store.css?v=sg1",html)
+                self.assertIn("plan-store-summary",html)
+                self.assertIn('href="#plan-comparison"',html)
                 self.assertIn("rank-quota",html)
                 self.assertIn("subscription-catalog",html)
                 self.assertEqual(html.count('class="plan-top"'),4)
@@ -284,7 +285,7 @@ class PortalTest(unittest.TestCase):
                 self.assertNotIn("/static/hls.min.js",html)
 
     def test_static_cache_only(self):
-        with self.client.get("/static/portal.css?v=design2",base_url=self.base) as r:
+        with self.client.get("/static/portal.css?v=sg1",base_url=self.base) as r:
             self.assertEqual(r.status_code,200)
             self.assertIn("public",r.headers["Cache-Control"])
             self.assertIn("max-age=604800",r.headers["Cache-Control"])
@@ -318,8 +319,8 @@ class PortalTest(unittest.TestCase):
                         self.assertNotIn('id="workspace-clock"',page_html)
                         self.assertIn('class="dr-page-header"',page_html)
                         self.assertIn('id="menu"',page_html)
-                        self.assertIn('/static/precision.css?v=design2',page_html)
-                        self.assertIn('/static/precision-ui.css?v=design2',page_html)
+                        self.assertIn('/static/precision.css?v=sg1',page_html)
+                        self.assertIn('/static/precision-ui.css?v=sg2',page_html)
                         self.assertIn('id="desktop-sidebar-toggle"',page_html)
             if username=="navcustomer":
                 for path in ("/my-stream","/my-destinations","/profile","/transactions"):
@@ -407,7 +408,7 @@ class PortalTest(unittest.TestCase):
             self.assertNotIn("Precision other destination",html)
             self.assertNotIn("hidden-test-key",html)
             self.assertNotIn('id="overview-preview"',html)
-            self.assertIn('/static/overview.js?v=design2',html)
+            self.assertIn('/static/overview.js?v=sg3',html)
         self.client=app.test_client()
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         html=self.client.get("/",base_url=self.base).get_data(as_text=True)
@@ -459,8 +460,8 @@ class PortalTest(unittest.TestCase):
                     self.assertIn("/static/panel.css?v=design2",html)
                     self.assertIn('id="panel-sidebar"',html)
                     self.assertIn('class="sidebar-profile"',html)
-                    self.assertIn('/static/precision.css?v=design2',html)
-                    self.assertIn('/static/precision-ui.css?v=design2',html)
+                    self.assertIn('/static/precision.css?v=sg1',html)
+                    self.assertIn('/static/precision-ui.css?v=sg2',html)
                     self.assertNotIn('class="workspace-topbar"',html)
                     self.assertNotIn('id="workspace-clock"',html)
                     self.assertNotIn('/static/precision.js',html)
@@ -697,6 +698,26 @@ class PortalTest(unittest.TestCase):
                     self.assertNotIn("Chat &amp; viewers",html)
                     self.assertIn("frame-ancestors 'none'",home.headers["Content-Security-Policy"])
 
+    def public_origin(self):
+        from telegram_payments import config
+        with connect() as db:return config(db)["site"]
+    def test_brand_and_origin_independent_of_request_host(self):
+        from unittest.mock import patch
+        from branding import public_panel_url,validate_origin,BRAND_NAME
+        from telegram_payments import config
+        self.assertEqual(BRAND_NAME,"Service Gaming")
+        with patch.dict(os.environ,{"PUBLIC_PANEL_URL":"https://servicegaming.ir"}):
+            self.assertEqual(public_panel_url("https://old.example.invalid"),"https://servicegaming.ir")
+            with connect() as db:self.assertEqual(config(db)["site"],"https://servicegaming.ir")
+            for host in ("https://servicegaming.ir","https://stream.botgiftshop.ir"):
+                client=app.test_client()
+                page=client.get("/login",base_url=host)
+                self.assertEqual(page.status_code,200)
+                self.assertIn(b"Service Gaming",page.data)
+                self.assertNotIn(b"brand-logo.webp",page.data)
+                for cookie in page.headers.getlist("Set-Cookie"):self.assertNotIn("Domain=",cookie)
+            for value in ("http://example.invalid","https://x.example.invalid/path","https://user@example.invalid","https://example.invalid?x=1"):
+                with self.assertRaises(ValueError):validate_origin(value)
     def test_platform_chat_private_links(self):
         from unittest.mock import patch
         from app import BOX
@@ -720,7 +741,7 @@ class PortalTest(unittest.TestCase):
         for lang in ("fa","en"):
             page=owner.get("/platform-chat?lang="+lang,base_url=self.base)
             self.assertEqual(page.status_code,200)
-            self.assertIn("https://localhost/chat-dock#"+token,page.get_data(as_text=True))
+            self.assertIn(self.public_origin()+"/chat-dock#"+token,page.get_data(as_text=True))
             self.assertIn("no-store",page.headers["Cache-Control"])
         guest=app.test_client()
         self.assertEqual(guest.get("/chat-dock",base_url=self.base).status_code,200)
@@ -742,7 +763,7 @@ class PortalTest(unittest.TestCase):
             page=owner.get("/platform-chat?lang="+lang,base_url=self.base).get_data(as_text=True)
             self.assertIn('data-platform="twitch"',page)
             self.assertIn('data-platform="kick"',page)
-            self.assertIn("https://localhost/chat-dock#"+twitch_token,page)
+            self.assertIn(self.public_origin()+"/chat-dock#"+twitch_token,page)
         with patch("platform_chat.room_snapshot",return_value={"state":"connected","version":"abc","messages":[]}) as room:
             response=guest.post("/api/chat-dock",base_url=self.base,json={"token":twitch_token})
             self.assertEqual(response.json["platform"],"twitch")
@@ -943,8 +964,14 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(self.sign_in("auditcapacity",password).status_code,303)
         for plan,start,end,expected in ((None,None,None,"subscription_required"),("bronze",now-100,now-1,"subscription_required"),("bronze",now-100,now+1000,"waiting")):
             with connect() as db:db.execute("UPDATE users SET plan=?,subscription_start=?,subscription_end=? WHERE id=?",(plan,start,end,uid))
-            data=self.client.get("/api/my-stream/outputs",base_url=self.base).get_json()["destinations"]
+            payload=self.client.get("/api/my-stream/outputs",base_url=self.base).get_json()
+            data=payload["destinations"]
+            self.assertEqual(payload["input_state"],"no_server" if expected=="waiting" else "subscription_required")
             self.assertEqual(data[str(ids[0])]["state"],expected)
+            for lang,label in (("en","Choose server" if expected=="waiting" else "Buy subscription"),("fa","انتخاب سرور" if expected=="waiting" else "خرید اشتراک")):
+                html=self.client.get("/?lang="+lang,base_url=self.base).get_data(as_text=True)
+                self.assertIn('id="dr-next-action"',html)
+                self.assertIn(label,html)
             if expected=="waiting":
                 self.assertEqual(data[str(ids[2])]["state"],"capacity_exceeded")
                 self.assertEqual(data[str(ids[3])]["state"],"disabled")
@@ -961,6 +988,9 @@ class PortalTest(unittest.TestCase):
             self.assertEqual(html.count('class="plan-buy" disabled'),4)
             self.assertTrue(label in html,"missing open order label")
             self.assertTrue(("/card/"+str(oid)) in html,"missing order link")
+            home=self.client.get("/?lang="+lang,base_url=self.base).get_data(as_text=True)
+            self.assertIn('href="/card/'+str(oid)+'" id="dr-next-action"',home)
+            self.assertIn("View open order" if lang=="en" else "مشاهده سفارش باز",home)
         with connect() as db:
             self.assertEqual(db.execute("SELECT status FROM payment_orders WHERE id=?",(oid,)).fetchone()[0],"awaiting")
             self.assertEqual(db.execute("SELECT count(*) FROM cluster_destinations WHERE user_id=?",(uid,)).fetchone()[0],4)

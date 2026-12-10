@@ -36,8 +36,14 @@ def setting(db,key,default=""):
     return r[0] if r else default
 def put(db,key,value):
     db.execute("INSERT INTO tg_settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(key,value))
+from branding import public_panel_url
+import os
+
 def config(db):
-    return {k:setting(db,k) for k in ("bot_name","bot_id","site","card","cardholder","support","enabled","chat_payments")}
+    result={k:setting(db,k) for k in ("bot_name","bot_id","card","cardholder","support","enabled","chat_payments")}
+    result['site']=public_panel_url(setting(db,'site'))
+    result['site_managed']=os.getenv('PUBLIC_PANEL_URL') is not None
+    return result
 def owner_chat(db):
     r=db.execute("SELECT l.telegram_id FROM tg_links l JOIN users u ON u.id=l.user_id WHERE u.role='owner'").fetchone()
     return r[0] if r else None
@@ -288,7 +294,7 @@ def install_telegram(app,connect,box):
         if request.method=="POST":
             token=request.form.get("token","").strip()
             card=request.form.get("card","").strip().replace(" ","")
-            site=request.form.get("site","").strip().rstrip("/")
+            site=public_panel_url() if os.getenv("PUBLIC_PANEL_URL") is not None else request.form.get("site","").strip().rstrip("/")
             support=request.form.get("support","").strip()
             holder=request.form.get("holder","").strip()
             if (card and not re.fullmatch(r"[0-9]{16}",card)) or not re.fullmatch(r"https://[A-Za-z0-9.-]+\.[A-Za-z]{2,63}",site) or (support and not re.fullmatch(r"@[A-Za-z0-9_]{5,32}",support)) or len(holder)>100:abort(400)

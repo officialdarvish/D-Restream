@@ -38,11 +38,29 @@ jobs:
         run: python scripts/test-store-layout.py /tmp/store-layout
       - name: Audit route matrix and keyboard interactions
         run: python scripts/test-audit-ui.py /tmp/store-layout
+      - name: Generate local synthetic HLS media
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/store-layout/qa-media
+          docker run --rm d-restream-qa sh -c 'mkdir -p /tmp/qa-media && ffmpeg -hide_banner -loglevel error -f lavfi -i color=c=blue:s=320x180:r=24 -t 12 -an -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 24 -sc_threshold 0 -f hls -hls_time 1 -hls_list_size 0 -hls_segment_filename /tmp/qa-media/seg%03d.ts /tmp/qa-media/test.m3u8 && tar -C /tmp/qa-media -cf - .' | tar -C /tmp/store-layout/qa-media -xf -
+      - name: Install AVC-capable Chrome for actual HLS playback
+        run: |
+          python -m playwright install chrome
+          google-chrome --version
+          # Pinned official Chrome for Testing, before desktop native HLS became default.
+          # Only local synthetic media is opened in this isolated browser.
+          curl --fail --location --retry 3 --silent --show-error https://storage.googleapis.com/chrome-for-testing-public/140.0.7339.207/linux64/chrome-linux64.zip -o /tmp/qa-cft.zip
+          unzip -q /tmp/qa-cft.zip -d /tmp/qa-cft
+          /tmp/qa-cft/chrome-linux64/chrome --version
+      - name: Verify on-demand HLS playback and reconnection
+        env:
+          QA_MSE_CHROME: /tmp/qa-cft/chrome-linux64/chrome
+        run: python scripts/test-preview.py /tmp/store-layout
       - name: Checkout comparison baseline
         if: startsWith(github.head_ref, 'design/') || startsWith(github.ref, 'refs/heads/design/')
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 71355f9f2ac52c1f92de18bd644ed43166a44562
+          ref: 7103af3b925913580a28a78a3a8aa07b7226643c
           path: design-baseline
           persist-credentials: false
       - name: Render baseline and measure identical cold-cache browser loads

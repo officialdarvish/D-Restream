@@ -33,7 +33,11 @@ from flask import g
 # Werkzeug uses this registry when serving Flask's public static assets.
 mimetypes.add_type("image/webp", ".webp", strict=True)
 mimetypes.add_type("font/woff2", ".woff2", strict=True)
+from branding import BRAND_NAME, public_panel_url
 app = Flask(__name__)
+app.jinja_env.globals['brand_name'] = BRAND_NAME
+# Fail fast for an explicitly invalid deployment setting.
+public_panel_url()
 app.jinja_env.globals['project_version'] = Path(__file__).with_name('VERSION').read_text(encoding='ascii').strip()
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
 PASSWORD = os.environ["PANEL_PASSWORD"]

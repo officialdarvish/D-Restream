@@ -5,8 +5,18 @@ umask 077
 [[ $EUID -eq 0 ]] || { echo "Run as root"; exit 1; }
 cd "$(dirname "$(readlink -f "$0")")/.."
 root=$PWD
-domain=${1:-stream.botgiftshop.ir}
-port=${2:-11936}
+# Preserve the actual ingest host; the public panel origin is not an ingest setting.
+domain=${1:-}
+if [[ -z "$domain" && -f compose.override.yaml ]]; then
+  domain=$(sed -nE 's/^[[:space:]]*PUBLIC_INGEST_URL: "rtmps:\/\/([^:/]+):[0-9]+\/live"$/\1/p' compose.override.yaml | head -n1)
+fi
+if [[ -z "$domain" ]]; then domain=$(cat /etc/d-restream/domain 2>/dev/null || true); fi
+[[ -n "$domain" ]] || { echo "Specify the existing or explicitly approved RTMPS host."; exit 1; }
+existing_port=
+if [[ -f compose.override.yaml ]]; then
+  existing_port=$(sed -nE 's/^[[:space:]]*PUBLIC_INGEST_URL: "rtmps:\/\/[^:/]+:([0-9]+)\/live"$/\1/p' compose.override.yaml | head -n1)
+fi
+port=${2:-${existing_port:-11936}}
 [[ "$domain" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,}$ && "$domain" != *..* ]] || { echo "Invalid domain"; exit 1; }
 [[ "$port" =~ ^[1-9][0-9]{3,4}$ ]] && (( port >= 1024 && port <= 65535 && port != 11935 && port != 18080 )) || { echo "Invalid or reserved port"; exit 1; }
 [[ -f .env && -f runtime/mediamtx.yml ]] || { echo "Run setup first"; exit 1; }

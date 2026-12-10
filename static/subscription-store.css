@@ -22,17 +22,17 @@
 .panel-ui main .premium-plans .plan-platinum{--glow:#c65bff;--tone:#32204d;--edge:#be81f4;--deep:#151125;--metal:#e4bbff}
 .premium-plans .membership-card::before{content:none}
 .panel-ui main .premium-plans .current-plan{outline:none;border-color:var(--metal);box-shadow:inset 0 0 0 1px var(--metal),0 6px 18px #03081655}
-.premium-plans .plan-top{display:grid;grid-template-rows:24px 32px;justify-items:center;align-items:center;gap:4px;min-height:60px;flex:none}
+.premium-plans .plan-top{display:grid;grid-template-rows:20px 32px;justify-items:center;align-items:center;gap:4px;min-height:56px;flex:none}
 .premium-plans .plan-level{color:var(--metal);letter-spacing:1.3px;line-height:24px}
 .premium-plans .current-label{display:flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:116px;max-width:100%;min-height:32px;padding:4px 10px;border:1px solid color-mix(in srgb,var(--edge) 55%,transparent);border-radius:8px;background:#0d1729;color:var(--metal);line-height:1.3;white-space:normal}
 .premium-plans .current-label.is-current{background:color-mix(in srgb,var(--glow) 22%,#141e30);border-color:var(--metal)}
-.premium-plans .membership-art{height:144px;min-height:144px;width:100%;display:grid;place-items:center;margin:0;background:radial-gradient(ellipse at center,color-mix(in srgb,var(--glow) 14%,transparent),transparent 70%);border-radius:12px}
-.premium-plans .membership-art img{width:144px;height:144px;max-width:100%;object-fit:contain;filter:drop-shadow(0 5px 9px color-mix(in srgb,var(--glow) 20%,transparent))}
-.premium-plans .membership-card h2{color:#f7f5fb;line-height:1.5;min-height:60px;margin:0;display:grid;place-items:center;overflow-wrap:anywhere}
-.premium-plans .plan-price{min-height:82px;display:grid;align-content:center;justify-items:center;gap:2px;line-height:1.3;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.premium-plans .membership-art{height:72px;min-height:72px;width:100%;display:grid;place-items:center;margin:0;background:radial-gradient(ellipse at center,color-mix(in srgb,var(--glow) 14%,transparent),transparent 70%);border-radius:12px}
+.premium-plans .membership-art img{width:72px;height:72px;max-width:100%;object-fit:contain;filter:drop-shadow(0 5px 9px color-mix(in srgb,var(--glow) 20%,transparent))}
+.premium-plans .membership-card h2{color:#f7f5fb;line-height:1.5;min-height:42px;margin:0;display:grid;place-items:center;overflow-wrap:anywhere}
+.premium-plans .plan-price{min-height:64px;display:grid;align-content:center;justify-items:center;gap:2px;line-height:1.3;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .premium-plans .plan-price small{margin:0}
 .premium-plans :is(.rank-quota,.rank-bitrate,.plan-output){display:grid;grid-template-columns:36px minmax(0,1fr);align-items:center;gap:10px;min-width:0;text-align:start;padding:10px;border:1px solid color-mix(in srgb,var(--edge) 42%,#34445c);border-radius:12px;background:var(--dr-surface)}
-.premium-plans .rank-quota{min-height:84px}.premium-plans .rank-bitrate,.premium-plans .plan-output{min-height:64px}
+.premium-plans .rank-quota{min-height:64px}.premium-plans .rank-bitrate,.premium-plans .plan-output{min-height:64px}
 .premium-plans :is(.rank-quota,.plan-output) .ui-emblem,.premium-plans .rank-bitrate .rank-infinity{display:grid;place-items:center;width:36px;height:36px;border:1px solid color-mix(in srgb,var(--edge) 55%,transparent);border-radius:10px;background:color-mix(in srgb,var(--glow) 13%,#101a2b);color:var(--metal)}
 .premium-plans .rank-infinity{line-height:1}.premium-plans .ui-emblem .ui-icon{width:19px;height:19px}
 .premium-plans :is(.rank-quota,.plan-output)>div{min-width:0;display:grid;gap:2px}
@@ -61,3 +61,5 @@
 @media(max-width:650px){.package-fields,.package-node-grid{grid-template-columns:1fr}.panel-ui main .premium-store-header{padding:15px}}
 @media(prefers-reduced-motion:reduce){.traffic-plus{transition:none}}
 
+
+.plan-store-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}.plan-store-summary p{margin:4px 0 0}.plan-store-summary .button{margin:0}.plan-comparison{scroll-margin-block-start:16px}.premium-plans .membership-art{background:none}.premium-plans .membership-art img{filter:none}

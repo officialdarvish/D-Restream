@@ -21,14 +21,10 @@ def main():
                     page.evaluate("Promise.all([...document.querySelectorAll('.membership-art img')].map(img=>img.decode()))")
                     errors=page.evaluate("""({lang,tier})=>{
                         const issues=[],q=s=>document.querySelector(s),rect=e=>e.getBoundingClientRect(),css=e=>getComputedStyle(e);
-                        const header=q('.premium-store-header'),active=q('.plan-current'),heading=q('.store-heading');
-                        if(css(header).textAlign!=='start'||css(heading).textAlign!=='start'||css(active).textAlign!=='center')issues.push('header alignment');
-                        for(const el of heading.querySelectorAll('h2,p,.plan-intro-kicker')){
-                            if(css(el).textAlign!=='start')issues.push('heading text alignment');
-                        }
-                        for(const el of active.querySelectorAll('small,strong')){
-                            if(css(el).textAlign!=='center')issues.push('active text alignment');
-                        }
+                        const header=q('.plan-store-summary');
+                        if(!header||!header.querySelector('a[href="#plan-comparison"]')||!q('#plan-comparison'))issues.push('compact header / comparison link');
+                        if(q('.premium-store-header .velocity-hero-icon'))issues.push('old large hero');
+                        if(q('.membership-art img').getBoundingClientRect().height>73)issues.push('oversized rank art');
                         if(/[\u0660-\u0669\u06f0-\u06f9]/.test(document.querySelector('main').innerText))issues.push('non-Latin digits at initial render');
                         if(document.documentElement.dir!==(lang==='fa'?'rtl':'ltr'))issues.push('direction');
                         const cards=[...document.querySelectorAll('.premium-plans .membership-card')];

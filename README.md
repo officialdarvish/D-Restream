@@ -1,4 +1,6 @@
-# D Restream — v0.1.1
+# Service Gaming — v0.1.1
+
+Public brand: Service Gaming. New canonical web origin: `https://servicegaming.ir` (DNS/TLS and production migration not performed). Existing installations must keep their current public URL configured until the migration gates pass. Repository, container, volume and command names are unchanged. See [migration and rollback](docs/SERVICE-GAMING-MIGRATION.md).
 
 Private, self-hosted RTMP multistreaming for authorized broadcasting destinations.
 پنل اختصاصی ری‌استریم؛ یک ورودی OBS و چند خروجی RTMP/RTMPS مستقل.

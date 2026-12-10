@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 import urllib.request
 from node_agent import NoRedirect
 from cluster import domain_ok
+from branding import public_panel_url, validate_origin
 
 FILE=Path("/etc/d-restream-node/node.json")
 def post(endpoint,path,data,token=None):
@@ -24,7 +25,8 @@ def main():
     if action=="enroll":
         if FILE.exists(): raise SystemExit("Existing node credentials; refusing to overwrite.")
         domain=sys.argv[2]
-        endpoint=input("Master HTTPS URL [https://stream.botgiftshop.ir]: ").strip().rstrip("/") or "https://stream.botgiftshop.ir"
+        default=public_panel_url()
+        endpoint=validate_origin(input(f"Master HTTPS URL [{default}] (verify HTTPS first): ").strip() or default)
         country=input("Server location [1=Outside Iran (subscription quota), 2=Iran (metered), default 1]: ").strip() or "1"
         if country not in ("1","2"):raise SystemExit("Invalid location")
         mode="iran" if country=="2" else "foreign"

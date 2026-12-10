@@ -11,11 +11,11 @@
 }
 .panel-ui .layout{grid-template-columns:252px minmax(0,1fr)}
 .panel-ui main{max-width:1800px;width:100%;margin-inline:auto;padding:20px clamp(14px,2vw,28px);min-width:0}
-.panel-ui .sidebar-modern{background:var(--dr-bg);border-inline-end:1px solid #293953;padding:16px 12px;gap:10px}
+.panel-ui .sidebar-modern{background:var(--dr-bg);border-inline-end:1px solid var(--dr-border);padding:16px 12px;gap:10px}
 .panel-ui .sidebar-modern nav a{min-height:44px;border-radius:10px;padding:7px 10px;gap:10px}
 .panel-ui .sidebar-modern nav a.active{background:var(--dr-raised);border-color:#9c79e9;box-shadow:none}
 .panel-ui .sidebar-modern nav a.active .nav-icon{color:#ece2ff;background:#b8a0ff20}
-.panel-ui .sidebar-modern nav a:hover:not(.active){background:#1b2b45;border-color:#354761}
+.panel-ui .sidebar-modern nav a:hover:not(.active){background:var(--dr-raised);border-color:var(--dr-border)}
 .panel-ui .sidebar-modern nav .nav-label{min-width:0}
 .panel-ui main :where(h2,h3,h4){line-height:1.5;overflow-wrap:anywhere}
 .panel-ui main :where(p,small){overflow-wrap:anywhere}
@@ -45,13 +45,13 @@
 
 .panel-ui main label{color:#d2deef;line-height:1.6}
 .panel-ui main :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea){
- min-height:42px;border-radius:9px;border-color:var(--dr-border);background:var(--dr-bg);color:var(--dr-text);
+ min-height:var(--dr-target);border-radius:var(--dr-control);border-color:var(--dr-border);background:var(--dr-bg);color:var(--dr-text);
 }
 .panel-ui main :is(input,select,textarea):focus-visible{border-color:var(--dr-primary,#83c8ff)}
-.panel-ui main :is(button,.button){min-height:40px;border-radius:9px;padding:8px 13px;font-weight:600;line-height:1.45;color:var(--dr-on-primary)}
+.panel-ui main :is(button,.button){min-height:var(--dr-target);border-radius:var(--dr-control);padding:8px 13px;font-weight:var(--weight-semibold);line-height:var(--line-control);color:var(--dr-on-primary)}
 .panel-ui main :is(button,.button):not(.secondary):not(.delete):not(.stop):not(.copy-control):not(.node-select){background:var(--dr-primary);border-color:var(--dr-primary);color:var(--dr-on-primary);box-shadow:none}
 .panel-ui main :is(button,.button).secondary,.panel-ui main .stop{background:var(--dr-raised);border-color:var(--dr-border);color:var(--dr-text)}
-.panel-ui main :is(button,.button).delete{background:#41243b;border-color:#985576;color:#ffd2df}
+.panel-ui main :is(button,.button).delete{background:var(--dr-danger-surface);border-color:#985576;color:var(--dr-error)}
 
 .panel-ui main :is(button,.button):disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
 .panel-ui main .item{border:1px solid var(--dr-border);background:var(--dr-surface);border-radius:10px;padding:12px;gap:8px;margin-block:8px}
@@ -65,12 +65,12 @@
 .panel-ui main .notice.good{border-color:#438d74;background:#163e345c}
 .panel-ui main .notice.bad,.panel-ui main .error{border-color:#a75d77;background:#54263c66}
 .panel-ui main table{width:100%;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
-.panel-ui main :is(th,td){padding:10px 12px;text-align:start;border-bottom:1px solid #35445e80;vertical-align:middle}
+.panel-ui main :is(th,td){padding:10px 12px;text-align:start;border-bottom:1px solid var(--dr-border);vertical-align:middle}
 .panel-ui main th{background:var(--dr-raised);color:var(--dr-text);font-weight:600}
 .panel-ui main tbody tr:hover{background:#a5baff0a}
 .panel-ui main tbody tr:last-child td{border-bottom:0}
 .panel-ui main :is(.table-wrap,.table-scroll,.transaction-table-wrap){overflow-x:auto;max-width:100%;border-radius:10px}
-.panel-ui dialog{max-width:calc(100vw - 32px);border:1px solid #64749b;border-radius:var(--p-radius);background:#17263d;color:var(--p-text);box-shadow:none;padding:20px}
+.panel-ui dialog{max-width:calc(100vw - 32px);border:1px solid var(--dr-border);border-radius:var(--p-radius);background:var(--dr-surface);color:var(--p-text);box-shadow:none;padding:20px}
 .panel-ui dialog::backdrop{background:#050a16b8}
 .panel-ui main :is(.node-empty,.restream-empty){border:1px dashed #455979;border-radius:12px;background:#111e32;padding:20px;text-align:center}
 .panel-ui .precision-dashboard-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-items:stretch;gap:16px;margin:16px 0}

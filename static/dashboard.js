@@ -2,27 +2,32 @@
 const faUI=document.documentElement.lang==="fa"; const local=(fa,en)=>faUI?fa:en;
 const video = document.getElementById("preview");
 const state = document.getElementById("preview-state");
-let player = null, current = null, retryAfter = 0;
+let player = null, current = null, retryAfter = 0, loader=null, epoch=0, lastPreview=null;
+const studio=document.getElementById("dr-studio"),disclosure=document.getElementById("dr-preview-details");
+function reorder(){if(!studio||studio.contains(document.activeElement))return;studio.dataset.layout=studio.dataset.input;const ids=studio.dataset.input==="online"?["dr-studio-preview","dr-studio-outputs","dr-studio-connect"]:["dr-studio-connect","dr-studio-preview","dr-studio-outputs"];if(studio.firstElementChild.id!==ids[0]){const wasPlaying=video&&!video.paused;const fields=ids.map(id=>document.getElementById(id));if(fields.every(Boolean)){const preview=video.closest("section");if(ids[0]==="dr-studio-preview"){studio.append(fields[1],fields[2]);}else{studio.insertBefore(fields[0],preview);studio.append(fields[2]);}if(wasPlaying&&video.paused)video.play().catch(()=>{});}}}
+studio?.addEventListener("focusout",()=>setTimeout(reorder,0));
+function loadHls(){if(window.Hls)return Promise.resolve();if(!loader)loader=new Promise((resolve,reject)=>{const script=document.createElement("script");script.src="/static/hls.min.js?v=1.7.4";script.onload=resolve;script.onerror=()=>{loader=null;script.remove();reject(Error("HLS load"))};document.head.append(script)});return loader}
+disclosure?.addEventListener("toggle",()=>{if(disclosure.open&&lastPreview)attach(lastPreview);else if(!disclosure.open&&current)reset()});
 function reset() {
-  if (player) { player.destroy(); player = null; }
+  epoch++;if (player) { player.destroy(); player = null; }
   video.pause(); video.removeAttribute("src"); video.load(); current = null;
 }
-function attach(url) {
+async function attach(url) {
   if (current === url || Date.now() < retryAfter) return;
   reset();
   if (!url) return;
-  current = url;
-  if (window.Hls && Hls.isSupported()) {
+  current = url;const ticket=epoch;
+  if(!video.canPlayType("application/vnd.apple.mpegurl")&&!window.Hls){try{await loadHls()}catch{if(ticket===epoch){current=null;retryAfter=Date.now()+3000;state.textContent=local("بارگیری پیش‌نمایش ناموفق بود","Preview load failed")}return}if(ticket!==epoch||current!==url||!disclosure?.open)return;}
+  if (video.canPlayType("application/vnd.apple.mpegurl")) {video.src=url;video.play().catch(()=>{});}
+  else if (window.Hls && Hls.isSupported()) {
     player = new Hls({enableWorker:false, liveSyncDurationCount:3, maxBufferLength:12});
     player.on(Hls.Events.ERROR, (_, data) => {
       if (data.fatal) { window.DRestreamIncident?.("preview_error",local("ارتباط پیش‌نمایش قطع شد.","Preview connection failed."));reset(); retryAfter = Date.now()+3000; state.textContent=local("اتصال مجدد پیش‌نمایش…","Reconnecting preview…"); }
     });
     player.loadSource(url); player.attachMedia(video);
     player.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(()=>{}));
-  } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
-    video.src=url; video.play().catch(()=>{});
   } else {
-    if(state) state.textContent=local("مرورگر از HLS پشتیبانی نمی‌کند.","HLS is not supported by this browser.");window.DRestreamIncident?.("preview_error",local("مرورگر از HLS پشتیبانی نمی‌کند.","HLS is not supported by this browser."));
+    current=null;retryAfter=Date.now()+5000;if(state) state.textContent=local("مرورگر از HLS پشتیبانی نمی‌کند.","HLS is not supported by this browser.");window.DRestreamIncident?.("preview_error",local("مرورگر از HLS پشتیبانی نمی‌کند.","HLS is not supported by this browser."));
   }
 }
 if(video)video.addEventListener("playing",()=>window.DRestreamRecovered?.("preview_error"));
@@ -33,7 +38,8 @@ async function tick(signal) {
   try {
     const s=await window.DRestreamPoll.json("/api/status",6000,signal);hadData=true;window.DRestreamRecovered?.("stream_status");
     const live=document.getElementById("live-state");
-    if(live){const input=s.online===true?"online":s.online===false?"offline":"unknown";live.querySelector(".dr-status-label").textContent=input==="online"?local("OBS متصل است","OBS connected"):input==="offline"?local("OBS قطع است","OBS disconnected"):local("وضعیت نامشخص","Status unknown");live.dataset.state=input;const studio=document.getElementById("dr-studio");if(studio){const previous=studio.dataset.input;studio.dataset.input=input;const disclosure=document.getElementById("dr-preview-details");if(disclosure&&input==="online"&&previous!=="online")disclosure.open=true;const ids=input==="online"?["dr-studio-preview","dr-studio-outputs","dr-studio-connect"]:["dr-studio-connect","dr-studio-preview","dr-studio-outputs"];if(studio.firstElementChild.id!==ids[0]&&!studio.contains(document.activeElement))ids.forEach(id=>studio.append(document.getElementById(id)));}}
+    if(live){const input=s.online===true?"online":s.online===false?"offline":"unknown";live.querySelector(".dr-status-label").textContent=input==="online"?local("OBS متصل است","OBS connected"):input==="offline"?local("OBS قطع است","OBS disconnected"):local("وضعیت نامشخص","Status unknown");live.dataset.state=input;if(studio){const previous=studio.dataset.input;studio.dataset.input=input;if(disclosure&&input==="online"&&previous!=="online")disclosure.open=true;if(disclosure&&input==="offline"&&previous==="online"&&!disclosure.contains(document.activeElement))disclosure.open=false;reorder();}}
+
     if(document.getElementById("fps")) document.getElementById("fps").textContent=number(s.fps)+" FPS";
     if(document.getElementById("kbps")) document.getElementById("kbps").textContent=number(s.kbps)+" kbps";
     for (const [id,d] of Object.entries(s.destinations)) {
@@ -52,12 +58,12 @@ async function tick(signal) {
       if(metrics) metrics.textContent=number(d.fps)+" FPS / "+number(d.kbps)+" kbps";
     }
     if(state) state.textContent=s.preview?(Date.now()<retryAfter?local("اتصال مجدد پیش‌نمایش…","Reconnecting preview…"):local("پیش‌نمایش آماده است","Preview ready")):s.online?local("در حال آماده‌سازی تصویر…","Preparing preview…"):local("در انتظار ورودی OBS","Waiting for OBS input");
-    if(video){ if(!s.preview) { if(current) reset(); } else attach(s.preview); }
+    if(video){lastPreview=s.preview||null;if(!lastPreview||!disclosure?.open){if(current)reset()}else attach(lastPreview);}
   } catch(error) {
     if(document.hidden)throw error;const message=window.DRestreamPoll.message(error,hadData);
     window.DRestreamIncident?.("stream_status",message);
     if(state)state.textContent=message;
-    const live=document.getElementById("live-state");if(live){live.querySelector(".dr-status-label").textContent=message;live.dataset.state="error";const studio=document.getElementById("dr-studio");if(studio)studio.dataset.input="error"}
+    const live=document.getElementById("live-state");if(live){live.querySelector(".dr-status-label").textContent=message;live.dataset.state="error";const studio=document.getElementById("dr-studio");if(studio){studio.dataset.input="error";reorder()}}
     document.querySelectorAll("[data-status]").forEach(el=>{el.textContent=message;});
     throw error;
   }
