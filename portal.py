@@ -141,7 +141,10 @@ def install_portal(app, connect, box, password, csrf_secret):
                 sidebar_account=dict(management=False,active=bool(limit),
                     days=math.ceil(max(0,row["subscription_end"]-now)/86400) if limit else 0,
                     limit=limit,plan=PLANS.get(row["plan"]) if limit else None)
-        return dict(sidebar_account=sidebar_account,tr=tr, lang=getattr(g,"lang","fa"), admin=getattr(g,"admin",False),
+        from billing import PLANS
+        def plan_name(value):
+            return PLANS.get(value,{}).get(getattr(g,"lang","fa"),value)
+        return dict(sidebar_account=sidebar_account,plan_name=plan_name,tr=tr, lang=getattr(g,"lang","fa"), admin=getattr(g,"admin",False),
                     nav=(admin_nav+[("stream","◉","اطلاعات ری‌استریم مدیر","Admin restream"),("subscription_admin","◇","مدیریت اشتراک‌ها","Manage subscriptions")]+(owner_extra if g.user["role"]=="owner" else []) if getattr(g,"admin",False) else user_nav), csrf=getattr(g,"csrf",""), display_birth=display_birth, local_digits=local_digits)
 
     @app.before_request

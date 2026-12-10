@@ -117,20 +117,23 @@
    const submitter=e.submitter;
    let data;
    try{data=new FormData(form,submitter)}catch{return;}
-   e.preventDefault();form.dataset.noticeBusy="1";
-   if(submitter)submitter.disabled=true;
+   e.preventDefault();form.dataset.noticeBusy="1";form.setAttribute("aria-busy","true");
+   const controls=Array.from(form.querySelectorAll('button:not([type]),button[type="submit"],input[type="submit"]')).filter(c=>!c.disabled);
+   for(const c of controls)c.disabled=true;
+   form.querySelector(".dr-form-conflict")?.remove();
    try{
      const response=await fetch(url.href,{method:"POST",body:data,headers:{Accept:"application/json"},cache:"no-store"});
      if(response.redirected){location.assign(response.url);return;}
      if(!response.ok){
        const result=await response.json().catch(()=>({}));
        show(result.message||tr("درخواست انجام نشد. صفحه را تازه‌سازی کنید.","Request failed. Refresh the page.")+" ("+response.status+")",result.error||"request:"+response.status,result.action);
+       if(result.error==="traffic_package_conflict"){const detail=document.createElement("p");detail.className="dr-field-error dr-form-conflict";detail.setAttribute("role","alert");detail.textContent=result.message||tr("رکورد تغییر کرده است. پیش از تلاش مجدد صفحه را تازه‌سازی کنید.","This record has changed. Refresh before retrying.");form.append(detail);}
        if(result.error==="platform_chat_invalid"){const field=form.elements.namedItem("url");if(field){inlineFieldError(field,result.message||tr("لینک را بررسی کنید.","Check the URL."));field.focus();}}
        if(result.error==="aparat_server"||result.error==="aparat_key"){const field=form.elements.namedItem(result.error==="aparat_server"?"server":"key");if(field){inlineFieldError(field,result.message||tr("مقدار را بررسی کنید.","Check the value."));field.focus();}}
        return;
      }
      location.assign(location.href);
    }catch{show(tr("پاسخ سرور دریافت نشد. پیش از تلاش دوباره وضعیت عملیات را بررسی کنید.","No server response. Check whether the operation completed before retrying."),"network");}
-   finally{delete form.dataset.noticeBusy;if(submitter)submitter.disabled=false;}
+   finally{delete form.dataset.noticeBusy;form.removeAttribute("aria-busy");for(const c of controls)c.disabled=false;}
  });
 })();

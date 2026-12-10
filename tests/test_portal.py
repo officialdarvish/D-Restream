@@ -962,6 +962,17 @@ class PortalTest(unittest.TestCase):
         with connect() as db:
             self.assertEqual(db.execute("SELECT status FROM payment_orders WHERE id=?",(oid,)).fetchone()[0],"awaiting")
             self.assertEqual(db.execute("SELECT count(*) FROM cluster_destinations WHERE user_id=?",(uid,)).fetchone()[0],4)
+    def test_audit_transaction_query_failure(self):
+        from unittest.mock import patch
+        self.assertEqual(self.sign_in("Darvish",os.environ["PANEL_PASSWORD"]).status_code,303)
+        with patch("telegram_payments.history",side_effect=sqlite3.OperationalError("fixture")):
+            for path in ("/transactions","/admin/billing"):
+                for suffix in ("?lang=en","?lang=en&export=csv"):
+                    response=self.client.get(path+suffix,base_url=self.base)
+                    self.assertEqual(response.status_code,503)
+                    self.assertIn(b"Transaction records could not be loaded",response.data)
+                    self.assertNotIn(b"No transactions.",response.data)
+                    self.assertNotIn("text/csv",response.content_type)
     def test_audit_invalid_transaction_range_and_csv(self):
         from telegram_payments import transaction_filters,transaction_csv
         from datetime import datetime,timezone

@@ -1,5 +1,5 @@
 """Shared web/Telegram payment orders. All monetary values are integer toman."""
-import hashlib,hmac,re,secrets,time,json
+import hashlib,hmac,re,secrets,time,json,sqlite3
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from flask import abort,g,render_template,request,redirect,url_for,make_response,Response
@@ -243,6 +243,7 @@ def weekly_sales(db,start,end):
 def financial_period(db,start,end):
     # Gross sales are recognized once on activation/purchase, not when money is loaded into a wallet.
     row=db.execute("""SELECT
+       COUNT(CASE WHEN kind IN ('subscription','traffic','card_plan','card_traffic') AND amount<0 THEN 1 END) AS sales_records,
        COALESCE(SUM(CASE WHEN kind IN ('subscription','card_plan') AND amount<0 THEN -amount ELSE 0 END),0) AS subscriptions,
        COALESCE(SUM(CASE WHEN kind IN ('traffic','card_traffic') AND amount<0 THEN -amount ELSE 0 END),0) AS traffic,
        COALESCE(SUM(CASE WHEN kind IN ('topup','card_wallet') AND amount>0 THEN amount ELSE 0 END),0) AS topups,
@@ -333,9 +334,14 @@ def install_telegram(app,connect,box):
         current=max(1,min(100000,request.args.get("p",1,type=int)))
         filters=transaction_filters(request.args)
         export=request.args.get("export")=="csv"
-        with connect() as db:rows=[] if filters["invalid_range"] else history(db,None if g.admin else g.user["id"],current,filters=filters,export=export)
-        if export and not filters["invalid_range"]:return transaction_csv(rows)
-        return render_template("transactions.html",page="transactions",rows=rows[:50],stamp=stamp,current=current,more=len(rows)>50,filters=filters)
+        transaction_error=False
+        try:
+            with connect() as db:rows=[] if filters["invalid_range"] else history(db,None if g.admin else g.user["id"],current,filters=filters,export=export)
+        except sqlite3.Error:
+            rows=[]
+            transaction_error=True
+        if export and not filters["invalid_range"] and not transaction_error:return transaction_csv(rows)
+        return render_template("transactions.html",page="transactions",rows=rows[:50],stamp=stamp,current=current,more=len(rows)>50,filters=filters,transaction_error=transaction_error),503 if transaction_error else 200
     @app.get("/admin/users")
     def user_directory():
         owner()

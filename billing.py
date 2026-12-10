@@ -302,12 +302,17 @@ def install_billing(app,connect):
         start=end-PERIOD
         filters=transaction_filters(request.args)
         export=request.args.get("export")=="csv"
+        transaction_error=False
         with connect() as db:
             report=financial_period(db,start,end)
             weeks=weekly_sales(db,start,end)
-            rows=[] if filters["invalid_range"] else history(db,None,current,start,end,filters=filters,export=export)
-        if export and not filters["invalid_range"]:return transaction_csv(rows)
-        return render_template("billing_admin.html",page="billing_admin",rows=rows[:50],stamp=stamp,current=current,more=len(rows)>50,period=period,start=start,end=end,report=report,weeks=weeks,filters=filters)
+            try:
+                rows=[] if filters["invalid_range"] else history(db,None,current,start,end,filters=filters,export=export)
+            except sqlite3.Error:
+                rows=[]
+                transaction_error=True
+        if export and not filters["invalid_range"] and not transaction_error:return transaction_csv(rows)
+        return render_template("billing_admin.html",page="billing_admin",rows=rows[:50],stamp=stamp,current=current,more=len(rows)>50,period=period,start=start,end=end,report=report,weeks=weeks,filters=filters,transaction_error=transaction_error),503 if transaction_error else 200
 
 def traffic_ready(db):
     return any(p['ready'] for p in traffic_packages(db))
