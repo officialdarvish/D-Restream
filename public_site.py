@@ -1,7 +1,7 @@
 """Persian, server-rendered public site. Streaming and existing orders remain separate."""
 from flask import abort, g, redirect, render_template, request, url_for, Response, current_app
 from billing import catalog, PERIOD, PLANS, entitlement, plan_quote
-from domain_state import public_origin
+from domain_state import public_origin,former_web_hosts
 from site_content import content_db, read_article, save_article, IMAGES, dates, valid_slug, media_key, image_info
 from xml.etree import ElementTree as ET
 
@@ -28,7 +28,11 @@ def selected_plan():
     return value if value in PLANS else None
 
 def public_root():
-    return request.path=="/" and request.host.lower() in (site_host(),"www."+site_host())
+    if request.path!="/":return False
+    host=request.host.lower()
+    if host in (site_host(),"www."+site_host()):return True
+    with current_app.extensions["site_connect"]() as db:old=former_web_hosts(db)
+    return host in old or (host.startswith("www.") and host[4:] in old)
 
 def is_public_indexable(response):
     return response.status_code==200 and bool(getattr(g,"site_indexable",False))
@@ -40,6 +44,8 @@ def canonical_host():
 
 def page(template,title,description,*,index=True,**values):
     g.site_indexable=index
+    if index and template!="article":
+        values["page_schema"]={"@context":"https://schema.org","@type":"WebSite" if template=="home" else "CollectionPage" if template=="blog" else "WebPage","name":title,"description":description,"url":site_origin()+request.path,"inLanguage":"fa"}
     return render_template("site/"+template+".html",site_title=title,site_description=description,
                            canonical=site_origin()+request.path,site_index=index,**values)
 

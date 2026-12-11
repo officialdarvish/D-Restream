@@ -36,6 +36,7 @@ class DomainReviewTests(unittest.TestCase):
         r=t.client.post(path,base_url=t.base,data=payload)
         self.assertEqual(r.status_code,200)
         self.assertIn("next.example.com",r.get_data(as_text=True))
+        self.assertEqual(t.client.post(path,base_url=t.base,data={**payload,"action":"apply","digest":"fake","confirm":"yes"}).status_code,409)
         self.assertEqual(t.client.post(path,base_url=t.base,data={**payload,"web":"http://example.com"}).status_code,400)
         both={**payload,"mode":"both"}
         for row in before:

@@ -26,6 +26,14 @@ class PublicSiteTests(unittest.TestCase):
             self.assertIn('rel="canonical" href="'+self.base+path+'"',r.get_data(as_text=True))
             self.assertEqual(self.client.get(path,base_url="https://stream.botgiftshop.ir").location,self.base+path)
         self.assertEqual(self.client.get("/missing-public-page",base_url=self.base).status_code,404)
+        self.assertEqual(self.client.get("/",base_url="https://www.servicegaming.ir").location,self.base+"/")
+        for path in ("/","/features/","/guide/","/plans/","/blog/"):
+            r=self.client.get(path,base_url=self.base)
+            self.assertEqual(r.status_code,200)
+            html=r.get_data(as_text=True)
+            self.assertIn("application/ld+json",html)
+            self.assertIn("og:title",html)
+            self.assertNotIn("noindex",html)
     def test_plans_and_unapproved_trust(self):
         r=self.client.get("/plans/",base_url=self.base)
         self.assertEqual(r.status_code,200)

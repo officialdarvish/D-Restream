@@ -19,6 +19,14 @@ def snapshot(db):
 def public_origin(db):
     current=active(db)
     return current[1]["web"] if current else DEFAULT_PUBLIC_PANEL_URL
+def former_web_hosts(db):
+    if not active(db):return set()
+    hosts=set()
+    for r in db.execute("SELECT before_state,after_state FROM domain_history"):
+        for value in r:
+            hosts.add(json.loads(value)["web"].split("://",1)[1])
+    return hosts
+
 def links_origin(db,legacy=""):
     current=active(db)
     return current[1]["links"] if current else public_panel_url(legacy)

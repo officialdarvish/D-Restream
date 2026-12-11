@@ -1,5 +1,6 @@
 """Owner-only, gated migration review. No DNS probes, writes or secret access."""
-import os
+import os,json
+from datetime import datetime,timezone
 from urllib.parse import urlsplit
 from flask import abort, g, render_template, request, make_response, redirect, url_for
 from branding import public_panel_url, validate_origin
@@ -58,7 +59,7 @@ def install_domain_review(app, connect):
                         return redirect(url_for("domain_review"),303)
                 except PermissionError:error=True;status=409
                 except (ValueError,TypeError):error=True;status=400
-            history=db.execute("SELECT revision,actor,created,kind,before_state,after_state FROM domain_history ORDER BY revision DESC LIMIT 20").fetchall()
+            history=[dict(revision=h["revision"],actor=h["actor"],kind=h["kind"],stamp=datetime.fromtimestamp(h["created"],timezone.utc).isoformat(timespec="seconds"),before=json.loads(h["before_state"]),after=json.loads(h["after_state"])) for h in db.execute("SELECT revision,actor,created,kind,before_state,after_state FROM domain_history ORDER BY revision DESC LIMIT 20")]
         proposed_web=p["after"]["web"] if p else state["web"]
         proposed_nodes={n["id"]:node_url(p["after"]["aliases"].get(str(n["id"]),{}).get("host",n["domain"]),n["port"]) for n in nodes} if p else {}
         ready=bool(p and not error and p["before"]!=p["after"] and readiness(p))
