@@ -13,3 +13,5 @@ PNGها از بسته پیوست Service-Gaming-Official-Transparent-PNGs.zip ا
 - TeleLive: https://telelivee.ir/icon/telelive-wordmark-en.png
 
 CI دو بخش مستقل: Full regression و Signal home before-after. تصاویر مرورگر و Lighthouse محلی در artifact؛ امتیاز سایت زنده یا CWV میدانی نیست. نصب VPS خارج از درخواست. علت job publish قبلی باید با لاگ یا اطلاعات GitHub اثبات شود؛ در زمان بررسی لاگ 404 و steps خالی بود.
+
+کارت پلن در صفحه مستقل پلن‌ها H2 و زیر بخش پلن‌ها در صفحه اصلی H3 است. آزمون مرورگر سلسله مراتب تیترها را بدون پرش بررسی می‌کند.

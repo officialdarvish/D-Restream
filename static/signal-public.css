@@ -62,7 +62,7 @@
 .public-site .site-toc a{display:inline-flex;align-items:center;min-height:44px}
 .public-site .site-reading h2[id]{scroll-margin-block-start:16px}
 .public-site .site-plan .dr-action{text-align:center}
-.public-site .site-plan h3{margin-block:0}
+.public-site .site-plan :is(h2,h3){margin-block:0;font-size:var(--type-h3)}
 @media(max-width:1024px){
   .site-header-inner{grid-template-columns:minmax(0,1fr) auto 44px;gap:8px;padding-block:10px}
   .site-desktop-nav{display:none}

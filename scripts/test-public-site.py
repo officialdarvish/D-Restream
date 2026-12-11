@@ -40,6 +40,8 @@ def main():
                 page.wait_for_timeout(600)
                 measured=page.evaluate("""()=>{const nav=performance.getEntriesByType('navigation')[0],r=performance.getEntriesByType('resource');return {overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,h1:document.querySelectorAll('h1').length,requests:r.length+1,encoded_bytes:nav.encodedBodySize+r.reduce((s,x)=>s+x.encodedBodySize,0),js_requests:r.filter(x=>new URL(x.name).pathname.endsWith('.js')).length,lcp_ms:window.qaMetrics.lcp,cls:window.qaMetrics.cls}}""")
                 assert measured["overflow"]<=1 and measured["h1"]==1,(item,width,measured)
+                levels=page.locator("main :is(h1,h2,h3,h4,h5,h6)").evaluate_all("els=>els.map(e=>Number(e.tagName.slice(1)))")
+                assert levels and levels[0]==1 and all(b<=a+1 for a,b in zip(levels,levels[1:])),(item,width,levels)
                 assert measured["js_requests"]==(0 if item["name"]=="not-found" else 1),(item,width,measured)
                 assert page.evaluate("performance.getEntriesByType('resource').filter(e=>new URL(e.name).pathname.endsWith('.js')).every(e=>new URL(e.name).pathname==='/static/site-nav.js')")
                 assert measured["lcp_ms"] is not None,(item,width,measured)
