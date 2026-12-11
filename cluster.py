@@ -12,6 +12,13 @@ LOAD_LIMIT=80
 LEASE=1800
 CUSTOMER_PLATFORMS={"aparat":"Aparat","kick":"Kick","youtube":"YouTube","telelive":"TeleLive","twitch":"Twitch"}
 
+def customer_input_state(limit,node,active,now):
+    """Use the same observed input state for the dashboard's initial render and polling."""
+    if not limit:return "subscription_required"
+    if not node:return "no_server"
+    if not node["last_seen"] or now-node["last_seen"]>=20 or not node["relay_ready"] or node["maintenance"]:return "unknown"
+    return "online" if active else "offline"
+
 def digest(s):
     return hashlib.sha256(s.encode()).hexdigest()
 
@@ -325,7 +332,7 @@ def install_cluster(app, connect, box):
                 blocked='subscription_required' if not limit else 'capacity_exceeded' if item['state']!='disabled' and id not in allowed else None
                 if blocked:item.update(state=blocked,fps=None,kbps=None,error=None)
             lease=db.execute("SELECT active FROM cluster_streams WHERE user_id=? AND expires>?",(uid,now)).fetchone()
-            input_state="subscription_required" if not limit else "no_server" if not node else "unknown" if not node["last_seen"] or now-node["last_seen"]>=20 or not node["relay_ready"] or node["maintenance"] else "online" if lease and lease["active"] else "offline"
+            input_state=customer_input_state(limit,node,lease and lease["active"],now)
             pending=db.execute("SELECT id FROM payment_orders WHERE user_id=? AND kind='plan' AND status IN ('awaiting','pending') ORDER BY id LIMIT 1",(uid,)).fetchone()
             configured=db.execute("SELECT count(*) FROM cluster_destinations WHERE user_id=?",(uid,)).fetchone()[0]
             return jsonify(input_state=input_state,destinations=health,quota=quota,quota_exhausted=bool(limit and not remaining),node_remaining=remaining,pending_order=pending["id"] if pending else None,outputs_limit=limit,outputs_configured=configured)

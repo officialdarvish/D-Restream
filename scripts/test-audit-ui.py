@@ -84,6 +84,8 @@ def main():
             page.goto(origin+"/"+find("user",lang,"/"))
             page.locator("#overview-updated").wait_for()
             page.wait_for_function("document.querySelector('#overview-updated').textContent.includes("+json.dumps("No data has been received" if lang=="en" else "هنوز داده‌ای دریافت نشده است")+")")
+            page.goto(origin+"/"+find("admin",lang,"/"))
+            assert page.locator("#overview-live .dr-action").evaluate("(e)=>!!(e.compareDocumentPosition(document.querySelector('#overview-preview-details'))&Node.DOCUMENT_POSITION_FOLLOWING)")
             page.goto(origin+f"/brand-user-destinations-{lang}.html")
             button=page.locator("form[data-review] button.delete").first
             button.click()

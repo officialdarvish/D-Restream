@@ -378,7 +378,9 @@ def install_portal(app, connect, box, password, csrf_secret):
                 FROM cluster_streams s JOIN nodes n ON n.id=s.node_id
                 WHERE s.user_id=? AND s.expires>?""",(g.user["id"],int(time.time()))).fetchone()
             account=account_summary(db)
-            return render_template("portal.html",page="home",account=account,dash_outputs=outputs,dash_assignment=assignment if account["limit"] else None)
+            from cluster import customer_input_state
+            input_state=customer_input_state(account["limit"],assignment,assignment and assignment["active"],int(time.time()))
+            return render_template("portal.html",page="home",account=account,dash_outputs=outputs,dash_assignment=assignment if account["limit"] else None,dash_input_state=input_state)
     @app.get("/api/media-usage")
     def media_usage():
         from traffic_stats import report, ADMIN_SCOPE
