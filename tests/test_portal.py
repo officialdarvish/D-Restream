@@ -105,9 +105,9 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('id="auth-login-template"',full)
                     self.assertIn('id="auth-register-template"',full)
                     html=full.split('<template id="auth-login-template">',1)[0]+full.split("</template>",2)[-1]
-                    self.assertIn('class="auth-motion-art"',html)
-                    self.assertIn('class="auth-motion-art auth-motion-compact"',html)
-                    self.assertIn('viewBox="0 0 360 374"',html)
+                    self.assertIn('class="signal-art"',html)
+                    self.assertIn('viewBox="0 0 642 405"',html)
+                    self.assertIn('/legal/contact/',html)
                     self.assertIn('portal.css?v=sg1',html)
                     self.assertIn('v'+app.jinja_env.globals['project_version'],html)
                     self.assertIn('auth.js?v=audit1',html)
@@ -127,10 +127,9 @@ class PortalTest(unittest.TestCase):
                     else:
                         self.assertNotIn('id="password-strength"',html)
                         self.assertNotIn('name="birth_year"',html)
-                    self.assertEqual(html.count('class="packet out"'),6)
-                    for label in ("OBS Studio","Service Gaming","YouTube","Kick","Twitch"):
+                    for label in ("OBS","Service Gaming","YouTube","Kick","Aparat"):
                         self.assertIn(label,html)
-                    self.assertIn('letter-spacing="'+spacing+'"',html)
+                    self.assertNotIn('class="packet out"',html)
                     self.assertIsNotNone(self.client.get_cookie("dr_guest"))
     def test_media_usage_isolation_and_dashboard(self):
         import time

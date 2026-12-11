@@ -28,7 +28,7 @@
 /* Public components use the same panel tokens and type scale, no panel CSS/JS. */
 .public-site{margin:0;background:var(--dr-bg);color:var(--dr-text);min-height:100vh;overflow-wrap:anywhere}
 .public-site *{box-sizing:border-box}
-.public-site a{color:var(--dr-primary);text-underline-offset:4px}
+.public-site a{color:var(--dr-link);text-underline-offset:4px}
 .public-site :is(a,button,input,textarea,select,summary):focus-visible{outline:var(--dr-focus);outline-offset:3px}
 .public-site h1{font-size:clamp(28px,4vw,48px);line-height:1.55;margin:0 0 var(--dr-space)}
 .public-site h2{font-size:var(--type-h2);margin:0 0 var(--dr-space)}

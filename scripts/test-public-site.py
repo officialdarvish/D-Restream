@@ -43,7 +43,7 @@ def main():
                 assert measured["js_requests"]==0,(item,width,measured)
                 assert measured["lcp_ms"] is not None,(item,width,measured)
                 assert measured["cls"]<=0.1,(item,width,measured,page.evaluate("window.qaMetrics.shifts"))
-                assert page.evaluate("""()=>{const lum=s=>{const x=s.trim().replace('#','');const v=[0,2,4].map(i=>parseInt(x.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return v[0]*.2126+v[1]*.7152+v[2]*.0722};const c=getComputedStyle(document.documentElement);return [['--dr-text','--dr-bg'],['--dr-muted','--dr-surface'],['--dr-on-primary','--dr-primary'],['--dr-primary','--dr-raised']].every(([a,b])=>{const x=lum(c.getPropertyValue(a)),y=lum(c.getPropertyValue(b));return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)>=4.5})}"""),"token contrast"
+                assert page.evaluate("""()=>{const lum=s=>{const x=s.trim().replace('#','');const v=[0,2,4].map(i=>parseInt(x.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return v[0]*.2126+v[1]*.7152+v[2]*.0722};const c=getComputedStyle(document.documentElement);return [['--dr-text','--dr-bg'],['--dr-muted','--dr-surface'],['--dr-on-primary','--dr-primary'],['--dr-link','--dr-raised']].every(([a,b])=>{const x=lum(c.getPropertyValue(a)),y=lum(c.getPropertyValue(b));return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)>=4.5})}"""),"token contrast"
                 rows.append(dict(page=item["name"],width=width,**measured))
                 if width in (390,1440):
                     page.screenshot(path=str(out/f'{item["name"]}-{width}.png'),full_page=True,animations="disabled")
