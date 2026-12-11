@@ -134,7 +134,9 @@ class PublicSiteTests(unittest.TestCase):
             self.assertNotIn('/static/site-guide/chat.webp',page)
         for mark in ("aparat-official.svg","kick-official.svg"):
             self.assertIn("/static/platforms/public/"+mark,features)
-        self.assertNotIn("/static/platforms/youtube.png",features)
+        self.assertIn("/static/platforms/youtube.png",features)
+        self.assertIn("/static/platforms/telelive.png",features)
+        self.assertNotIn("/static/platforms/twitch.svg",features)
 
     def test_selected_plan_login(self):
         import secrets,time
@@ -272,7 +274,7 @@ class PublicSiteTests(unittest.TestCase):
         self.assertEqual(guide.status_code,200)
         for name in ("obs","destinations","chat"):
             path="/static/site-guide/"+name+".webp"
-            self.assertIn(path,guide.get_data(as_text=True))
+            self.assertNotIn(path,guide.get_data(as_text=True))
             self.assertEqual(self.client.get(path,base_url=self.base).mimetype,"image/webp")
         with patch("app.init_content",side_effect=sqlite3.OperationalError("fixture")):
             init_db()
