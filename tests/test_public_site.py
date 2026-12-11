@@ -12,6 +12,11 @@ class PublicSiteTests(unittest.TestCase):
         html=r.get_data(as_text=True)
         self.assertIn("یک بار پخش کن.",html)
         self.assertIn("چند جا دیده شو.",html)
+        self.assertIn("پخش هم‌زمان استریم",html)
+        self.assertIn("/static/signal-public.css?v=sg1",html)
+        self.assertNotIn("/static/signal-ui.css",html)
+        for key in ("bronze","silver","gold","platinum"):
+            self.assertIn("/purchase/"+key+"/",html)
         self.assertIn('rel="canonical" href="https://servicegaming.ir/"',html)
         self.assertNotIn("X-Robots-Tag",r.headers)
         for script in ("dashboard.js","overview.js","hls.min.js","notices.js","portal.css"):
@@ -195,6 +200,7 @@ class PublicSiteTests(unittest.TestCase):
         self.assertIn("noindex",r.headers["X-Robots-Tag"])
         self.assertEqual(self.client.get("/",base_url=self.base).status_code,200)
         self.assertEqual(self.client.get("/dashboard",base_url=self.base).status_code,200)
+        self.assertIn('href="/subscriptions"',r.get_data(as_text=True))
         with connect() as db:self.assertEqual(db.execute("SELECT count(*) FROM payment_orders").fetchone()[0],count)
     def test_registration_preserves_plan(self):
         import secrets
