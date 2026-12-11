@@ -1,4 +1,4 @@
-name: One-time public live content observation
+name: Public sale and article observation (read only)
 on:
   push:
     branches: ['qa/live-public-observation']
@@ -7,52 +7,31 @@ permissions:
 jobs:
   observe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 3
     steps:
-      - name: Inspect public sitemap, article and trust metadata without authentication
+      - name: Check public content without account or writes
         run: |
-          mkdir -p /tmp/sg-live-content
-          python - <<'PY' | tee /tmp/sg-live-content/seo.txt
+          python - <<'PY'
           from urllib.request import urlopen,Request
           from urllib.error import HTTPError,URLError
-          from urllib.parse import urlsplit
           from html.parser import HTMLParser
-          from xml.etree import ElementTree as ET
-          import json
-          base="https://servicegaming.ir"
           class Meta(HTMLParser):
-              def __init__(self):super().__init__();self.h1=0;self.robots=[];self.canonical=[];self.og=[];self.links=[];self.schema=0
+              def __init__(self):super().__init__();self.h1=False;self.headings=[];self.text=[]
               def handle_starttag(self,tag,attrs):
-                  a=dict(attrs)
-                  if tag=="h1":self.h1+=1
-                  if tag=="meta" and a.get("name")=="robots":self.robots.append(a.get("content",""))
-                  if tag=="meta" and a.get("property","").startswith("og:"):self.og.append(a["property"])
-                  if tag=="link" and a.get("rel")=="canonical":self.canonical.append(a.get("href",""))
-                  if tag=="a":self.links.append(a.get("href",""))
-                  if tag=="script" and a.get("type")=="application/ld+json":self.schema+=1
-          def fetch(url):
-              try:r=urlopen(Request(url,headers={"User-Agent":"Service-Gaming-public-review"}),timeout=10)
-              except HTTPError as e:r=e
-              with r:return r.status,r.geturl(),r.headers.get("X-Robots-Tag",""),r.read(2*1024*1024)
-          try:
-              status,final,robots,raw=fetch(base+"/sitemap.xml")
-              print("SITEMAP",status,final)
-              urls=[e.text for e in ET.fromstring(raw).iter("{http://www.sitemaps.org/schemas/sitemap/0.9}loc")] if status==200 else []
-              print("SITEMAP URL COUNT",len(urls))
-              for url in urls:
-                  if urlsplit(url).scheme!="https" or urlsplit(url).netloc!="servicegaming.ir":
-                      print("NONCANONICAL URL IN SITEMAP");continue
-                  s,u,x,b=fetch(url);m=Meta();m.feed(b.decode("utf-8","replace"))
-                  print("SITEMAP ITEM",json.dumps(dict(url=url,status=s,final=u,robots=x,meta_robots=m.robots,canonical=m.canonical,h1=m.h1,og=m.og,schema=m.schema)))
-              for p in ("/blog/","/blog/obs-multistream/","/legal/contact/","/legal/about/","/legal/terms/","/legal/privacy/","/legal/refund/","/legal/complaints/","/not-found-public-check-20261211"):
-                  s,u,x,b=fetch(base+p);html=b.decode("utf-8","replace");m=Meta();m.feed(html)
-                  print("PUBLIC CONTENT",json.dumps(dict(path=p,status=s,final=u,robots=x,meta_robots=m.robots,h1=m.h1,canonical=m.canonical,obs_article_link=any("/blog/obs-multistream/" in l for l in m.links),home_action="بازگشت به صفحهٔ اصلی" in html),ensure_ascii=False))
-          except (URLError,ValueError,ET.ParseError) as e:
-              print("LIVE CONTENT CHECK UNAVAILABLE",type(e).__name__)
+                  if tag=="h1":self.h1=True
+              def handle_endtag(self,tag):
+                  if tag=="h1":self.h1=False
+              def handle_data(self,data):
+                  if self.h1:self.headings.append(data)
+                  self.text.append(data)
+          for path in ("/plans/","/blog/obs-multistream/","/legal/contact/"):
+              try:
+                  try:r=urlopen(Request("https://servicegaming.ir"+path,headers={"User-Agent":"Service-Gaming-editorial-review"}),timeout=10)
+                  except HTTPError as e:r=e
+                  with r:
+                      m=Meta();m.feed(r.read(2*1024*1024).decode("utf-8","replace"))
+                      body=" ".join(m.text)
+                      print("PUBLIC",path,r.status,"H1"," ".join(m.headings),"ROBOTS",r.headers.get("X-Robots-Tag",""))
+                      if path=="/plans/":print("SALE_DISABLED_NOTICE","خرید عمومی" in body and "هنوز فعال نیست" in body and "ملت" in body)
+              except URLError as e:print("UNAVAILABLE",path,type(e).__name__)
           PY
-      - name: Upload public report
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: public-live-content
-          path: /tmp/sg-live-content
