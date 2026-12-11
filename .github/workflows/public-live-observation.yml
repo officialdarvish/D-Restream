@@ -1,4 +1,4 @@
-name: OBS article and public readiness observation (read only)
+name: OBS article and public readiness observation after GitHub merge (read only)
 on:
   push:
     branches: ['qa/live-public-observation']
@@ -65,7 +65,7 @@ jobs:
                   print(json.dumps({"resolver":name,"dns_status":d.get("Status"),"google_verification_txt_present":present}))
               except Exception as e:print(json.dumps({"resolver":name,"error":type(e).__name__}))
           PY
-      - name: Capture current live article before any installation
+      - name: Capture current live article after GitHub merge (no installation)
         run: |
           python - <<'PY'
           from playwright.sync_api import sync_playwright
