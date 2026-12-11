@@ -323,7 +323,7 @@ class PortalTest(unittest.TestCase):
                         self.assertIn('class="dr-page-header"',page_html)
                         self.assertIn('id="menu"',page_html)
                         self.assertIn('/static/precision.css?v=sg1',page_html)
-                        self.assertIn('/static/precision-ui.css?v=sg2',page_html)
+                        self.assertIn('/static/precision-ui.css?v=audit2',page_html)
                         self.assertIn('id="desktop-sidebar-toggle"',page_html)
             if username!="Darvish":
                 self.assertEqual(self.client.get("/admin/site/articles",base_url=self.base).status_code,403)
@@ -466,7 +466,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('id="panel-sidebar"',html)
                     self.assertIn('class="sidebar-profile"',html)
                     self.assertIn('/static/precision.css?v=sg1',html)
-                    self.assertIn('/static/precision-ui.css?v=sg2',html)
+                    self.assertIn('/static/precision-ui.css?v=audit2',html)
                     self.assertNotIn('class="workspace-topbar"',html)
                     self.assertNotIn('id="workspace-clock"',html)
                     self.assertNotIn('/static/precision.js',html)

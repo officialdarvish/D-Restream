@@ -40,6 +40,7 @@ def main():
         return c
     customer=signin(username,password)
     record(customer,"purchase","/purchase/gold/")
+    record(guest,"guest-plan","/purchase/gold/")
     # Capture actual UI using a disposable account, synthetic node and redacted key.
     from app import BOX
     from portal import digest

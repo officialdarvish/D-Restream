@@ -54,11 +54,17 @@ def main():
                 if item["name"] in ("home","plans"):
                     if width<=1024:
                         menu=page.locator(".site-mobile-nav summary")
-                        menu.focus();page.keyboard.press("Enter")
-                        assert menu.evaluate("(e)=>e.parentElement.open")
-                        page.keyboard.press("Tab")
-                        assert page.evaluate("document.activeElement.closest(\".site-mobile-nav\") !== null")
-                        menu.focus();page.keyboard.press("Enter")
+                        for key in ("Enter","Space"):
+                            menu.focus();page.keyboard.press(key)
+                            assert menu.evaluate("(e)=>e.parentElement.open")
+                            page.wait_for_function("document.querySelector('.site-mobile-nav summary').getAttribute('aria-expanded')==='true'")
+                            page.keyboard.press("Tab")
+                            assert page.evaluate("document.activeElement.closest('.site-mobile-nav nav') !== null")
+                            page.keyboard.press("Escape")
+                            assert not menu.evaluate("(e)=>e.parentElement.open")
+                            assert menu.evaluate("(e)=>document.activeElement===e")
+                            page.keyboard.press("Tab")
+                            assert page.evaluate("!document.activeElement.closest('.site-mobile-nav nav')")
                     if item["name"]=="home":
                         summary=page.locator(".site-faq summary").first
                         summary.focus();page.keyboard.press("Enter")
@@ -164,6 +170,21 @@ def main():
                 pg.evaluate("window.fixtureBack()")
                 assert pg.locator('[data-panel="home"]').is_visible()
                 assert pg.locator("#mini-plan dd bdi").last.inner_text()=="0 / 2"
+                pg.locator('[data-go="usage"]').click()
+                assert pg.evaluate("document.activeElement.matches('[data-panel=usage] h2')")
+                pg.locator('[data-volume="packages"]').click()
+                pg.locator("#mini-retry").click()
+                pg.wait_for_function("!document.querySelector('#mini-overview').hasAttribute('aria-busy')")
+                assert pg.locator('[data-volume-panel="packages"]').is_visible()
+                pg.locator('[data-volume="usage"]').click()
+                pg.evaluate("window.scrollTo(0,800)")
+                before=pg.evaluate("window.scrollY")
+                pg.evaluate("document.querySelector('#mini-retry').focus({preventScroll:true})")
+                pg.evaluate("document.querySelector('#mini-retry').click()")
+                pg.wait_for_function("!document.querySelector('#mini-overview').hasAttribute('aria-busy')")
+                assert abs(pg.evaluate("window.scrollY")-before)<=2,(width,before,pg.evaluate("window.scrollY"))
+                assert pg.evaluate("document.activeElement.id")== "mini-retry"
+                assert pg.locator('[data-view="usage"]').get_attribute("aria-current")=="page"
                 pg.route("**/api/telegram/miniapp/overview",lambda r:r.fulfill(status=503,json={"error":"unavailable"}))
                 pg.locator("#mini-retry").click()
                 pg.wait_for_function("document.querySelector('#mini-status').textContent.includes('موقتاً')")

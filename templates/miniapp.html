@@ -13,8 +13,7 @@
 <link rel="stylesheet" href="/static/signal-ui.css?v=audit2"></head>
 <body><main class="sg-mini">
   <header class="mini-header"><img width="40" height="40" src="{{ url_for('static',filename='service-gaming-mark.svg') }}" alt=""><div><p>Service Gaming</p><h1>فضای کار تلگرام</h1></div></header>
-  <div class="mini-status-row"><p id="mini-status" role="status" aria-live="polite">در حال بررسی اتصال حساب…</p><button id="mini-retry" type="button" hidden>تلاش دوباره</button></div>
-  <p id="mini-last-received" class="mini-muted" aria-live="polite"></p>
+  <div class="mini-status-row"><div class="mini-status-copy"><p id="mini-status" role="status" aria-live="polite">در حال بررسی اتصال حساب…</p><p id="mini-last-received" class="mini-muted"></p></div><button id="mini-retry" type="button" hidden>تلاش دوباره</button></div>
   <noscript><p>برای مشاهده حساب، مینی‌اپ را در تلگرام باز کنید.</p></noscript>
   <section id="mini-overview" hidden aria-label="حساب و سرویس">
     <nav class="mini-nav mini-islands" aria-label="بخش‌های مینی‌اپ">

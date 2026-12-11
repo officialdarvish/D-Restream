@@ -122,6 +122,17 @@ def main():
                 assert page.locator("#signal-route-map").get_attribute("data-input")==input_state
                 assert page.locator(".dr-mobile-shortcuts").evaluate("(e)=>e.getBoundingClientRect().bottom<=window.innerHeight+1")
                 page.unroute("**/api/my-stream/outputs")
+            transitions={"input_state":"subscription_required","pending_order":None,"outputs_limit":0,"outputs_configured":3,"destinations":{},"quota":{"total":0,"used":0,"remaining":0}}
+            page.route("**/api/my-stream/outputs",lambda r:r.fulfill(json=transitions))
+            page.goto(origin+"/"+find("user",lang,"/"))
+            for state,order,href in (("subscription_required",None,"/subscriptions"),("online",None,"/my-stream"),("offline",None,"/guide/"),("online",91,"/card/91"),("no_server",None,"/servers"),("unknown",None,"/my-stream"),("subscription_required",None,"/subscriptions"),("online",None,"/my-stream")):
+                transitions.update(input_state=state,pending_order=order,outputs_limit=0 if state=="subscription_required" else 4)
+                page.wait_for_function("document.querySelector('#dr-next-action').getAttribute('href') === "+json.dumps(href),timeout=20000)
+                page.wait_for_function("document.querySelector('#overview-state').dataset.state === "+json.dumps("open_order" if order else state),timeout=20000)
+                page.wait_for_function("document.querySelector('#overview-configured').textContent==='3'")
+                assert page.locator("#overview-limit").inner_text()==str(transitions["outputs_limit"])
+                if state=="unknown":assert page.locator("#overview-count").inner_text()=="—"
+            page.unroute("**/api/my-stream/outputs")
             for online,expected in ((False,"offline"),(True,"online"),(None,"unknown")):
                 page.route("**/api/status",lambda r:r.fulfill(json={"online":online,"destinations":{},"preview":None,"fps":None,"kbps":None}))
                 page.goto(origin+"/"+find("admin",lang,"/manage/stream"))

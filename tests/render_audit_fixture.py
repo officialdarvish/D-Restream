@@ -39,5 +39,10 @@ def main():
                 file=f"audit-{role}-{lang}-{i}.html"
                 (out/file).write_text(snapshot(response.get_data(as_text=True)),encoding="utf-8")
                 manifest.append(dict(role=role,lang=lang,route=path,file=file))
+    t.client=app.test_client()
+    for lang in ("fa","en"):
+        r=t.client.get("/register",base_url=t.base,query_string={"lang":lang,"plan":"gold"})
+        assert r.status_code==200
+        (out/("audit-plan-register-"+lang+".html")).write_text(snapshot(r.get_data(as_text=True)),encoding="utf-8")
     (out/"audit-manifest.json").write_text(json.dumps(manifest),encoding="utf-8")
 if __name__=="__main__":main()
