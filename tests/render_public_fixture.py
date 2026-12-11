@@ -46,6 +46,22 @@ def main():
         db.execute("UPDATE users SET plan='bronze',subscription_start=?,subscription_end=? WHERE id=?",(now-60,now+86400,uid))
         nid=db.execute("INSERT INTO nodes(name,region,capacity,token_hash,domain,traffic_mode,relay_ready,last_seen) VALUES (?,?,?,?,?,'foreign',1,?)",("سرور نمونه","",20,digest("qa-only"),"guide.example.invalid",now)).lastrowid
         db.execute("INSERT INTO cluster_streams(user_id,node_id,secret,expires) VALUES (?,?,?,?)",(uid,nid,BOX.encrypt(b"fixture-only-not-a-real-key"),now+86400))
+    # Read-only Mini App screenshot data, from this disposable account only.
+    from miniapp import account_snapshot
+    from billing import save_quota,GB
+    from traffic_stats import add_daily
+    with connect() as db:
+        save_quota(db,uid,now-60,"bronze",200*GB,47*GB)
+        add_daily(db,uid,now,ingress=2*GB,egress=4*GB)
+        db.execute("INSERT INTO usage_totals(user_id,ingress_bytes,updated) VALUES(?,?,?)",(uid,47*GB,now))
+        db.execute("INSERT INTO tg_support_tickets(user_id,request_ref,body,created,topic) VALUES(?,?,?,?,?)",(uid,"fixture-ticket",BOX.encrypt(b"fixture only"),now,"stream"))
+        data=account_snapshot(db,uid,now)
+    app.config["TELEGRAM_MINIAPP_ENABLED"]=True
+    shell=guest.get("/telegram/miniapp",base_url=base)
+    assert shell.status_code==200
+    (out/"miniapp.html").write_text(shell.get_data(as_text=True),encoding="utf-8")
+    (out/"miniapp-data.json").write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
+    app.config["TELEGRAM_MINIAPP_ENABLED"]=False
     for name,path in (("obs","/my-stream"),("destinations","/my-destinations"),("chat","/platform-chat")):
         r=customer.get(path+"?lang=fa",base_url=base)
         assert r.status_code==200

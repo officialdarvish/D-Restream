@@ -15,6 +15,19 @@ def init_telegram(db):
     db.execute("CREATE TABLE IF NOT EXISTS tg_links(user_id INTEGER PRIMARY KEY REFERENCES users(id),telegram_id INTEGER NOT NULL UNIQUE)")
     db.execute("CREATE TABLE IF NOT EXISTS tg_codes(digest TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),expires INTEGER NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS tg_state(telegram_id INTEGER PRIMARY KEY,step TEXT NOT NULL,value TEXT NOT NULL DEFAULT '')")
+    db.execute("""CREATE TABLE IF NOT EXISTS tg_support_tickets(
+        id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), request_ref TEXT NOT NULL UNIQUE,
+        body BLOB NOT NULL, created INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','closed')), closed INTEGER)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS tg_support_replies(
+        id INTEGER PRIMARY KEY, ticket_id INTEGER NOT NULL REFERENCES tg_support_tickets(id),
+        user_id INTEGER NOT NULL REFERENCES users(id), request_ref TEXT NOT NULL UNIQUE,
+        body BLOB NOT NULL, created INTEGER NOT NULL, staff INTEGER NOT NULL CHECK(staff IN (0,1)))""")
+    if "topic" not in {r["name"] for r in db.execute("PRAGMA table_info(tg_support_tickets)")}:
+        db.execute("ALTER TABLE tg_support_tickets ADD COLUMN topic TEXT NOT NULL DEFAULT 'other'")
+    db.execute("CREATE INDEX IF NOT EXISTS tg_support_replies_ticket_idx ON tg_support_replies(ticket_id,id DESC)")
+    db.execute("CREATE INDEX IF NOT EXISTS tg_support_tickets_user_idx ON tg_support_tickets(user_id,id DESC)")
+    db.execute("CREATE INDEX IF NOT EXISTS tg_support_tickets_state_idx ON tg_support_tickets(status,id DESC)")
     db.execute("""CREATE TABLE IF NOT EXISTS payment_orders(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),
         kind TEXT NOT NULL,product TEXT NOT NULL,amount INTEGER NOT NULL,card TEXT NOT NULL,
         status TEXT NOT NULL CHECK(status IN ('awaiting','pending','approved','rejected','cancelled')),
@@ -26,6 +39,10 @@ def init_telegram(db):
     db.execute("""CREATE TABLE IF NOT EXISTS tg_outbox(id INTEGER PRIMARY KEY, target INTEGER NOT NULL,text TEXT NOT NULL,
         ref TEXT NOT NULL UNIQUE, order_id INTEGER, attempts INTEGER NOT NULL DEFAULT 0,next_attempt INTEGER NOT NULL DEFAULT 0,sent INTEGER NOT NULL DEFAULT 0)""")
     if "prompt_order" not in {r["name"] for r in db.execute("PRAGMA table_info(tg_outbox)")}:db.execute("ALTER TABLE tg_outbox ADD COLUMN prompt_order INTEGER")
+    outbox_cols={r["name"] for r in db.execute("PRAGMA table_info(tg_outbox)")}
+    for name,decl in (("failed_at","INTEGER"),("last_error","TEXT")):
+        if name not in outbox_cols:db.execute("ALTER TABLE tg_outbox ADD COLUMN "+name+" "+decl)
+    db.execute("CREATE TABLE IF NOT EXISTS tg_update_failures(bot_id INTEGER NOT NULL,update_id INTEGER NOT NULL,attempts INTEGER NOT NULL,failed_at INTEGER,PRIMARY KEY(bot_id,update_id))")
     db.execute("CREATE TABLE IF NOT EXISTS tg_runtime(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS payment_failures(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),product TEXT NOT NULL,amount INTEGER NOT NULL,reason TEXT NOT NULL,created INTEGER NOT NULL,nonce TEXT NOT NULL UNIQUE)")
     db.execute("CREATE TABLE IF NOT EXISTS usage_samples(node_id INTEGER NOT NULL,user_id INTEGER NOT NULL,session TEXT NOT NULL,bytes INTEGER NOT NULL,PRIMARY KEY(node_id,user_id,session))")
@@ -104,7 +121,7 @@ def new_order(db,uid,kind,product,amount,nonce,traffic_quote=None):
         amount=package["price"]
         if quoted_amount not in (0,amount):raise ValueError("price changed")
     else:raise ValueError("unsupported product")
-    # New orders keep their transfer identity together; do not infer a holder for legacy rows.
+    # Immutable transfer details for existing web payment orders; legacy holder stays NULL.
     holder=setting(db,"cardholder") or None
     oid=db.execute("INSERT INTO payment_orders(user_id,kind,product,amount,card,cardholder_snapshot,status,created,nonce) VALUES (?,?,?,?,?,?,'awaiting',?,?)",(uid,kind,product,amount,card,holder,int(time.time()),nonce)).lastrowid
     if package:
@@ -319,7 +336,7 @@ def install_telegram(app,connect,box):
                         if old and str(old)!=str(meta["id"]):
                             db.execute("DELETE FROM tg_links");db.execute("DELETE FROM tg_codes");db.execute("DELETE FROM tg_state");db.execute("DELETE FROM tg_runtime");db.execute("DELETE FROM tg_outbox WHERE sent=0")
                         put(db,"token",box.encrypt(token.encode()));put(db,"bot_id",str(meta["id"]));put(db,"bot_name",meta["username"])
-                    for k,v in (("card",card),("cardholder",holder),("site",site),("support",support),("enabled","1" if request.form.get("enabled") and setting(db,"token") else "0"),("chat_payments","1" if request.form.get("chat_payments") else "0"),("diagnostics_enabled","1" if request.form.get("diagnostics_enabled") else "0")):put(db,k,v)
+                    for k,v in (("card",card),("cardholder",holder),("site",site),("support",support),("enabled","1" if request.form.get("enabled") and setting(db,"token") else "0"),("chat_payments","0"),("diagnostics_enabled","1" if request.form.get("diagnostics_enabled") else "0")):put(db,k,v)
                 return redirect(url_for("telegram_settings"),303)
         with connect() as db:
             cfg=config(db);plans,traffic=catalog(db)

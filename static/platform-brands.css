@@ -12,3 +12,8 @@
 .pc-dock-brand{display:none;align-items:center;justify-content:center;flex:none}
 .pc-dock[data-platform=kick] .pc-dock-brand[data-provider=kick],.pc-dock[data-platform=twitch] .pc-dock-brand[data-provider=twitch]{display:inline-flex}
 .pc-dock-brand .platform-brand-img{width:24px;height:24px}
+
+/* Plain names, not imitation logos, for marks awaiting usable rights/source. */
+.platform-text-fallback{display:inline-block;font-size:.75rem;font-weight:600;line-height:1.4;overflow-wrap:anywhere;max-width:100%;color:var(--dr-text)}
+.platform-kick .platform-brand-img,.pc-dock-brand[data-provider=kick] .platform-brand-img{width:100%;height:auto;max-width:40px}
+.pc-dock-brand:empty{display:none!important}
