@@ -110,7 +110,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('/legal/contact/',html)
                     self.assertIn('portal.css?v=sg1',html)
                     self.assertIn('v'+app.jinja_env.globals['project_version'],html)
-                    self.assertIn('auth.js?v=audit1',html)
+                    self.assertIn('auth.js?v=signal1',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
                     self.assertIn('aria-current="page"',html)
@@ -154,7 +154,7 @@ class PortalTest(unittest.TestCase):
         for lang in ("fa","en"):
             html=self.client.get("/?lang="+lang,base_url=self.base).get_data(as_text=True)
             self.assertIn('id="media-usage"',html)
-            self.assertIn("/static/media-usage.js?v=audit1",html)
+            self.assertIn("/static/media-usage.js?v=signal1",html)
         self.client=app.test_client()
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         self.assertEqual(self.client.get("/api/media-usage",base_url=self.base).get_json()["scope"],"shared_admin")

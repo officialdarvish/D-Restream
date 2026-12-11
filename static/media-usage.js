@@ -28,6 +28,8 @@
     text("usage-selected",fmtDay(d.selected,true));
     text("usage-range",fmtDay(d.days[0].day,true)+" – "+fmtDay(d.selected,true));
     text("usage-coverage",tr("شروع ثبت روزانه: ","Daily recording since: ")+fmtDay(d.coverage,true));
+    const measured=d.days.filter(x=>Number.isFinite(x.ingress));
+    text("usage-range-in",measured.length?fmt(measured.reduce((n,x)=>n+x.ingress,0)):tr("داده موجود نیست","No data available"));
     const max=Math.max(1,...d.days.flatMap(x=>[x.ingress||0,x.egress||0]));
     const mag=10**Math.floor(Math.log10(max));
     const scale=Math.ceil(max/mag)*mag;

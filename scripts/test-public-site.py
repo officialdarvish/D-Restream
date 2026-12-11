@@ -176,11 +176,16 @@ def main():
                 assert "سفارشی ثبت نشده" in pg.locator("#mini-orders").inner_text()
                 pg.locator('[data-view="support"]').click()
                 assert "تیکتی ثبت نشده" in pg.locator("#mini-tickets").inner_text()
-                pg.route("**/api/telegram/miniapp/overview",lambda r:r.fulfill(status=401,json={"error":"invalid_session"}))
+                pg.route("**/api/telegram/miniapp/overview",lambda r:r.fulfill(status=403,json={"error":"account_not_linked"}))
                 pg.locator("#mini-retry").click()
+                pg.wait_for_function("document.querySelector('#mini-status').textContent.includes('متصل نیست')")
+                assert pg.locator("#mini-overview").is_hidden()
+                pg.route("**/api/telegram/miniapp/overview",lambda r:r.fulfill(status=401,json={"error":"invalid_session"}))
+                pg.reload()
                 pg.wait_for_function("document.querySelector('#mini-status').textContent.includes('منقضی')")
                 assert pg.locator("#mini-overview").is_hidden()
                 ctx.close()
+ 
             print("PASS Mini App five Islands tabs and nested packages, five widths, synthetic SDK and real fixture snapshot; not native Telegram",flush=True)
         browser.close()
     with (out/"lab-metrics.csv").open("w",newline="",encoding="utf-8") as file:
