@@ -114,6 +114,8 @@
  .site-mobile-nav[open] summary::before{content:"−"}
  .site-mobile-nav nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding-block:8px}
  .site-mobile-nav nav a{justify-content:flex-start;padding-inline:12px}
+ .site-mobile-nav:not([open]) #site-mobile-links{display:none}
+ .site-mobile-nav nav a[aria-current=page]{background:var(--dr-raised);border-inline-start:3px solid var(--dr-primary);border-radius:var(--dr-control);font-weight:700}
  .site-header .dr-action{grid-column:2;grid-row:1}
 }
 @media(max-width:480px){.site-header-inner{gap:8px}.site-header .dr-action{font-size:13px}.site-hero{padding-block:32px}.site-flow-node,.site-flow-center{padding-inline:18px}.site-reading{padding-block:32px 48px}}

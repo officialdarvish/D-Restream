@@ -37,6 +37,17 @@
  }
  const relayErrors=new Map();
  const relayLabels={tls:["خطای TLS","TLS error"],closed:["ارتباط مسیر پخش قطع شد؛ شبکه و ورودی را بررسی کنید.","Media connection closed; check network and input."],dns:["خطای DNS","DNS error"],timeout:["مهلت اتصال پایان یافت.","Connection timed out."],authentication:["احراز هویت مقصد ناموفق بود.","Destination authentication failed."],codec:["کدک ناسازگار","Unsupported codec"],connection:["خطای شبکه","Network error"],input:["خطای ورودی","Input error"],unknown:["پردازش ارسال متوقف شد.","Streaming process stopped."],stalled:["ارسال داده متوقف شد.","Media transmission stalled."],start:["راه‌اندازی ارسال ناموفق بود.","Could not start transmission."],policy:["مقصد نامعتبر است.","Destination not allowed."]};
+ let pendingOrder=Number(root.dataset.pendingOrder)||null;
+ function renderAction(input){
+   const next=document.getElementById("dr-next-action");if(!next)return;
+   const choice=pendingOrder?["/card/"+pendingOrder,"مشاهده سفارش باز","View open order"]:
+      input==="subscription_required"?["/subscriptions","خرید اشتراک","Buy subscription"]:
+      input==="no_server"?["/servers","انتخاب سرور","Choose server"]:
+      input==="offline"?["/guide/","راهنمای اتصال OBS","OBS connection guide"]:
+      input==="online"?["/my-stream","مدیریت پخش","Manage stream"]:
+      ["/my-stream","بررسی اتصال OBS","Check OBS connection"];
+   next.href=choice[0];next.textContent=tr(choice[1],choice[2]);
+ }
  function render(data){
    const destinations=data.destinations||{};
    for(const [id,code] of relayErrors){if(destinations[id]?.error!==code){window.DRestreamRecovered?.("overview_relay:"+id+":"+code);relayErrors.delete(id);}}
@@ -44,17 +55,26 @@
    if(!admin&&data.quota)window.DRestreamQuota?.(data.quota);
    const list=Object.values(data.destinations||{}).map(d=>({...d,state:admin?(adminStates[d.status]||"unknown"):d.state}));
    const sending=list.filter(d=>d.state==="sending");
-   const hasUnknown=list.some(d=>d.state==="unknown");
+   const input=data.input_state||"unknown";
+   if(!admin&&data.overview){
+     pendingOrder=Number.isSafeInteger(data.overview.pending_order)&&data.overview.pending_order>0?data.overview.pending_order:null;
+     root.dataset.openOrder=pendingOrder?"1":"0";
+     for(const [id,value] of [["overview-limit",data.overview.outputs_limit],["overview-saved",data.overview.outputs_saved]]){
+       const target=document.getElementById(id);if(target)target.textContent=num(value);
+     }
+   }
+   const expected=[...document.querySelectorAll("[data-signal-output]")].map(e=>e.dataset.signalOutput);
+   const hasUnknown=list.some(d=>!d.state||d.state==="unknown")||(!admin&&!data.overview&&expected.some(id=>!Object.hasOwn(destinations,id)));
+   const uncertain=hasUnknown||(admin?data.online==null:["unknown","unavailable","no_server"].includes(input));
    const overall=admin?(data.online===true?"online":data.online===false?"waiting":"unknown"):(list.some(d=>d.state==="subscription_required")?"subscription_required":sending.length?"sending":list.some(d=>d.state==="retrying")?"retrying":list.some(d=>d.state==="connecting")?"connecting":hasUnknown?"unknown":list.some(d=>d.state==="waiting")?"waiting":"idle");
-   state(document.getElementById("overview-state"),admin?(data.online===true?"online":data.online===false?"offline":"unknown"):(root.dataset.openOrder==="1"&&["subscription_required","no_server"].includes(data.input_state)?"open_order":data.input_state||overall));
+   state(document.getElementById("overview-state"),admin?(data.online===true?"online":data.online===false?"offline":"unknown"):(pendingOrder?"open_order":input));
    const signal=document.getElementById("dr-input-signal");if(signal){const input=admin?(data.online===true?"online":data.online===false?"offline":"unknown"):(data.input_state||"unknown");signal.textContent=({online:tr("سیگنال دریافت می‌شود","Signal received"),offline:tr("بدون سیگنال","No signal"),unavailable:tr("در دسترس نیست","Unavailable"),unknown:tr("نامشخص","Unknown"),subscription_required:tr("در دسترس نیست","Unavailable"),no_server:tr("سرور انتخاب نشده","No server selected")})[input]||tr("نامشخص","Unknown");}
    const desc=document.getElementById("dr-input-description");if(desc&&data.input_state)desc.textContent=({online:tr("وضعیت ارسال مقصدها را جداگانه بررسی کنید.","Check each destination status independently."),offline:tr("سیگنال OBS دریافت نمی‌شود؛ راهنمای اتصال را بررسی کنید.","No OBS signal; check the connection guide."),no_server:tr("هنوز سروری برای پخش اختصاص داده نشده است.","No streaming server has been assigned yet."),subscription_required:tr("برای شروع، اشتراک فعال لازم است.","An active subscription is required to start."),unknown:tr("وضعیت ورودی نامشخص است.","Input status is unknown.")})[data.input_state]||tr("گزارش ورودی در دسترس نیست.","Input status unavailable.");
-   const next=document.getElementById("dr-next-action");
-   if(next&&["/my-stream","/guide/","/servers"].includes(next.getAttribute("href"))&&data.input_state){next.href=data.input_state==="no_server"?"/servers":data.input_state==="subscription_required"?"/subscriptions":data.input_state==="offline"?"/guide/":"/my-stream";next.textContent=data.input_state==="no_server"?tr("انتخاب سرور","Choose server"):data.input_state==="subscription_required"?tr("خرید اشتراک","Buy subscription"):data.input_state==="online"?tr("مدیریت پخش","Manage stream"):data.input_state==="offline"?tr("راهنمای اتصال OBS","OBS connection guide"):tr("بررسی اتصال OBS","Check OBS connection");}
+   if(!admin){root.dataset.inputState=input;renderAction(input);}
    const map=document.getElementById("signal-route-map");if(map){map.dataset.input=data.input_state||"unknown";for(const target of map.querySelectorAll("[data-signal-output]")){const d=destinations[target.dataset.signalOutput];state(target.querySelector(".dr-status"),d?.state||"unknown");}}
    const quota=document.getElementById("signal-quota");if(quota&&data.quota){quota.textContent=data.quota.total>0&&Number.isFinite(data.quota.remaining)?num(data.quota.remaining/1e9)+" GB":"—";quota.dir="ltr";const total=document.getElementById("signal-quota-total");if(total)total.textContent=data.quota.total>0&&Number.isFinite(data.quota.total)?num(data.quota.total/1e9):"—";}
-   document.getElementById("overview-count").textContent=(hasUnknown||(admin?data.online==null:["unknown","unavailable","no_server"].includes(data.input_state)))?(sending.length?num(sending.length)+"+":"—"):num(sending.length);
-   const bitrate=!hasUnknown&&!(admin?data.online==null:["unknown","unavailable","no_server"].includes(data.input_state))&&sending.every(d=>Number.isFinite(d.kbps))?sending.reduce((n,d)=>n+d.kbps,0):null;
+   document.getElementById("overview-count").textContent=uncertain?(sending.length?num(sending.length)+"+":"—"):num(sending.length);
+   const bitrate=!uncertain&&sending.every(d=>Number.isFinite(d.kbps))?sending.reduce((n,d)=>n+d.kbps,0):null;
    document.getElementById("overview-bitrate").textContent=Number.isFinite(bitrate)?num(bitrate)+" kbps":"—";
    for(const card of document.querySelectorAll("[data-overview-output]")){
      const d=(data.destinations||{})[card.dataset.overviewOutput];
@@ -63,12 +83,12 @@
      card.querySelector(".precision-output-metrics").textContent=(d?num(d.fps):"—")+" FPS · "+(d?num(d.kbps):"—")+" kbps";
    }
    document.getElementById("overview-updated").textContent=tr("آخرین دریافت: ","Updated: ")+clock.format(new Date());
-   if(admin&&!document.hidden){lastPreview=data.preview||null;const input=data.online===true?"online":data.online===false?"offline":"unknown";const caption=document.getElementById("overview-preview-summary");if(caption)caption.textContent=tr(...labels[input]);if(disclosure&&input==="online"&&lastInput!=="online")disclosure.open=true;if(disclosure&&input==="offline"&&lastInput==="online"&&!disclosure.contains(document.activeElement))disclosure.open=false;lastInput=input;if(disclosure?.open&&lastPreview)attach(lastPreview);else if(current)reset();}
+   if(admin&&!document.hidden){lastPreview=data.preview||null;const input=data.online===true?"online":data.online===false?"offline":"unknown";const caption=document.getElementById("overview-preview-summary");if(caption)caption.textContent=tr(...labels[input]);if(disclosure&&input==="online"&&lastPreview&&lastInput!=="online")disclosure.open=true;if(disclosure&&(!lastPreview||input==="offline")&&!disclosure.contains(document.activeElement))disclosure.open=false;lastInput=input;if(disclosure?.open&&lastPreview)attach(lastPreview);else if(current)reset();}
  }
  let hadData=false;
  async function refresh(signal){
    try{render(await window.DRestreamPoll.json(admin?"/api/status":"/api/my-stream/outputs",6000,signal));hadData=true;window.DRestreamRecovered?.("stream_status");}
-   catch(error){if(document.hidden)throw error;const message=window.DRestreamPoll.message(error,hadData);window.DRestreamIncident?.("stream_status",message);document.getElementById("overview-updated").textContent=message;const signal=document.getElementById("dr-input-signal");if(signal)signal.textContent=tr("گزارش در دسترس نیست","Status unavailable");document.getElementById("overview-count").textContent="—";document.getElementById("overview-bitrate").textContent="—";const map=document.getElementById("signal-route-map");if(map)map.dataset.input="unknown";for(const el of document.querySelectorAll(".precision-output-state,#overview-state,.signal-target .dr-status")){el.dataset.state=error.kind==="forbidden"?"forbidden":"stale";el.querySelector("span").textContent=message;}throw error;}
+   catch(error){if(document.hidden)throw error;const message=window.DRestreamPoll.message(error,hadData);window.DRestreamIncident?.("stream_status",message);document.getElementById("overview-updated").textContent=message;const signal=document.getElementById("dr-input-signal");if(signal)signal.textContent=tr("گزارش در دسترس نیست","Status unavailable");document.getElementById("overview-count").textContent="—";document.getElementById("overview-bitrate").textContent="—";if(!admin){const desc=document.getElementById("dr-input-description");if(desc)desc.textContent=tr("گزارش ورودی در دسترس نیست.","Input status unavailable.");renderAction(root.dataset.inputState==="subscription_required"||root.dataset.inputState==="no_server"?root.dataset.inputState:"unknown");}const map=document.getElementById("signal-route-map");if(map)map.dataset.input="unknown";for(const el of document.querySelectorAll(".precision-output-state,#overview-state,.signal-target .dr-status")){el.dataset.state=error.kind==="forbidden"?"forbidden":"stale";el.querySelector("span").textContent=message;}throw error;}
  }
  document.addEventListener("visibilitychange",()=>{if(document.hidden&&current)reset()});
  window.DRestreamPoll.loop(refresh,5000);

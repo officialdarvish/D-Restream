@@ -7,13 +7,13 @@
   <title>فضای کار تلگرام | Service Gaming</title>
   <link rel="stylesheet" href="{{ url_for('static',filename='design-tokens.css',v='signal1') }}">
   <link rel="stylesheet" href="{{ url_for('static',filename='typography.css',v='design1') }}">
-  <link rel="stylesheet" href="{{ url_for('static',filename='miniapp.css',v='signal2') }}">
+  <link rel="stylesheet" href="{{ url_for('static',filename='miniapp.css',v='audit2') }}">
   <script defer src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script defer src="{{ url_for('static',filename='miniapp.js',v='signal1') }}"></script>
-<link rel="stylesheet" href="/static/signal-ui.css?v=3"></head>
+  <script defer src="{{ url_for('static',filename='miniapp.js',v='audit2') }}"></script>
+<link rel="stylesheet" href="/static/signal-ui.css?v=audit2"></head>
 <body><main class="sg-mini">
   <header class="mini-header"><img width="40" height="40" src="{{ url_for('static',filename='service-gaming-mark.svg') }}" alt=""><div><p>Service Gaming</p><h1>فضای کار تلگرام</h1></div></header>
-  <div class="mini-status-row"><p id="mini-status" role="status" aria-live="polite">در حال بررسی اتصال حساب…</p><button id="mini-retry" type="button" hidden>تلاش دوباره</button></div>
+  <div class="mini-status-row" id="mini-status-row"><div class="mini-status-copy"><p id="mini-status" role="status" aria-live="polite">در حال بررسی اتصال حساب…</p><small id="mini-last-received"></small></div><button id="mini-retry" type="button" hidden>تلاش دوباره</button></div>
   <noscript><p>برای مشاهده حساب، مینی‌اپ را در تلگرام باز کنید.</p></noscript>
   <section id="mini-overview" hidden aria-label="حساب و سرویس">
     <nav class="mini-nav mini-islands" aria-label="بخش‌های مینی‌اپ">

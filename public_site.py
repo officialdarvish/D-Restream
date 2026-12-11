@@ -14,7 +14,7 @@ def site_origin():
 
 def site_host():
     return site_origin().split("://",1)[1]
-PUBLIC_ENDPOINTS={"site_features","site_guide","site_plans","site_trust","site_blog","site_article","site_sitemap","site_robots","site_media"}
+PUBLIC_ENDPOINTS={"site_features","site_guide","site_plans","site_trust","site_blog","site_article","site_sitemap","site_robots","site_media","site_order_review"}
 PLATFORMS=(("aparat","آپارات"),("kick","Kick"),("youtube","YouTube"),("twitch","Twitch"),("telelive","TeleLive"))
 
 # Editorial content only. Trust pages remain noindex until separately approved.
@@ -485,13 +485,14 @@ def install_site(app,connect):
         if plan not in PLANS:abort(404)
         other=canonical_host()
         if other:return other
-        if not g.user:return redirect(url_for("login",plan=plan),303)
         if g.admin:return redirect(url_for("home"),303)
         with connect() as db:
-            row,limit=entitlement(db,g.user["id"])
             plans,_=catalog(db)
-            quote=plan_quote(row,limit,plans,plan)
-        return page("purchase","مرور انتخاب اشتراک | Service Gaming","مرور مبلغ و شرایط اشتراک؛ پرداخت عمومی غیرفعال است.",index=False,plan=plans[plan],quote=quote,days=PERIOD//86400)
+            quote=None
+            if g.user:
+                row,limit=entitlement(db,g.user["id"])
+                quote=plan_quote(row,limit,plans,plan)
+        return page("purchase","مرور انتخاب اشتراک | Service Gaming","مرور مبلغ و شرایط اشتراک؛ پرداخت عمومی غیرفعال است.",index=False,plan=plans[plan],plan_key=plan,quote=quote,days=PERIOD//86400)
 
     @app.get("/blog/",strict_slashes=False)
     def site_blog():

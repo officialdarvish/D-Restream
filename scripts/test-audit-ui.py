@@ -81,6 +81,22 @@ def main():
             # Empty form: error remains even after toast dismissal.
             page.locator("form button[type=submit],form .auth-submit").first.click()
             assert page.locator(".dr-field-error:visible").count()>=1
+            for auth_path in ("/login","/register"):
+                for width in (320,390,768,850,851,1024,1440):
+                    page.set_viewport_size({"width":width,"height":900})
+                    page.goto(origin+"/"+find("public",lang,auth_path))
+                    page.evaluate("document.fonts.ready")
+                    for control in page.locator(".auth-tabs a,.language-switch a,.auth-card .reveal").all():
+                        assert control.evaluate("(e)=>e.getBoundingClientRect().height>=43.5 && e.getBoundingClientRect().width>=43.5"),(auth_path,lang,width,control.get_attribute("class"))
+                    for tab in page.locator(".auth-tabs a,.language-switch a").all():
+                        contrast="""e=>{const lum=s=>{const v=s.match(/[\\d.]+/g).slice(0,3).map(Number).map(x=>x/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return v[0]*.2126+v[1]*.7152+v[2]*.0722};const c=getComputedStyle(e),x=lum(c.color),y=lum(c.backgroundColor);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)}"""
+                        assert tab.evaluate(contrast)>=4.5,(lang,width,auth_path,tab.inner_text())
+                        tab.hover();page.wait_for_timeout(200)
+                        assert tab.evaluate(contrast)>=4.5
+                        page.keyboard.press("Tab");tab.focus();assert tab.evaluate("(e)=>getComputedStyle(e).outlineStyle!=='none'")
+                    if width>=851:
+                        assert page.locator(".auth-layout").evaluate("(e)=>Math.abs(e.querySelector('.auth-card').getBoundingClientRect().top-e.querySelector('.auth-hero').getBoundingClientRect().top)<=2")
+            page.set_viewport_size({"width":390,"height":900})
             page.goto(origin+"/"+find("user",lang,"/"))
             page.locator("#overview-updated").wait_for()
             page.wait_for_function("document.querySelector('#overview-updated').textContent.includes("+json.dumps("No data has been received" if lang=="en" else "هنوز داده‌ای دریافت نشده است")+")")
@@ -122,6 +138,20 @@ def main():
                 assert page.locator("#signal-route-map").get_attribute("data-input")==input_state
                 assert page.locator(".dr-mobile-shortcuts").evaluate("(e)=>e.getBoundingClientRect().bottom<=window.innerHeight+1")
                 page.unroute("**/api/my-stream/outputs")
+            # Same document and real polling loop: never derive the next CTA from its old href.
+            current={"input_state":"subscription_required","destinations":{},"overview":{"pending_order":None,"outputs_limit":0,"outputs_saved":3},"quota":{"total":0,"used":0,"remaining":0}}
+            page.route("**/api/my-stream/outputs",lambda r:r.fulfill(json=current))
+            page.goto(origin+"/"+find("user",lang,"/"))
+            for input_state,order,href in (("subscription_required",None,"/subscriptions"),("no_server",None,"/servers"),("offline",None,"/guide/"),("online",None,"/my-stream"),("online",51,"/card/51"),("offline",None,"/guide/"),("unknown",None,"/my-stream"),("subscription_required",None,"/subscriptions"),("online",None,"/my-stream")):
+                current.update(input_state=input_state,overview={"pending_order":order,"outputs_limit":0 if input_state=="subscription_required" else 4,"outputs_saved":3},destinations={"1":{"state":"sending"},"2":{"state":"retrying"},"3":{"state":"disabled"}} if input_state=="online" else {})
+                page.wait_for_function("document.querySelector('#dr-next-action').getAttribute('href') === "+json.dumps(href)+" && document.querySelector('#overview-state').dataset.state === "+json.dumps("open_order" if order else input_state),timeout=20000)
+                if input_state=="unknown":assert page.locator("#overview-count").inner_text()=="—"
+                if input_state=="online" and order is None:
+                    page.wait_for_function("document.querySelector('#overview-count').textContent==='1'")
+                    assert page.locator("#overview-limit").inner_text()=="4"
+                    assert page.locator("#overview-saved").inner_text()=="3"
+                    assert page.locator("#overview-count").inner_text()=="1"
+            page.unroute("**/api/my-stream/outputs")
             for online,expected in ((False,"offline"),(True,"online"),(None,"unknown")):
                 page.route("**/api/status",lambda r:r.fulfill(json={"online":online,"destinations":{},"preview":None,"fps":None,"kbps":None}))
                 page.goto(origin+"/"+find("admin",lang,"/manage/stream"))

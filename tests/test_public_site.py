@@ -74,7 +74,14 @@ class PublicSiteTests(unittest.TestCase):
             self.assertIn("<h2>",r.get_data(as_text=True))
             self.assertNotIn("mailto:",r.get_data(as_text=True))
             self.assertNotIn("tel:",r.get_data(as_text=True))
-        self.assertIn("plan=gold",self.client.get("/purchase/gold/",base_url=self.base).location)
+        with connect() as db:before=db.execute("SELECT COUNT(*) FROM payment_orders").fetchone()[0]
+        for key in ("bronze","silver","gold","platinum"):
+            detail=self.client.get("/purchase/"+key+"/",base_url=self.base)
+            self.assertEqual(detail.status_code,200)
+            self.assertIn("noindex",detail.headers["X-Robots-Tag"])
+            self.assertIn("plan="+key,detail.get_data(as_text=True))
+            self.assertIn("ورود برای ادامه",detail.get_data(as_text=True))
+        with connect() as db:self.assertEqual(db.execute("SELECT COUNT(*) FROM payment_orders").fetchone()[0],before)
         self.assertEqual(self.client.get("/purchase/bad/",base_url=self.base).status_code,404)
     def test_eight_page_full_copy(self):
         from html.parser import HTMLParser

@@ -92,7 +92,7 @@ jobs:
           if-no-files-found: error
 
   signal-visual:
-    if: github.event_name == 'pull_request' && github.head_ref == 'feature/signal-blue-design'
+    if: github.event_name == 'pull_request' && github.head_ref == 'fix/responsive-audit'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -103,7 +103,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 00a75890235d5f45f5683ad9f4a19a04abeaca92
+          ref: f4e0a86acb34f9e81556868c4afe4548f6d161d5
           path: signal-baseline
           persist-credentials: false
       - name: Build before and after production images and render disposable fixtures
@@ -120,12 +120,12 @@ jobs:
           python -m pip install playwright==1.56.0
           python -m playwright install --with-deps chromium
       - name: Compare layouts and capture both input states
-        run: python scripts/signal-review.py /tmp/signal-before /tmp/signal-after /tmp/signal-review
+        run: python scripts/responsive-review.py /tmp/signal-before /tmp/signal-after /tmp/signal-review
       - name: Upload before and after screenshots
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: signal-design-review
+          name: responsive-audit-review
           path: /tmp/signal-review
           if-no-files-found: warn
 
