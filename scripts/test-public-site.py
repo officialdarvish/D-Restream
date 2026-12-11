@@ -40,7 +40,7 @@ def main():
                 page.wait_for_timeout(600)
                 measured=page.evaluate("""()=>{const nav=performance.getEntriesByType('navigation')[0],r=performance.getEntriesByType('resource');return {overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,h1:document.querySelectorAll('h1').length,requests:r.length+1,encoded_bytes:nav.encodedBodySize+r.reduce((s,x)=>s+x.encodedBodySize,0),js_requests:r.filter(x=>new URL(x.name).pathname.endsWith('.js')).length,lcp_ms:window.qaMetrics.lcp,cls:window.qaMetrics.cls}}""")
                 assert measured["overflow"]<=1 and measured["h1"]==1,(item,width,measured)
-                assert measured["js_requests"]==1,(item,width,measured)
+                assert measured["js_requests"]==(0 if item["name"]=="not-found" else 1),(item,width,measured)
                 assert page.evaluate("performance.getEntriesByType('resource').filter(e=>new URL(e.name).pathname.endsWith('.js')).every(e=>new URL(e.name).pathname==='/static/site-nav.js')")
                 assert measured["lcp_ms"] is not None,(item,width,measured)
                 assert measured["cls"]<=0.1,(item,width,measured,page.evaluate("window.qaMetrics.shifts"))
@@ -48,10 +48,14 @@ def main():
                 rows.append(dict(page=item["name"],width=width,**measured))
                 if width in (390,1440):
                     page.screenshot(path=str(out/f'{item["name"]}-{width}.png'),full_page=True,animations="disabled")
-                page.locator(".site-skip").focus()
-                assert page.locator(".site-skip").evaluate("(e)=>getComputedStyle(e).outlineStyle!=='none'")
-                page.keyboard.press("Enter")
-                assert page.evaluate("document.activeElement.id")== "site-main"
+                if item["name"]!="not-found":
+                    page.locator(".site-skip").focus()
+                    assert page.locator(".site-skip").evaluate("(e)=>getComputedStyle(e).outlineStyle!=='none'")
+                    page.keyboard.press("Enter")
+                    assert page.evaluate("document.activeElement.id")== "site-main"
+                else:
+                    page.locator("main a[href='/']").focus()
+                    assert page.locator("main a[href='/']").evaluate("(e)=>getComputedStyle(e).outlineStyle!=='none'")
                 if item["name"] in ("home","plans"):
                     if width<=1024:
                         menu=page.locator(".site-mobile-nav summary")
