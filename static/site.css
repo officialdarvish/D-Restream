@@ -117,3 +117,6 @@
  .site-header .dr-action{grid-column:2;grid-row:1}
 }
 @media(max-width:480px){.site-header-inner{gap:8px}.site-header .dr-action{font-size:13px}.site-hero{padding-block:32px}.site-flow-node,.site-flow-center{padding-inline:18px}.site-reading{padding-block:32px 48px}}
+
+/* Plans only: avoid stacking reading-section bottom padding and grid margin. */
+.public-site .site-plans-intro{padding-block-end:12px}.public-site .site-plans-intro>.site-notice{margin-block-end:0}.public-site .site-plans-intro+.site-plan-grid{margin-block-start:16px}

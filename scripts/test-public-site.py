@@ -51,7 +51,7 @@ def main():
                 assert page.locator(".site-skip").evaluate("(e)=>getComputedStyle(e).outlineStyle!=='none'")
                 page.keyboard.press("Enter")
                 assert page.evaluate("document.activeElement.id")== "site-main"
-                if item["name"]=="home":
+                if item["name"] in ("home","plans"):
                     if width<=1024:
                         menu=page.locator(".site-mobile-nav summary")
                         menu.focus();page.keyboard.press("Enter")
@@ -59,13 +59,20 @@ def main():
                         page.keyboard.press("Tab")
                         assert page.evaluate("document.activeElement.closest(\".site-mobile-nav\") !== null")
                         menu.focus();page.keyboard.press("Enter")
-                    summary=page.locator(".site-faq summary").first
-                    summary.focus();page.keyboard.press("Enter")
-                    assert summary.evaluate("(e)=>e.parentElement.open")
+                    if item["name"]=="home":
+                        summary=page.locator(".site-faq summary").first
+                        summary.focus();page.keyboard.press("Enter")
+                        assert summary.evaluate("(e)=>e.parentElement.open")
                 if item["name"]=="editor":
                     assert page.locator("form.site-form :is(input:not([type=hidden]),textarea,select)").evaluate_all("(els)=>els.every(e=>e.labels.length>0)")
                 if item["name"]=="plans":
                     assert page.locator(".site-plan .dr-action").count()==4
+                    gap=page.evaluate("document.querySelector('.site-plan').getBoundingClientRect().top-document.querySelector('.site-plans-intro .site-notice').getBoundingClientRect().bottom")
+                    assert 24<=gap<=32,(width,gap)
+                    assert page.locator(".site-plan .dr-action").evaluate_all("(els)=>els.every(e=>e.getBoundingClientRect().height>=44)")
+                    print("PLANS GAP",width,round(gap,2),flush=True)
+                if item["name"]=="guide":
+                    assert page.locator(".site-guide-shot img").evaluate_all("(els)=>els.every(e=>e.complete && e.naturalWidth>0 && e.getBoundingClientRect().width<=innerWidth && e.alt.length>0)")
                 context.close()
         # Actual rendered panel crops; fixture-only inputs and no account header.
         for name,selector in (("obs",".restream-panel"),("destinations",".destination-add-surface"),("chat",".pc-add")):
