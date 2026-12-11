@@ -39,7 +39,7 @@
 .site-header-inner,.site-footer-inner{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-block:12px}
 .site-header nav,.site-footer nav{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
 .site-header nav a,.site-footer nav a{min-height:44px;display:inline-flex;align-items:center;text-decoration:none;color:var(--dr-text)}
-.site-header nav a[aria-current=page]{color:var(--dr-primary);text-decoration:underline}
+.site-header nav a[aria-current=page]{color:var(--dr-link);text-decoration:underline;text-decoration-thickness:2px;font-weight:700}
 .site-brand,.public-site .wordmark{display:inline-flex;align-items:center;gap:8px;color:var(--dr-text);text-decoration:none;font-weight:700;white-space:nowrap}
 .public-site .wordmark img{width:36px;height:36px}
 .site-skip{position:absolute;inset-inline-start:16px;top:-100px;background:var(--dr-surface);padding:12px;z-index:5}

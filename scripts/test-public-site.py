@@ -40,7 +40,10 @@ def main():
                 page.wait_for_timeout(600)
                 measured=page.evaluate("""()=>{const nav=performance.getEntriesByType('navigation')[0],r=performance.getEntriesByType('resource');return {overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,h1:document.querySelectorAll('h1').length,requests:r.length+1,encoded_bytes:nav.encodedBodySize+r.reduce((s,x)=>s+x.encodedBodySize,0),js_requests:r.filter(x=>new URL(x.name).pathname.endsWith('.js')).length,lcp_ms:window.qaMetrics.lcp,cls:window.qaMetrics.cls}}""")
                 assert measured["overflow"]<=1 and measured["h1"]==1,(item,width,measured)
-                assert measured["js_requests"]==0,(item,width,measured)
+                assert measured["js_requests"]==(0 if item["name"]=="not-found" else 1),(item,width,measured)
+                if item["name"]=="not-found":
+                    assert page.locator('meta[name=robots]').get_attribute("content").startswith("noindex")
+                    assert page.get_by_role("link",name="بازگشت به صفحهٔ اصلی").get_attribute("href")=="/"
                 assert measured["lcp_ms"] is not None,(item,width,measured)
                 assert measured["cls"]<=0.1,(item,width,measured,page.evaluate("window.qaMetrics.shifts"))
                 assert page.evaluate("""()=>{const lum=s=>{const x=s.trim().replace('#','');const v=[0,2,4].map(i=>parseInt(x.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return v[0]*.2126+v[1]*.7152+v[2]*.0722};const c=getComputedStyle(document.documentElement);return [['--dr-text','--dr-bg'],['--dr-muted','--dr-surface'],['--dr-on-primary','--dr-primary'],['--dr-link','--dr-raised']].every(([a,b])=>{const x=lum(c.getPropertyValue(a)),y=lum(c.getPropertyValue(b));return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)>=4.5})}"""),"token contrast"
@@ -54,11 +57,17 @@ def main():
                 if item["name"] in ("home","plans"):
                     if width<=1024:
                         menu=page.locator(".site-mobile-nav summary")
-                        menu.focus();page.keyboard.press("Enter")
-                        assert menu.evaluate("(e)=>e.parentElement.open")
-                        page.keyboard.press("Tab")
-                        assert page.evaluate("document.activeElement.closest(\".site-mobile-nav\") !== null")
-                        menu.focus();page.keyboard.press("Enter")
+                        for key in ("Enter","Space"):
+                            menu.focus();page.keyboard.press(key)
+                            assert menu.evaluate("(e)=>e.parentElement.open")
+                            page.wait_for_function("document.querySelector('.site-mobile-nav summary').getAttribute('aria-expanded')==='true'")
+                            page.keyboard.press("Tab")
+                            assert page.evaluate("document.activeElement.closest('.site-mobile-nav nav') !== null")
+                            page.keyboard.press("Escape")
+                            assert not menu.evaluate("(e)=>e.parentElement.open")
+                            assert menu.evaluate("(e)=>document.activeElement===e")
+                            page.keyboard.press("Tab")
+                            assert page.evaluate("!document.activeElement.closest('.site-mobile-nav nav')")
                     if item["name"]=="home":
                         summary=page.locator(".site-faq summary").first
                         summary.focus();page.keyboard.press("Enter")
@@ -127,7 +136,7 @@ def main():
                 ctx.close()
         if (folder/"miniapp.html").exists():
             data=json.loads((folder/"miniapp-data.json").read_text())
-            sdk="window.Telegram={WebApp:{initData:'synthetic-fixture-not-real',ready(){},close(){},BackButton:{onClick(fn){window.fixtureBack=fn},show(){},hide(){}}}};"
+            sdk="window.Telegram={WebApp:{initData:'synthetic-fixture-not-real',ready(){},close(){},safeAreaInset:{bottom:24},contentSafeAreaInset:{bottom:32},onEvent(){},BackButton:{onClick(fn){window.fixtureBack=fn},show(){},hide(){}}}};"
             for width in (320,390,768,1024,1440):
                 ctx=browser.new_context(viewport={"width":width,"height":844},reduced_motion="reduce")
                 pg=ctx.new_page()
@@ -140,6 +149,9 @@ def main():
                 pg.goto(origin+"/miniapp.html",wait_until="load")
                 pg.locator("#mini-overview").wait_for(state="visible")
                 assert pg.locator(".mini-islands>[data-view]").count()==5
+                assert pg.locator(".mini-islands").evaluate("(e)=>innerHeight-e.getBoundingClientRect().bottom")>=32
+                assert pg.locator(".mini-island-label").evaluate_all("(els)=>els.every(e=>e.scrollWidth<=e.clientWidth+1)")
+                assert pg.locator(".mini-island").evaluate_all("(els)=>els.every(e=>e.getBoundingClientRect().width>=44)")
                 assert pg.locator(".mini-island-circle").evaluate_all("(els)=>els.every(e=>Math.abs(e.clientWidth-e.clientHeight)<=1&&e.clientWidth>=42&&getComputedStyle(e).borderRadius==='50%')")
                 for view in ("home","plans","usage","orders","support"):
                     pg.locator('[data-view="'+view+'"]').click()
@@ -159,15 +171,35 @@ def main():
                         assert "ثبت شده؛ تأیید جداگانه است" in pg.locator("#mini-orders").inner_text()
                         assert "در انتظار بررسی" in pg.locator("#mini-orders").inner_text()
                     assert pg.evaluate("document.documentElement.scrollWidth-document.documentElement.clientWidth")<=1,(view,width)
+                    pg.evaluate("window.scrollTo(0,document.documentElement.scrollHeight)")
+                    assert pg.locator(".mini-footer").evaluate("(e)=>e.getBoundingClientRect().bottom <= document.querySelector('.mini-islands').getBoundingClientRect().top+1")
+                    pg.evaluate("window.scrollTo(0,0)")
                     if width in (390,1440):pg.screenshot(path=str(out/f"miniapp-{view}-{width}.png"),full_page=True,animations="disabled")
                 assert pg.locator(".mini-link").get_attribute("href")=="https://t.me/itsme_Darvish"
                 pg.evaluate("window.fixtureBack()")
                 assert pg.locator('[data-panel="home"]').is_visible()
                 assert pg.locator("#mini-plan dd bdi").last.inner_text()=="0 / 2"
+                pg.locator('[data-go="usage"]').click()
+                assert pg.evaluate("document.activeElement.matches('[data-panel=usage] h2')")
+                pg.locator('[data-volume="packages"]').click()
+                pg.locator("#mini-retry").click()
+                pg.wait_for_function("!document.querySelector('#mini-overview').hasAttribute('aria-busy')")
+                assert pg.locator('[data-volume-panel="packages"]').is_visible()
+                pg.locator('[data-volume="usage"]').click()
+                pg.evaluate("window.scrollTo(0,800)")
+                before=pg.evaluate("window.scrollY")
+                pg.evaluate("document.querySelector('#mini-retry').focus({preventScroll:true})")
+                pg.evaluate("document.querySelector('#mini-retry').click()")
+                pg.wait_for_function("!document.querySelector('#mini-overview').hasAttribute('aria-busy')")
+                assert abs(pg.evaluate("window.scrollY")-before)<=2,(width,before,pg.evaluate("window.scrollY"))
+                assert pg.evaluate("document.activeElement.id")== "mini-retry"
+                assert pg.locator('[data-view="usage"]').get_attribute("aria-current")=="page"
                 pg.route("**/api/telegram/miniapp/overview",lambda r:r.fulfill(status=503,json={"error":"unavailable"}))
                 pg.locator("#mini-retry").click()
                 pg.wait_for_function("document.querySelector('#mini-status').textContent.includes('موقتاً')")
-                assert pg.locator("#mini-overview").is_hidden()
+                assert pg.locator("#mini-overview").is_visible()
+                assert "به‌روز نیست" in pg.locator("#mini-status").inner_text()
+                assert pg.locator("#mini-last-received").inner_text()
                 empty=dict(data,orders=[],tickets=[],packages=[],scoped=[])
                 pg.route("**/api/telegram/miniapp/overview",lambda r:r.fulfill(json=empty))
                 pg.locator("#mini-retry").click()

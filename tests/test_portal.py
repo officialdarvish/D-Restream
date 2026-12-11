@@ -108,7 +108,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="signal-art"',html)
                     self.assertIn('viewBox="0 0 642 405"',html)
                     self.assertIn('/legal/contact/',html)
-                    self.assertIn('portal.css?v=sg1',html)
+                    self.assertIn('portal.css?v=audit3',html)
                     self.assertIn('v'+app.jinja_env.globals['project_version'],html)
                     self.assertIn('auth.js?v=signal1',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
@@ -284,7 +284,7 @@ class PortalTest(unittest.TestCase):
                 self.assertNotIn("/static/hls.min.js",html)
 
     def test_static_cache_only(self):
-        with self.client.get("/static/portal.css?v=sg1",base_url=self.base) as r:
+        with self.client.get("/static/portal.css?v=audit3",base_url=self.base) as r:
             self.assertEqual(r.status_code,200)
             self.assertIn("public",r.headers["Cache-Control"])
             self.assertIn("max-age=604800",r.headers["Cache-Control"])
@@ -323,7 +323,7 @@ class PortalTest(unittest.TestCase):
                         self.assertIn('class="dr-page-header"',page_html)
                         self.assertIn('id="menu"',page_html)
                         self.assertIn('/static/precision.css?v=sg1',page_html)
-                        self.assertIn('/static/precision-ui.css?v=sg2',page_html)
+                        self.assertIn('/static/precision-ui.css?v=audit2',page_html)
                         self.assertIn('id="desktop-sidebar-toggle"',page_html)
             if username!="Darvish":
                 self.assertEqual(self.client.get("/admin/site/articles",base_url=self.base).status_code,403)
@@ -413,7 +413,7 @@ class PortalTest(unittest.TestCase):
             self.assertNotIn("Precision other destination",html)
             self.assertNotIn("hidden-test-key",html)
             self.assertNotIn('id="overview-preview"',html)
-            self.assertIn('/static/overview.js?v=signal2',html)
+            self.assertIn('/static/overview.js?v=audit2',html)
         self.client=app.test_client()
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         html=self.client.get("/",base_url=self.base).get_data(as_text=True)
@@ -466,7 +466,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('id="panel-sidebar"',html)
                     self.assertIn('class="sidebar-profile"',html)
                     self.assertIn('/static/precision.css?v=sg1',html)
-                    self.assertIn('/static/precision-ui.css?v=sg2',html)
+                    self.assertIn('/static/precision-ui.css?v=audit2',html)
                     self.assertNotIn('class="workspace-topbar"',html)
                     self.assertNotIn('id="workspace-clock"',html)
                     self.assertNotIn('/static/precision.js',html)

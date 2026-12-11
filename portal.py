@@ -172,11 +172,6 @@ def install_portal(app, connect, box, password, csrf_secret):
         if request.endpoint in public or request.endpoint in PUBLIC_ENDPOINTS or public_root():
             return
         if not (g.admin or g.user):
-            if request.endpoint=="site_order_review":
-                plan=(request.view_args or {}).get("plan")
-                from billing import PLANS
-                if plan not in PLANS:abort(404)
-                return redirect(url_for("login",plan=plan),303)
             if request.path.startswith(("/api/","/preview/")) or request.accept_mimetypes.best=="application/json":
                 abort(401)
             return redirect(url_for("login",notice="session_expired") if sid else url_for("login"))
@@ -383,7 +378,9 @@ def install_portal(app, connect, box, password, csrf_secret):
                 FROM cluster_streams s JOIN nodes n ON n.id=s.node_id
                 WHERE s.user_id=? AND s.expires>?""",(g.user["id"],int(time.time()))).fetchone()
             account=account_summary(db)
-            return render_template("portal.html",page="home",account=account,dash_outputs=outputs,dash_assignment=assignment if account["limit"] else None)
+            from cluster import customer_input_state
+            input_state=customer_input_state(account["limit"],assignment,assignment and assignment["active"],int(time.time()))
+            return render_template("portal.html",page="home",account=account,dash_outputs=outputs,dash_assignment=assignment if account["limit"] else None,dash_input_state=input_state)
     @app.get("/api/media-usage")
     def media_usage():
         from traffic_stats import report, ADMIN_SCOPE

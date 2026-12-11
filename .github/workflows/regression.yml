@@ -129,6 +129,45 @@ jobs:
           path: /tmp/signal-review
           if-no-files-found: warn
 
+  responsive-audit-visual:
+    if: github.event_name == 'pull_request' && github.head_ref == 'fix/responsive-audit-dec11'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: f4e0a86acb34f9e81556868c4afe4548f6d161d5
+          path: signal-baseline
+          persist-credentials: false
+      - name: Build before and after production images and render disposable fixtures
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/signal-before /tmp/signal-after
+          docker build -t sg-before signal-baseline
+          docker build -t sg-after .
+          for label in before after; do
+            docker run --rm sg-$label sh -c 'python tests/render_store_fixture.py >&2 && python tests/render_audit_fixture.py >&2 && python tests/render_public_fixture.py >&2 && tar -C /tmp/store-layout -cf - .' | tar -C /tmp/signal-$label -xf -
+          done
+      - name: Install Chromium
+        run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+      - name: Compare layouts and capture both input states
+        run: python scripts/responsive-audit-review.py /tmp/signal-before /tmp/signal-after /tmp/signal-review
+      - name: Upload before and after screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: responsive-audit-review
+          path: /tmp/signal-review
+          if-no-files-found: warn
+
+
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: regression

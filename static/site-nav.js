@@ -1,0 +1,2 @@
+"use strict";
+(()=>{const menu=document.querySelector(".site-mobile-nav");if(!menu)return;const summary=menu.querySelector("summary");const sync=()=>summary.setAttribute("aria-expanded",String(menu.open));menu.addEventListener("toggle",sync);sync();menu.addEventListener("keydown",event=>{if(event.key==="Escape"&&menu.open){event.preventDefault();menu.open=false;summary.focus();sync();}});matchMedia("(min-width:1025px)").addEventListener("change",()=>{if(menu.open){menu.open=false;sync();}});})();
