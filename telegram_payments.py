@@ -15,6 +15,12 @@ def init_telegram(db):
     db.execute("CREATE TABLE IF NOT EXISTS tg_links(user_id INTEGER PRIMARY KEY REFERENCES users(id),telegram_id INTEGER NOT NULL UNIQUE)")
     db.execute("CREATE TABLE IF NOT EXISTS tg_codes(digest TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),expires INTEGER NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS tg_state(telegram_id INTEGER PRIMARY KEY,step TEXT NOT NULL,value TEXT NOT NULL DEFAULT '')")
+    db.execute("""CREATE TABLE IF NOT EXISTS tg_support_tickets(
+        id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), request_ref TEXT NOT NULL UNIQUE,
+        body BLOB NOT NULL, created INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','closed')), closed INTEGER)""")
+    db.execute("CREATE INDEX IF NOT EXISTS tg_support_tickets_user_idx ON tg_support_tickets(user_id,id DESC)")
+    db.execute("CREATE INDEX IF NOT EXISTS tg_support_tickets_state_idx ON tg_support_tickets(status,id DESC)")
     db.execute("""CREATE TABLE IF NOT EXISTS payment_orders(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),
         kind TEXT NOT NULL,product TEXT NOT NULL,amount INTEGER NOT NULL,card TEXT NOT NULL,
         status TEXT NOT NULL CHECK(status IN ('awaiting','pending','approved','rejected','cancelled')),
