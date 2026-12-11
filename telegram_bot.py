@@ -2,7 +2,7 @@ from branding import BRAND_NAME
 """Single lightweight Telegram long-polling thread; no inbound webhook or extra dependency."""
 import json,re,time,secrets,logging,urllib.request,urllib.error
 from billing import catalog,entitlement,PLANS,plan_quote,quota_state
-from telegram_payments import setting,put,config,consume_code,new_order,attach_receipt,review,usage
+from telegram_payments import setting,put,config,consume_code,new_order,attach_receipt,review,usage,owner_chat
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
@@ -63,6 +63,86 @@ def payment_message(order,cfg):
 def show_order(token,tid,order,cfg,message=None):
     rows=[[{"text":"📋 کپی شماره کارت","copy_text":{"text":order["card"]}}],[btn("📎 ارسال رسید واریزی","receipt:"+str(order["id"]))],[btn("لغو سفارش","cancel:"+str(order["id"]))]]
     return render(token,tid,payment_message(order,cfg),rows,message,back="plans" if order["kind"]=="plan" else "traffic")
+
+SUPPORT_URL="https://t.me/itsme_Darvish"
+TICKET_MAX=1500
+TICKET_TTL=900
+
+def support_menu(token,tid,mid=None,linked=True,site=""):
+    rows=[[link("ارتباط مستقیم با پشتیبانی",SUPPORT_URL)]]
+    if linked:rows.append([btn("ثبت تیکت","ticket:new"),btn("تیکت‌های من","ticket:list")])
+    else:rows.append([link("اتصال حساب برای ثبت تیکت",site+"/telegram")])
+    text="پشتیبانی "+BRAND_NAME+"\n\nبرای ثبت و پیگیری یک درخواست، تیکت بسازید. برای گفت‌وگوی مستقیم از لینک تلگرام استفاده کنید.\nرمز، کد ورود، کلید استریم یا اطلاعات کارت نفرستید."
+    return render(token,tid,text,rows,mid,back="home" if linked else None)
+
+def ticket_flow(connect,box,token,tid,uid,owner,action,mid,m,st,msg):
+    now=int(time.time())
+    back="support"
+    if action=="ticket:new":
+        prompt=api(token,"sendMessage",{"chat_id":tid,"text":"در پاسخ به همین پیام، موضوع و توضیح کوتاه را بنویسید (حداکثر ۱۵۰۰ نویسه). کلید استریم، کد ورود و اطلاعات کارت را نفرستید. تا پیش از تأیید، تیکت برای پشتیبانی ثبت نمی‌شود. برای انصراف /cancel را بفرستید.","reply_markup":{"force_reply":True,"input_field_placeholder":"شرح درخواست"}})
+        with connect() as db:state(db,tid,"ticket_reply",str(prompt["message_id"])+":"+str(now+TICKET_TTL)+":"+str(uid))
+        return
+    if not action and not msg.startswith("/") and st and st["step"]=="ticket_reply":
+        prompt,expiry,draft_uid=st["value"].split(":")
+        if draft_uid!=str(uid) or now>=int(expiry):
+            with connect() as db:state(db,tid)
+            return render(token,tid,"مهلت نوشتن تیکت تمام شد. دوباره تیکت جدید را انتخاب کنید.",[[btn("ثبت تیکت","ticket:new")]],back=back)
+        if m.get("reply_to_message",{}).get("message_id")!=int(prompt):return render(token,tid,"شرح تیکت را در پاسخ به همان پیام راهنما بفرستید.",back=back)
+        body=msg.strip()
+        if not body or len(body)>TICKET_MAX:return render(token,tid,"فقط متن غیرخالی تا ۱۵۰۰ نویسه در پاسخ به پیام راهنما بفرستید.",back=back)
+        ref=secrets.token_hex(16)
+        with connect() as db:state(db,tid,"ticket_confirm",ref+":"+expiry+":"+str(uid)+":"+box.encrypt(body.encode()).decode("ascii"))
+        return render(token,tid,"پیش‌نویس آماده است. با «ارسال تیکت»، متن ثبت می‌شود و مدیرکل می‌تواند آن را ببیند.",[[btn("ارسال تیکت","ticket:submit:"+ref)],[btn("انصراف","support")]],back=None)
+    matched=re.fullmatch(r"ticket:submit:([a-f0-9]{32})",action)
+    if matched:
+        ref=matched[1]
+        result="unavailable";ticket=None
+        with connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            existing=db.execute("SELECT id FROM tg_support_tickets WHERE request_ref=? AND user_id=?",(ref,uid)).fetchone()
+            fresh=db.execute("SELECT step,value FROM tg_state WHERE telegram_id=?",(tid,)).fetchone()
+            if existing:ticket=existing["id"]
+            elif fresh and fresh["step"]=="ticket_confirm" and fresh["value"].startswith(ref+":"):
+                _,expiry,draft_uid,body=fresh["value"].split(":",3)
+                if draft_uid!=str(uid) or now>=int(expiry):
+                    state(db,tid)
+                    result="expired"
+                elif db.execute("SELECT 1 FROM tg_support_tickets WHERE user_id=? AND created>?",(uid,now-60)).fetchone():
+                    result="rate"
+                else:
+                    ticket=db.execute("INSERT INTO tg_support_tickets(user_id,request_ref,body,created) VALUES (?,?,?,?)",(uid,ref,body.encode("ascii"),now)).lastrowid
+                    state(db,tid)
+                    target=owner_chat(db)
+                    if target:
+                        # Only the ticket ID is queued; ticket text never travels in notifications.
+                        db.execute("INSERT OR IGNORE INTO tg_outbox(target,text,ref) VALUES (?,?,?)",(target,f"تیکت جدید SG-{ticket:06d}. برای مشاهده، «تیکت‌های پشتیبانی» را در منوی مدیر باز کنید.",f"ticket:{ticket}:{target}"))
+        if ticket is None:
+            if result=="rate":return render(token,tid,"بین دو ثبت تیکت دست‌کم یک دقیقه فاصله بگذارید.",[[btn("ارسال دوباره","ticket:submit:"+ref)]],back=back)
+            if result=="expired":return render(token,tid,"مهلت تأیید گذشته است. تیکت جدید بسازید.",back=back)
+            return render(token,tid,"پیش‌نویس این تیکت دیگر فعال نیست.",back=back)
+        return render(token,tid,f"تیکت SG-{ticket:06d} ثبت شد.",[[btn("تیکت‌های من","ticket:list")]],mid,back=back)
+    if action=="ticket:list" or (action=="ticket:admin" and owner):
+        staff=action=="ticket:admin"
+        with connect() as db:
+            rows=(db.execute("SELECT id,status FROM tg_support_tickets ORDER BY status DESC,id DESC LIMIT 10") if staff else
+                  db.execute("SELECT id,status FROM tg_support_tickets WHERE user_id=? ORDER BY id DESC LIMIT 10",(uid,))).fetchall()
+        label="آخرین ۱۰ تیکت پشتیبانی (بازها در اولویت)" if staff else "آخرین ۱۰ تیکت من"
+        return render(token,tid,label if rows else "تیکتی ثبت نشده است.",[[btn(f"SG-{r['id']:06d} · "+("باز" if r["status"]=="open" else "بسته"),("ticket:staff:" if staff else "ticket:read:")+str(r["id"]))] for r in rows],mid,back=back)
+    found=re.fullmatch(r"ticket:(read|staff|close):([0-9]{1,15})",action)
+    if found:
+        mode,n=found[1],int(found[2]);staff=mode!="read"
+        if staff and not owner:return render(token,tid,"این بخش فقط برای مدیرکل است.",message=mid,back=back)
+        with connect() as db:
+            if mode=="close":
+                db.execute("UPDATE tg_support_tickets SET status='closed',closed=? WHERE id=? AND status='open'",(now,n))
+            row=(db.execute("SELECT id,status,body FROM tg_support_tickets WHERE id=?",(n,)) if staff else
+                 db.execute("SELECT id,status,body FROM tg_support_tickets WHERE id=? AND user_id=?",(n,uid))).fetchone()
+        if not row:return render(token,tid,"تیکت پیدا نشد.",message=mid,back=back)
+        text=f"تیکت SG-{n:06d} · "+("باز" if row["status"]=="open" else "بسته")+"\n\n"+box.decrypt(row["body"]).decode("utf-8")
+        rows=[[btn("بستن تیکت","ticket:close:"+str(n))]] if staff and row["status"]=="open" else []
+        return render(token,tid,text,rows,mid,back="ticket:admin" if staff else "ticket:list")
+    return render(token,tid,"این گزینه در دسترس نیست.",message=mid,back=back)
+
 def handle(connect,box,token,update):
     q=update.get("callback_query");m=q.get("message",{}) if q else update.get("message",{})
     sender=q.get("from",{}) if q else m.get("from",{})
@@ -88,18 +168,21 @@ def handle(connect,box,token,update):
             action="home"
         except ValueError:return render(token,tid,"🔐 اتصال حساب\n\nلینک نامعتبر یا منقضی شده است. از پنل سایت لینک جدید دریافت کنید.",[[link("ورود به سایت",site+"/telegram")]])
     if not row:
-        return render(token,tid,HOME_TEXT+"\n\n🔐 برای ادامه، حساب سایت را به تلگرام متصل کنید.",[[link("اتصال حساب کاربری",site+"/telegram")]],back=None)
+        if action=="support" or msg in ("/support","/paysupport"):return support_menu(token,tid,mid,linked=False,site=site)
+        return render(token,tid,HOME_TEXT+"\n\n🔐 برای ادامه، حساب سایت را به تلگرام متصل کنید.",[[link("اتصال حساب کاربری",site+"/telegram")],[link("ارتباط مستقیم با پشتیبانی",SUPPORT_URL)]],back=None)
     uid=row["id"];owner=row["role"]=="owner";customer=row["role"]=="user"
     if msg in ("/start","/menu","/cancel") or action=="home":
         with connect() as db:state(db,tid)
         rows=[[btn("👤 حساب کاربری","account"),btn("💬 ارتباط با پشتیبانی","support")]]
         if customer:rows=[[btn("💎 خرید اشتراک","plans"),btn("📦 شارژ حجم","traffic")]]+rows
-        if owner:rows.append([btn("⚙️ تنظیمات ربات","settings")])
+        if owner:rows.append([btn("⚙️ تنظیمات ربات","settings"),btn("تیکت‌های پشتیبانی","ticket:admin")])
         return render(token,tid,HOME_TEXT,rows,mid,back=None)
     if action in ("support","account","settings","traffic","plans") or msg in ("/support","/paysupport"):
         with connect() as db:state(db,tid)
     if action=="support" or msg in ("/support","/paysupport"):
-        return render(token,tid,f"💬 پشتیبانی {BRAND_NAME}\n\nبرای راهنمایی سرویس یا پیگیری پرداخت، با پشتیبانی در ارتباط باشید.\n\nدر پیگیری مالی، شناسه سفارش را اعلام کنید.",[[link("ارتباط با پشتیبانی","https://t.me/"+cfg["support"][1:])]] if cfg["support"] else [[link("پنل کاربری",site+"/profile")]],mid)
+        return support_menu(token,tid,mid)
+    if action.startswith("ticket:") or (not action and not msg.startswith("/") and st and st["step"]=="ticket_reply"):
+        return ticket_flow(connect,box,token,tid,uid,owner,action,mid,m,st,msg)
     if action=="account":
         with connect() as db:
             acct,limit=entitlement(db,uid);u=usage(db,uid);q=quota_state(db,uid,acct) if limit else dict(remaining=0,total=0)
