@@ -1,11 +1,27 @@
 #!/usr/bin/env bash
 set +x
 set -Eeuo pipefail
-[[ $EUID -eq 0 ]] || { echo "Run as root"; exit 1; }
-[[ "${1:-}" == restream ]] || { echo "Usage: d restream {menu|update|enroll}"; exit 1; }
+usage() {
+    echo 'Usage: sg {menu|update|status|enroll}'
+}
+case "${0##*/}" in
+    d|d-restream)
+        [[ "${1:-}" == restream ]] || { usage >&2; exit 1; }
+        shift
+        ;;
+esac
+action="${1:-menu}"
+if (( $# > 1 )); then usage >&2; exit 1; fi
+case "$action" in
+    -h|--help|help) usage; exit 0;;
+    menu|update|status|enroll) ;;
+    *) usage >&2; exit 1;;
+esac
+[[ $EUID -eq 0 ]] || { echo "Run as root: sudo sg $action"; exit 1; }
 cd /opt/d-restream
-role=$(cat /etc/d-restream/role 2>/dev/null || echo master)
-action="${2:-menu}"
+role=master
+if [[ -e /etc/d-restream/role ]]; then role=$(cat /etc/d-restream/role); fi
+case "$role" in master|node) ;; *) echo "Invalid Service Gaming role; refusing to run." >&2; exit 1;; esac
 update() {
     GIT_TERMINAL_PROMPT=0 git pull --ff-only origin main
     if [[ "$role" == node ]]; then
@@ -85,7 +101,7 @@ username=officialdarvish
 EOF
     cd /
     rm -rf /opt/d-restream /etc/d-restream-node /etc/d-restream /usr/local/lib/d-restream-worker
-    for cmd in /usr/local/bin/d /usr/local/bin/d-restream; do
+    for cmd in /usr/local/bin/sg /usr/local/bin/sg-service-gaming /usr/local/bin/d /usr/local/bin/d-restream; do
         if [[ -L "$cmd" && "$(readlink "$cmd")" == /usr/local/lib/d-restream-cli/cli.sh ]]; then rm -f "$cmd"; fi
     done
     rm -rf /usr/local/lib/d-restream-cli
@@ -95,9 +111,10 @@ EOF
 case "$action" in
 update) update;;
 enroll) enroll;;
+status) status;;
 menu)
     while true; do
-        printf '\nD RESTREAM CENTER · %s\n1) Update\n' "$role"
+        printf '\nSERVICE GAMING CENTER · %s\n1) Update\n' "$role"
         if [[ "$role" == node ]]; then
             printf '2) Change domain\n3) Node status\n4) Network / CPU / RAM load\n5) Connected users\n6) Remove node\n0) Exit\n'
             read -rp 'Select: ' choice
@@ -113,5 +130,5 @@ menu)
             case "$choice" in 1) update;; 2) enroll;; 3) status;; 0) exit 0;; *) echo "Invalid selection";; esac
         fi
     done;;
-*) echo "Usage: d restream {menu|update|enroll}"; exit 1;;
+*) usage >&2; exit 1;;
 esac

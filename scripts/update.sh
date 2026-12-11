@@ -5,7 +5,7 @@ cd "$(dirname "$(readlink -f "$0")")/.."
 [[ -f .env && -f runtime/mediamtx.yml ]] || { echo "Missing existing installation configuration; aborting." >&2; exit 1; }
 bash scripts/check-host.sh base
 docker compose -p d-restream config --quiet
-echo "Building D Restream revision $(git rev-parse --short HEAD)"
+echo "Building Service Gaming revision $(git rev-parse --short HEAD)"
 docker compose -p d-restream build
 docker compose -p d-restream run --rm --no-deps -T -e PYTHONDONTWRITEBYTECODE=1 panel python -m unittest discover -s /app/tests -v
 docker compose -p d-restream up -d --wait --wait-timeout 90

@@ -20,6 +20,8 @@ jobs:
         run: |
           bash -n install.sh
           find scripts -type f -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
+      - name: Verify management CLI compatibility
+        run: python3 scripts/test-cli.py
       - name: Verify isolated web-domain migration helper
         run: python3 scripts/test-web-domain.py
       - name: Validate JavaScript
