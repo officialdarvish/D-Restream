@@ -5,6 +5,10 @@
 {% macro icon(name) -%}
 {% if name=='telegram' %}{{ brand_mark('telegram') }}{% else %}<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 {% if name=='server' %}<rect x="3" y="3" width="18" height="8" rx="2"/><rect x="3" y="13" width="18" height="8" rx="2"/><path d="M7 7h.01M7 17h.01M12 7h5M12 17h5"/>
+{% elif name=='home' %}<path d="m3 10 9-7 9 7v11h-7v-7h-4v7H3z"/>
+{% elif name=='database' %}<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>
+{% elif name=='layers' %}<path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/>
+{% elif name=='headset' %}<path d="M3 13v-2a9 9 0 0 1 18 0v2M3 13h3v6H3zM18 13h3v6h-3zM21 19c0 2-3 3-6 3"/>
 {% elif name=='users' %}<circle cx="10" cy="7" r="3"/><path d="M3 20v-3a7 7 0 0 1 14 0v3M17 4a3 3 0 0 1 0 6m2 3a5 5 0 0 1 2 4v3"/>
 {% elif name=='plan' %}<path d="m3 8 9-5 9 5-9 13zM3 8h18M8 8l4 13 4-13"/>
 {% elif name=='payment' %}<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/>
