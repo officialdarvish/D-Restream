@@ -59,6 +59,7 @@ def main():
                 if item["name"] in ("home","plans"):
                     if width<=1024:
                         menu=page.locator(".site-mobile-nav summary")
+                        assert page.evaluate("""()=>{const r=s=>document.querySelector(s).getBoundingClientRect();return Math.abs(r(".site-brand").top+r(".site-brand").height/2-r(".site-header .dr-action").top-r(".site-header .dr-action").height/2)<=2 && Math.abs(r(".site-header .dr-action").top-r(".site-mobile-nav summary").top)<=2}"""),(width,"single-row header")
                         menu.focus();page.keyboard.press("Enter")
                         assert menu.evaluate("(e)=>e.parentElement.open")
                         page.keyboard.press("Tab")
@@ -76,6 +77,12 @@ def main():
                     if item["name"]=="home":
                         assert page.locator(".site-plan .dr-action").count()==4
                         assert "پخش هم‌زمان" in page.locator("h1").inner_text()
+                        assert page.locator(".signal-destinations li").count()==5
+                        assert page.locator(".signal-route img").count()==6
+                        assert page.locator(".signal-route img").evaluate_all("""els=>els.every(e=>e.complete && e.naturalWidth>0 && e.naturalHeight>0 && e.src.endsWith(".png") && e.getBoundingClientRect().width<=e.naturalWidth && e.getBoundingClientRect().height<=e.naturalHeight)""")
+                        assert page.evaluate("""()=>getComputedStyle(document.body).fontFamily.includes("Vazirmatn") && document.fonts.check("700 20px Vazirmatn", "پخش") && document.documentElement.dir==="rtl" """)
+                        assert page.locator(".site-hero .dr-action").evaluate_all("els=>els.every(e=>e.getBoundingClientRect().height>=44)")
+                        assert page.locator(".signal-steps li").count()==3
                         summary=page.locator(".site-faq summary").first
                         summary.focus();page.keyboard.press("Enter")
                         assert summary.evaluate("(e)=>e.parentElement.open")

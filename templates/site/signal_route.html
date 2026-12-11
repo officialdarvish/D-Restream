@@ -1,0 +1,13 @@
+{% from 'site/components.html' import public_mark %}
+<figure class="signal-route" aria-labelledby="signal-route-title" aria-describedby="signal-route-caption">
+  <div class="signal-route-head"><strong id="signal-route-title">مسیر سیگنال پخش</strong><span>نمونه اتصال</span></div>
+  <div class="signal-route-body" dir="ltr">
+    <svg viewBox="0 0 1000 500" preserveAspectRatio="none" aria-hidden="true" focusable="false" class="signal-route-lines"><defs><linearGradient id="signal-route-light"><stop stop-color="#6bdfff"/><stop offset="1" stop-color="#78a9ff"/></linearGradient></defs><g stroke="url(#signal-route-light)" fill="none" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"><path d="M225 250H350M630 250H715V50H745M715 150H745M715 250H745M715 350H745M715 450H745M715 250V450"/><path d="M337 239L350 250 337 261 M732 39L745 50 732 61 M732 139L745 150 732 161 M732 239L745 250 732 261 M732 339L745 350 732 361 M732 439L745 450 732 461"/></g><g fill="#6bdfff"><circle cx="280" cy="250" r="4"/><circle cx="715" cy="250" r="4"/></g></svg>
+    <div class="signal-source">{{ public_mark('obs','OBS') }}</div>
+    <div class="signal-engine-card"><strong>SG</strong><small>Service Gaming</small><span class="signal-sr-only">مدیریت مقصدها</span></div>
+    <ul class="signal-destinations" aria-label="پنج مقصد قابل تنظیم">
+      {% set names=dict(platforms) %}{% for key in ('youtube','kick','aparat','twitch','telelive') %}<li>{{ public_mark(key,names[key]) }}</li>{% endfor %}
+    </ul>
+  </div>
+  <figcaption id="signal-route-caption">ورودی OBS · تنظیم مقصدها · مشاهده وضعیت ارسال</figcaption>
+</figure>

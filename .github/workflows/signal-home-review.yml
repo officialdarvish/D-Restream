@@ -1,0 +1,57 @@
+name: Signal home before-after
+on:
+  pull_request:
+    paths:
+      - 'templates/site/**'
+      - 'static/site.css'
+      - 'static/signal-public.css'
+      - 'static/platforms/public/png/**'
+      - '.github/workflows/signal-home-review.yml'
+permissions:
+  contents: read
+jobs:
+  compare-home:
+    if: github.head_ref == 'fix/signal-home-final'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: c1550e4f20a31953b2bd87986adaeea7dde52a68
+          path: comparison-baseline
+          persist-credentials: false
+      - name: Render equal SSR fixtures
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/sg-before /tmp/sg-after /tmp/sg-home-review
+          docker build -t sg-before comparison-baseline
+          docker build -t sg-after .
+          for label in before after; do
+            docker run --rm sg-$label sh -c 'python tests/render_store_fixture.py >&2 && python tests/render_public_fixture.py >&2 && tar -C /tmp/store-layout -cf - .' | tar -C /tmp/sg-$label -xf -
+          done
+      - name: Install audit tools
+        run: |
+          python -m pip install playwright==1.56.0 Pillow==13.0.0
+          python -m playwright install --with-deps chromium
+          npm install --prefix /tmp/sg-tools --no-audit --no-fund --save-exact lighthouse@12.8.2
+          google-chrome --version
+      - name: Before and after browser QA and screenshots
+        run: |
+          python comparison-baseline/scripts/test-public-site.py /tmp/sg-before /tmp/sg-home-review/before
+          python scripts/test-public-site.py /tmp/sg-after /tmp/sg-home-review/after
+      - name: Matched mobile and desktop Lighthouse
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          python scripts/compare-public-lighthouse.py /tmp/sg-before /tmp/sg-after /tmp/sg-home-review /tmp/sg-tools/node_modules/.bin/lighthouse home
+          cat /tmp/sg-home-review/lighthouse.csv
+      - name: Upload screenshots and raw Lighthouse
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: signal-home-before-after
+          path: /tmp/sg-home-review
+          if-no-files-found: error
