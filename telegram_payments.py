@@ -23,6 +23,8 @@ def init_telegram(db):
         id INTEGER PRIMARY KEY, ticket_id INTEGER NOT NULL REFERENCES tg_support_tickets(id),
         user_id INTEGER NOT NULL REFERENCES users(id), request_ref TEXT NOT NULL UNIQUE,
         body BLOB NOT NULL, created INTEGER NOT NULL, staff INTEGER NOT NULL CHECK(staff IN (0,1)))""")
+    if "topic" not in {r["name"] for r in db.execute("PRAGMA table_info(tg_support_tickets)")}:
+        db.execute("ALTER TABLE tg_support_tickets ADD COLUMN topic TEXT NOT NULL DEFAULT 'other'")
     db.execute("CREATE INDEX IF NOT EXISTS tg_support_replies_ticket_idx ON tg_support_replies(ticket_id,id DESC)")
     db.execute("CREATE INDEX IF NOT EXISTS tg_support_tickets_user_idx ON tg_support_tickets(user_id,id DESC)")
     db.execute("CREATE INDEX IF NOT EXISTS tg_support_tickets_state_idx ON tg_support_tickets(status,id DESC)")
@@ -37,6 +39,10 @@ def init_telegram(db):
     db.execute("""CREATE TABLE IF NOT EXISTS tg_outbox(id INTEGER PRIMARY KEY, target INTEGER NOT NULL,text TEXT NOT NULL,
         ref TEXT NOT NULL UNIQUE, order_id INTEGER, attempts INTEGER NOT NULL DEFAULT 0,next_attempt INTEGER NOT NULL DEFAULT 0,sent INTEGER NOT NULL DEFAULT 0)""")
     if "prompt_order" not in {r["name"] for r in db.execute("PRAGMA table_info(tg_outbox)")}:db.execute("ALTER TABLE tg_outbox ADD COLUMN prompt_order INTEGER")
+    outbox_cols={r["name"] for r in db.execute("PRAGMA table_info(tg_outbox)")}
+    for name,decl in (("failed_at","INTEGER"),("last_error","TEXT")):
+        if name not in outbox_cols:db.execute("ALTER TABLE tg_outbox ADD COLUMN "+name+" "+decl)
+    db.execute("CREATE TABLE IF NOT EXISTS tg_update_failures(bot_id INTEGER NOT NULL,update_id INTEGER NOT NULL,attempts INTEGER NOT NULL,failed_at INTEGER,PRIMARY KEY(bot_id,update_id))")
     db.execute("CREATE TABLE IF NOT EXISTS tg_runtime(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS payment_failures(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),product TEXT NOT NULL,amount INTEGER NOT NULL,reason TEXT NOT NULL,created INTEGER NOT NULL,nonce TEXT NOT NULL UNIQUE)")
     db.execute("CREATE TABLE IF NOT EXISTS usage_samples(node_id INTEGER NOT NULL,user_id INTEGER NOT NULL,session TEXT NOT NULL,bytes INTEGER NOT NULL,PRIMARY KEY(node_id,user_id,session))")
