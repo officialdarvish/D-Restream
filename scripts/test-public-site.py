@@ -40,7 +40,10 @@ def main():
                 page.wait_for_timeout(600)
                 measured=page.evaluate("""()=>{const nav=performance.getEntriesByType('navigation')[0],r=performance.getEntriesByType('resource');return {overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,h1:document.querySelectorAll('h1').length,requests:r.length+1,encoded_bytes:nav.encodedBodySize+r.reduce((s,x)=>s+x.encodedBodySize,0),js_requests:r.filter(x=>new URL(x.name).pathname.endsWith('.js')).length,lcp_ms:window.qaMetrics.lcp,cls:window.qaMetrics.cls}}""")
                 assert measured["overflow"]<=1 and measured["h1"]==1,(item,width,measured)
-                assert measured["js_requests"]==1,(item,width,measured)
+                assert measured["js_requests"]==(0 if item["name"]=="not-found" else 1),(item,width,measured)
+                if item["name"]=="not-found":
+                    assert page.locator('meta[name=robots]').get_attribute("content").startswith("noindex")
+                    assert page.get_by_role("link",name="بازگشت به صفحهٔ اصلی").get_attribute("href")=="/"
                 assert measured["lcp_ms"] is not None,(item,width,measured)
                 assert measured["cls"]<=0.1,(item,width,measured,page.evaluate("window.qaMetrics.shifts"))
                 assert page.evaluate("""()=>{const lum=s=>{const x=s.trim().replace('#','');const v=[0,2,4].map(i=>parseInt(x.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return v[0]*.2126+v[1]*.7152+v[2]*.0722};const c=getComputedStyle(document.documentElement);return [['--dr-text','--dr-bg'],['--dr-muted','--dr-surface'],['--dr-on-primary','--dr-primary'],['--dr-link','--dr-raised']].every(([a,b])=>{const x=lum(c.getPropertyValue(a)),y=lum(c.getPropertyValue(b));return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)>=4.5})}"""),"token contrast"
