@@ -326,7 +326,9 @@ def install_cluster(app, connect, box):
                 if blocked:item.update(state=blocked,fps=None,kbps=None,error=None)
             lease=db.execute("SELECT active FROM cluster_streams WHERE user_id=? AND expires>?",(uid,now)).fetchone()
             input_state="subscription_required" if not limit else "no_server" if not node else "unknown" if not node["last_seen"] or now-node["last_seen"]>=20 or not node["relay_ready"] or node["maintenance"] else "online" if lease and lease["active"] else "offline"
-            return jsonify(input_state=input_state,destinations=health,quota=quota,quota_exhausted=bool(limit and not remaining),node_remaining=remaining)
+            pending=db.execute("SELECT id FROM payment_orders WHERE user_id=? AND kind='plan' AND status IN ('awaiting','pending') ORDER BY id LIMIT 1",(uid,)).fetchone()
+            configured=db.execute("SELECT count(*) FROM cluster_destinations WHERE user_id=?",(uid,)).fetchone()[0]
+            return jsonify(input_state=input_state,destinations=health,quota=quota,quota_exhausted=bool(limit and not remaining),node_remaining=remaining,pending_order=pending["id"] if pending else None,outputs_limit=limit,outputs_configured=configured)
 
     @app.get("/my-stream")
     def my_stream():
