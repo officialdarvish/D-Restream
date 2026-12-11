@@ -1,0 +1,58 @@
+name: One-time public live observation
+on:
+  push:
+    branches: ['qa/live-public-observation']
+permissions:
+  contents: read
+jobs:
+  observe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Record public GET and HEAD first hop and final response (no credentials)
+        shell: bash
+        run: |
+          mkdir -p /tmp/sg-live-observation
+          report=/tmp/sg-live-observation/http.txt
+          for url in 'https://servicegaming.ir/' 'https://servicegaming.ir/plans' 'https://servicegaming.ir/plans/' 'https://servicegaming.ir/plans?ref=obs%2Fstart&x=1' 'https://servicegaming.ir/guide' 'https://servicegaming.ir/guide/' 'https://servicegaming.ir/features' 'https://servicegaming.ir/features/' 'https://www.servicegaming.ir/plans' 'http://servicegaming.ir/plans' 'https://www.servicegaming.ir/' 'https://servicegaming.ir/login' 'https://stream.botgiftshop.ir/login' 'https://servicegaming.ir/blog/' 'https://servicegaming.ir/sitemap.xml' 'https://servicegaming.ir/not-found-public-check-20261211'; do
+            for method in GET HEAD; do
+              printf '%s %s\n' "$method" "$url" | tee -a "$report"
+              opts=(); if [[ "$method" == HEAD ]]; then opts=(-I); fi
+              curl -sS "${opts[@]}" --connect-timeout 4 --max-time 8 -o /dev/null -w 'first=%{http_code} redirect=%{redirect_url}\n' "$url" 2>&1 | tee -a "$report" || true
+              curl -sS "${opts[@]}" --connect-timeout 4 --max-time 12 --max-redirs 5 --proto-redir '=http,https' -L -o /dev/null -w 'final=%{http_code} hops=%{num_redirects} url=%{url_effective}\n' "$url" 2>&1 | tee -a "$report" || true
+            done
+          done
+      - name: Install Chromium for public screenshot
+        run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+      - name: Capture actual public plans viewport if accessible
+        run: |
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          from pathlib import Path
+          out=Path('/tmp/sg-live-observation')
+          with sync_playwright() as p:
+              browser=p.chromium.launch()
+              page=browser.new_page(viewport={'width':390,'height':844},reduced_motion='reduce')
+              try:
+                  r=page.goto('https://servicegaming.ir/plans/',wait_until='domcontentloaded',timeout=15000)
+                  if not r or r.status!=200 or not page.url.startswith('https://servicegaming.ir/plans/'):
+                      raise RuntimeError('Expected public plans response unavailable')
+                  page.evaluate('document.fonts.ready')
+                  gap=page.evaluate("()=>{let a=document.querySelector('.site-notice'),b=document.querySelector('.site-plan');return a&&b?b.getBoundingClientRect().top-a.getBoundingClientRect().bottom:null}")
+                  if gap is None:raise RuntimeError('Expected public elements unavailable')
+                  page.screenshot(path=str(out/'plans-live-before-390.png'),full_page=True,animations='disabled')
+                  print('LIVE PLANS GAP',gap)
+                  (out/'plans-live-gap.txt').write_text(str(gap))
+              except Exception as e:
+                  print('LIVE CAPTURE UNAVAILABLE',type(e).__name__)
+              finally:browser.close()
+          PY
+      - name: Upload observation, not a deployment
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: public-live-observation
+          path: /tmp/sg-live-observation
+          if-no-files-found: warn
