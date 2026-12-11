@@ -254,8 +254,9 @@ def main():
                                 assert mark.evaluate("(e)=>e.naturalWidth>0")
                             else:
                                 assert mark.count()==0
-                                assert control.locator('.destination-platform-preview [data-provider="'+provider+'"] .platform-text-fallback').is_visible(),(name,lang,width,provider)
-                            assert control.locator(".destination-platform-preview>[data-provider]:visible").count()==1
+                                assert not control.locator(".destination-platform-preview").is_visible()
+                                assert select.input_value()==provider
+                            assert control.locator(".destination-platform-preview>[data-provider]:visible").count()==(1 if provider in allowed else 0)
                         assert control.evaluate("(e)=>e.scrollWidth<=e.clientWidth+2")
                     count+=1
         print("PASS: official local platform brand images across admin/customer dashboard, destinations, studio, Telegram and native platform selector")
