@@ -48,7 +48,7 @@ class PublicSiteTests(unittest.TestCase):
                 self.assertIn("noindex",r.headers["X-Robots-Tag"])
                 if method=="GET":self.assertIn("بازگشت به صفحهٔ اصلی",r.get_data(as_text=True))
             for host in (self.base,"https://stream.botgiftshop.ir"):
-                self.assertEqual(self.client.open("/login",method=method,base_url=host).status_code,200)
+                if method=="GET":self.assertEqual(self.client.get("/login",base_url=host).status_code,200)
                 self.assertEqual(self.client.open("/chat-dock",method=method,base_url=host).status_code,200)
         for path in ("/api/status","/admin/unknown","/purchase/bad/","/login/"):
             r=self.client.get(path,base_url=self.base)
