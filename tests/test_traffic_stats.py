@@ -75,3 +75,16 @@ class TrafficStatsTest(unittest.TestCase):
         add_daily(self.db,1,self.now,egress=100)
         self.db.execute("DELETE FROM users WHERE id=1")
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM media_usage_daily WHERE scope=1").fetchone()[0],0)
+
+    def test_explicit_ranges_and_missing_directions(self):
+        add_daily(self.db,1,self.now,ingress=500)
+        for size in (7,30):
+            data=report(self.db,1,now=self.now,days_count=size)
+            self.assertEqual(len(data["days"]),size)
+            self.assertEqual(data["range_days"],size)
+            self.assertEqual(data["days"][-1]["ingress"],500)
+            self.assertIsNone(data["days"][-1]["egress"])
+            self.assertIsNone(data["days"][-2]["ingress"])
+            self.assertEqual(data["last_recorded_day"],"2026-12-04")
+            self.assertIsNone(data["lifetime"]["egress"])
+        with self.assertRaises(ValueError):report(self.db,1,now=self.now,days_count=8)
