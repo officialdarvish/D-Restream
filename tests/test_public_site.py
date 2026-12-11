@@ -59,6 +59,37 @@ class PublicSiteTests(unittest.TestCase):
         self.assertIn(r.status_code,(404,405))
         self.assertNotIn("Location",r.headers)
 
+    def test_sitemap_search_console_contract(self):
+        from xml.etree import ElementTree as ET
+        ns={"s":"http://www.sitemaps.org/schemas/sitemap/0.9"}
+        sitemap=self.client.get("/sitemap.xml",base_url=self.base)
+        self.assertEqual(sitemap.status_code,200)
+        self.assertEqual(sitemap.mimetype,"application/xml")
+        self.assertNotIn("X-Robots-Tag",sitemap.headers)
+        root=ET.fromstring(sitemap.data)
+        self.assertEqual(root.tag,"{"+ns["s"]+"}urlset")
+        urls=[loc.text for loc in root.findall("s:url/s:loc",ns)]
+        self.assertEqual(len(urls),len(set(urls)))
+        self.assertTrue({self.base+p for p in ("/","/features/","/guide/","/plans/","/blog/")}.issubset(urls))
+        for url in urls:
+            self.assertTrue(url.startswith(self.base+"/"))
+            page=self.client.get(url)
+            self.assertEqual(page.status_code,200,url)
+            self.assertNotIn("X-Robots-Tag",page.headers)
+            self.assertIn('rel="canonical" href="'+url+'"',page.get_data(as_text=True))
+        robots=self.client.get("/robots.txt",base_url=self.base)
+        self.assertEqual(robots.status_code,200)
+        self.assertEqual(robots.mimetype,"text/plain")
+        self.assertNotIn("X-Robots-Tag",robots.headers)
+        self.assertEqual([line for line in robots.get_data(as_text=True).splitlines() if line.startswith("Sitemap:")],["Sitemap: "+self.base+"/sitemap.xml"])
+        for path in ("/sitemap.xml","/robots.txt"):
+            for method in ("GET","HEAD"):
+                self.assertEqual(self.client.open(path,method=method,base_url=self.base).status_code,200)
+                for host,alias in ((self.base,path+"/"),("https://www.servicegaming.ir",path),("https://www.servicegaming.ir",path+"/")):
+                    response=self.client.open(alias,method=method,base_url=host)
+                    self.assertEqual(response.status_code,301,(host,alias,method))
+                    self.assertEqual(response.location,self.base+path)
+
     def test_plans_and_unapproved_trust(self):
         r=self.client.get("/plans/",base_url=self.base)
         self.assertEqual(r.status_code,200)

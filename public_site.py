@@ -540,9 +540,9 @@ def install_site(app,connect):
             g.site_indexable=True
         return Response(row[0],mimetype="image/webp")
 
-    @app.get("/sitemap.xml")
+    @app.get("/sitemap.xml",strict_slashes=False)
     def site_sitemap():
-        other=canonical_host()
+        other=canonical_host("/sitemap.xml")
         if other:return other
         with content_db() as db:
             rows=db.execute("SELECT slug,updated FROM articles WHERE state='published' ORDER BY slug").fetchall()
@@ -553,9 +553,9 @@ def install_site(app,connect):
         g.site_indexable=True
         return Response(ET.tostring(root,encoding="utf-8",xml_declaration=True),mimetype="application/xml")
 
-    @app.get("/robots.txt")
+    @app.get("/robots.txt",strict_slashes=False)
     def site_robots():
-        other=canonical_host()
+        other=canonical_host("/robots.txt")
         if other:return other
         g.site_indexable=True
         # Public login and purchase remain crawlable to expose their noindex.
