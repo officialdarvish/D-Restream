@@ -172,11 +172,6 @@ def install_portal(app, connect, box, password, csrf_secret):
         if request.endpoint in public or request.endpoint in PUBLIC_ENDPOINTS or public_root():
             return
         if not (g.admin or g.user):
-            if request.endpoint=="site_order_review":
-                plan=(request.view_args or {}).get("plan")
-                from billing import PLANS
-                if plan not in PLANS:abort(404)
-                return redirect(url_for("login",plan=plan),303)
             if request.path.startswith(("/api/","/preview/")) or request.accept_mimetypes.best=="application/json":
                 abort(401)
             return redirect(url_for("login",notice="session_expired") if sid else url_for("login"))

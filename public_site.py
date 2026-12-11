@@ -14,7 +14,7 @@ def site_origin():
 
 def site_host():
     return site_origin().split("://",1)[1]
-PUBLIC_ENDPOINTS={"site_features","site_guide","site_plans","site_trust","site_blog","site_article","site_sitemap","site_robots","site_media"}
+PUBLIC_ENDPOINTS={"site_order_review","site_features","site_guide","site_plans","site_trust","site_blog","site_article","site_sitemap","site_robots","site_media"}
 PLATFORMS=(("aparat","آپارات"),("kick","Kick"),("youtube","YouTube"),("twitch","Twitch"),("telelive","TeleLive"))
 
 # Editorial content only. Trust pages remain noindex until separately approved.
@@ -485,7 +485,9 @@ def install_site(app,connect):
         if plan not in PLANS:abort(404)
         other=canonical_host()
         if other:return other
-        if not g.user:return redirect(url_for("login",plan=plan),303)
+        if not g.user:
+            with connect() as db:plans,_=catalog(db)
+            return page("purchase","جزئیات اشتراک | Service Gaming","جزئیات تعرفه و سهمیه؛ بدون ثبت سفارش.",index=False,plan=plans[plan],quote=None,plan_key=plan,days=PERIOD//86400)
         if g.admin:return redirect(url_for("home"),303)
         with connect() as db:
             row,limit=entitlement(db,g.user["id"])
