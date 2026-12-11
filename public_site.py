@@ -64,7 +64,7 @@ def install_site(app,connect):
         other=canonical_host()
         if other:return other
         with connect() as db:plans,_=catalog(db)
-        return page("plans","پلن‌های اشتراک | Service Gaming","قیمت و سهمیه ورودی و تعداد مقصد اشتراک‌های 30 روزه.",plans=plans,days=PERIOD//86400)
+        return page("plans","مقایسه قیمت و پلن‌های پخش هم‌زمان | Service Gaming","تعرفه جاری، تعداد مقصدهای هم‌زمان و سهمیه ترافیک ورودی هر اشتراک را مقایسه کنید. پرداخت مستقیم عمومی هنوز فعال نیست.",plans=plans,days=PERIOD//86400)
 
     @app.get("/legal/<kind>/")
     def site_trust(kind):

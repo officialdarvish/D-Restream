@@ -255,6 +255,8 @@ def request_timer():
 
 install_portal(app, connect, BOX, PASSWORD, CSRF)
 install_site(app, connect)
+from domain_review import install_domain_review
+install_domain_review(app, connect)
 install_chat(app, connect, BOX)
 install_cluster(app, connect, BOX)
 install_billing(app, connect)

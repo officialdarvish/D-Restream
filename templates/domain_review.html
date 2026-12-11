@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block heading %}{{ tr('دامنه و اتصال پخش','Domain & ingest') }}{% endblock %}
+{% block body %}
+<section><p class="notice">{{ tr('فقط پیش‌نمایش؛ هیچ تنظیمی ذخیره یا اعمال نمی‌شود. آمادگی DNS، TLS و ورودی هنوز بررسی نشده است.','Review only; no settings are saved or applied. DNS, TLS and ingest readiness are unverified.') }}</p>
+{% if error %}<p role="alert">{{ tr('دامنه یا نوع عملیات معتبر نیست.','Invalid domain or operation.') }}</p>{% endif %}
+<form method="post" class="destination-form" action="{{ url_for('domain_review') }}">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<label for="domain-mode">{{ tr('نوع تغییر','Change scope') }}</label>
+<select id="domain-mode" name="mode"><option value="web" {% if mode=='web' %}selected{% endif %}>{{ tr('فقط وب','Web only') }}</option><option value="both" {% if mode=='both' %}selected{% endif %}>{{ tr('وب و ورودی نودها','Web and node ingest') }}</option></select>
+<label for="domain-web">{{ tr('دامنه عمومی پیشنهادی (HTTPS)','Proposed public HTTPS origin') }}</label>
+<input id="domain-web" name="web" dir="ltr" type="url" required maxlength="260" value="{{ proposed_web }}">
+<p>{{ tr('ورودی OBS از دامنه و پورت هر نود می‌آید. در حالت فقط وب این فیلدها نادیده گرفته می‌شوند.','OBS ingest uses each node domain and port. Web-only mode ignores these fields.') }}</p>
+{% for n in nodes %}<label for="node-{{ n.id }}">{{ tr('دامنه پیشنهادی نود','Proposed node domain') }} · {{ n.name }}</label><input id="node-{{ n.id }}" name="node_{{ n.id }}" dir="ltr" maxlength="253" value="{{ n.domain }}">{% endfor %}
+<button type="submit">{{ tr('پیش‌نمایش تغییر','Preview changes') }}</button>
+</form></section>
+<section><h2>{{ tr('فعلی و پیشنهادی','Current and proposed') }}</h2>
+{% if preview %}<p role="status">{{ tr('آماده نیست؛ هیچ تغییری اعمال نشد.','Not ready; nothing changed.') }}</p>{% endif %}
+<div class="item"><strong>{{ tr('وب، ربات و Dock','Web, bot and Dock') }}</strong><bdi>{{ current_web }}</bdi><bdi>{{ proposed_web }}</bdi></div>
+<div class="item"><strong>Canonical / Sitemap</strong><bdi>{{ site_origin }}</bdi><bdi>{{ proposed_web }}</bdi></div>
+{% for n in nodes %}<div class="item"><strong>{{ n.name }} · Server URL</strong><bdi>{{ n.url or '—' }}</bdi><bdi>{{ proposed_nodes.get(n.id,n.url) or '—' }}</bdi></div>{% endfor %}
+<div class="item"><strong>{{ tr('ورودی قدیمی مدیر (بدون تغییر)','Legacy admin ingest (unchanged)') }}</strong><bdi>{{ legacy_url or '—' }}</bdi></div>
+<p>{{ tr('کلیدهای اختصاصی، مقصدهای پلتفرم، پرداخت و callback در این صفحه تغییر نمی‌کنند.','Private keys, platform destinations, payments and callbacks are not modified here.') }}</p>
+<p>{{ tr('مهاجرت نیازمند تأیید مستقل DNS و گواهی، نگهداری آدرس‌های قدیمی و آزمون اتصال مجدد است. زمان قطعی فعلاً قابل تعیین نیست.','Migration requires independent DNS and certificate verification, old endpoint retention and reconnect testing. Downtime is not yet known.') }}</p></section>
+{% endblock %}
