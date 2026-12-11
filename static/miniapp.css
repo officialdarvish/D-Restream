@@ -1,0 +1,19 @@
+:root{color-scheme:dark;--bg:#11191e;--card:#1b282f;--line:#3a525d;--text:#edf5f5;--muted:#bad0d5;--accent:#95e4cd}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:1rem/1.85 "Noto Sans Arabic",system-ui,sans-serif}
+.sg-mini{width:min(100%,50rem);margin-inline:auto;padding:max(1rem,env(safe-area-inset-top)) max(1rem,env(safe-area-inset-right)) max(1.5rem,env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left))}
+.mini-header{display:flex;align-items:center;gap:.8rem;margin-block:.6rem 1rem}
+.mini-header p{margin:0;color:var(--accent);font-weight:700}
+h1,h2{line-height:1.55;margin:0}h1{font-size:clamp(1.35rem,5vw,1.8rem)}h2{font-size:1.05rem}
+.mini-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
+.mini-card{background:var(--card);border:1px solid var(--line);border-radius:1rem;padding:.85rem 1rem;overflow-wrap:anywhere}
+#mini-overview>.mini-card{margin-block-start:.75rem}
+.mini-card ul,.mini-card dl{padding:0;margin:.65rem 0 0;list-style:none}
+.mini-card li,.mini-card dl>div{border-block-start:1px solid var(--line);padding:.5rem 0}
+.mini-card dl>div{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem}
+dd{margin:0;font-weight:650}dt,.mini-muted,#mini-status{color:var(--muted)}
+.mini-muted{font-size:.875rem;margin:.5rem 0}
+button{color:#102621;background:var(--accent);font:inherit;font-weight:700;border:0;border-radius:.65rem;min-height:44px;padding:.3rem .9rem}
+button:focus-visible{outline:2px solid #fff;outline-offset:3px}
+@media(max-width:34rem){.mini-tiles{grid-template-columns:minmax(0,1fr)}}
