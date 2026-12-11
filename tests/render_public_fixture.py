@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from test_portal import PortalTest,app,connect,PH
 from render_audit_fixture import snapshot
-from site_content import open_content,save_article
+from site_content import open_content,save_article,APPROVED_OBS_BODY,APPROVED_OBS_TITLE,APPROVED_OBS_SEO,APPROVED_OBS_DESCRIPTION
 def main():
     out=Path("/tmp/store-layout")
     t=PortalTest();t.setUp()
@@ -13,6 +13,9 @@ def main():
         row=dict(db.execute("SELECT * FROM articles WHERE slug='obs-multistream'").fetchone())
         save_article(db,row["id"],{**row,"revision":str(row["revision"]),"author":"QA fixture — not a published author","state":"published","image":"guide-obs","alt":"نمای اتصال OBS در پنل آزمایشی"})
         aid=row["id"]
+        # Reproduce the legacy Windows line endings in the disposable DB,
+        # bypassing the new save normalizer deliberately.
+        db.execute("UPDATE articles SET body=?,title=?,seo_title=?,description=?,published=1700000000,updated=1700000001 WHERE id=?",(APPROVED_OBS_BODY.replace("\n","\r\n"),APPROVED_OBS_TITLE,APPROVED_OBS_SEO,APPROVED_OBS_DESCRIPTION,aid))
     guest=app.test_client()
     manifest=[]
     def record(client,name,path):

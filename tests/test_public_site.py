@@ -268,6 +268,46 @@ class PublicSiteTests(unittest.TestCase):
                     db.execute("UPDATE articles SET state='draft',revision=3 WHERE slug='obs-multistream'")
                 with self.assertRaises(ValueError):publish_approved_obs(path)
 
+    def test_obs_crlf_legacy_render_and_save_normalization(self):
+        import tempfile,json,re
+        from pathlib import Path
+        from unittest.mock import patch
+        from site_content import init_content,open_content,publish_approved_obs,APPROVED_OBS_BODY,save_article,article_blocks
+        with tempfile.TemporaryDirectory() as tmp:
+            path=str(Path(tmp)/"content.db")
+            init_content(path)
+            publish_approved_obs(path)
+            legacy=APPROVED_OBS_BODY.replace("\n","\r\n")+"\r\n\r\n<script>fixture()</script>"
+            with open_content(path) as db:
+                db.execute("UPDATE articles SET body=?,author=?,published=1700000000,updated=1700000001 WHERE slug='obs-multistream'",(legacy,"QA author"))
+                original=dict(db.execute("SELECT * FROM articles WHERE slug='obs-multistream'").fetchone())
+            with patch.dict(app.config,{"PUBLIC_CONTENT_DB":path}):
+                url=self.base+"/blog/obs-multistream/"
+                response=self.client.get(url)
+                self.assertEqual(response.status_code,200)
+                html=response.get_data(as_text=True)
+                body=html.split('<div class="site-article-body">',1)[1].split('</div>',1)[0]
+                self.assertEqual(body.count("<h2>"),8)
+                self.assertEqual(body.count('<p class="site-paragraph">'),sum(k=="p" for k,v in article_blocks(legacy,True)))
+                self.assertNotIn("## ",body)
+                self.assertIn("&lt;script&gt;fixture()&lt;/script&gt;",body)
+                self.assertEqual(html.count("<time datetime="),1)
+                self.assertIn('rel="canonical" href="'+url+'"',html)
+                schema=[obj for raw in re.findall(r'<script type="application/ld\+json">(.*?)</script>',html,re.S) for obj in (lambda x:x if isinstance(x,list) else [x])(json.loads(raw))]
+                article=next(obj for obj in schema if obj.get("@type")=="Article")
+                self.assertEqual(article["author"]["name"],"QA author")
+                self.assertEqual(article["headline"],original["title"])
+                self.assertEqual(article["mainEntityOfPage"],url)
+                self.assertNotEqual(article["datePublished"],article["dateModified"])
+                self.assertIn(url,self.client.get("/sitemap.xml",base_url=self.base).get_data(as_text=True))
+                with open_content(path) as db:
+                    self.assertEqual(dict(db.execute("SELECT * FROM articles WHERE id=?",(original["id"],)).fetchone()),original)
+                    save_article(db,original["id"],{**original,"revision":str(original["revision"]),"body":"## Heading\r\nParagraph\r\rSecond"})
+                    stored=db.execute("SELECT body FROM articles WHERE id=?",(original["id"],)).fetchone()[0]
+                    self.assertEqual(stored,"## Heading\nParagraph\n\nSecond")
+                self.assertEqual(article_blocks(stored,True),[("h2","Heading"),("p","Paragraph"),("p","Second")])
+                self.assertEqual(article_blocks(stored,False),[("p","## Heading\nParagraph"),("p","Second")])
+
     def test_guide_assets_and_content_failure_isolation(self):
         import sqlite3
         from unittest.mock import patch
