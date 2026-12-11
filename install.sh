@@ -17,10 +17,10 @@ esac
 [[ "${VERSION_CODENAME:-}" == "$docker_suite" ]] || { echo "Unexpected Ubuntu release codename"; exit 1; }
 root=/opt/d-restream
 if [[ -e "$root" ]]; then
-    echo "Existing installation found. Use d restream update; do not reinstall."
+    echo "Existing installation found. Use sg update (or your existing update command if sg is not installed yet); do not reinstall."
     exit 1
 fi
-printf '\nD RESTREAM SETUP · v0.1.1\n1) Master (management website)\n2) Node (relay server)\n'
+printf '\nSERVICE GAMING SETUP\n1) Master (management website)\n2) Node (relay server)\n'
 read -rp 'Select role [1/2]: ' choice
 case "$choice" in 1) role=master;; 2) role=node;; *) exit 1;; esac
 read -rp 'Domain (DNS A record must point here): ' domain
@@ -78,7 +78,7 @@ if [[ "$role" == master ]]; then
     if ! bash scripts/master-relay.sh; then echo "WARNING: Master relay setup failed; check logs." >&2; fi
     bash scripts/install-cli.sh
     echo "Master installed: https://$domain/"
-    echo "Generate one-time node code: d restream enroll"
+    echo "To enroll a node, run the enroll action with the management command shown above."
 else
     bash scripts/domain-ssl.sh "$domain" node
     PYTHONPATH="$root" /usr/bin/python3 scripts/node-config.py enroll "$domain"
@@ -94,7 +94,7 @@ else
         fi
         sleep 5
     done
-    echo "Node installed but readiness not confirmed. Run d restream menu and check status." >&2
+    echo "Node installed but readiness not confirmed. Run the status action with the management command shown above." >&2
     systemctl --no-pager is-active d-restream-worker.service || true
     echo "Inspect worker: journalctl -u d-restream-worker.service -n 50 --no-pager" >&2
     exit 1

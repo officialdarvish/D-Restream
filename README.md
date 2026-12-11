@@ -1,9 +1,30 @@
 # Service Gaming — v0.1.1
 
-Public brand: Service Gaming. New canonical web origin: `https://servicegaming.ir` (DNS/TLS and production migration not performed). Existing installations must keep their current public URL configured until the migration gates pass. Repository, container, volume and command names are unchanged. See [migration and rollback](docs/SERVICE-GAMING-MIGRATION.md).
+Public brand: Service Gaming. New canonical web origin: `https://servicegaming.ir` (DNS/TLS and production migration not performed). Existing installations must keep their current public URL configured until the migration gates pass. Repository, container and volume names stay unchanged. The management command is now `sg`; existing update commands remain available for upgrades. See [migration and rollback](docs/SERVICE-GAMING-MIGRATION.md).
 
 Private, self-hosted RTMP multistreaming for authorized broadcasting destinations.
 پنل اختصاصی ری‌استریم؛ یک ورودی OBS و چند خروجی RTMP/RTMPS مستقل.
+
+## Management CLI
+
+Run as root (or with `sudo`). New installs register the management command automatically:
+
+| Command | Action |
+| --- | --- |
+| `sg` or `sg menu` | Open the master/node menu |
+| `sg status` | Show the status of the installed role |
+| `sg update` | Apply an update using the configured master/node flow |
+| `sg enroll` | Generate a single-use node enrollment code on the master |
+
+On a host that has not upgraded yet, run its existing updater once
+(`d restream update` or `d-restream restream update`). Do not rerun fresh setup.
+If `sg` is already taken by Linux's group-switch command or another program,
+the installer prints the collision-safe `sg-service-gaming` command when an unrelated
+command owns the intended CLI path. On Linux, use the absolute path printed by the
+installer (`sudo /usr/local/bin/sg update` or `sudo /usr/local/bin/sg-service-gaming update`)
+if your shell or sudo resolves a different `sg`. The system group utility is not modified.
+The legacy management commands continue to work where installed. Updating may restart
+Service Gaming; avoid running it during a broadcast.
 
 ## Quick install (Ubuntu 22.04 / 24.04 / 26.04)
 
@@ -141,7 +162,7 @@ or stale readings display a dash. Dashboard polls every two seconds.
 
 ## Operations
 
-For quick installations, run from /opt/d-restream; update using the Quick install command above. The git pull example applies only to manual clones.
+For quick installations, run from /opt/d-restream; update with `sg update` (see the first-upgrade note above). The git pull example applies only to manual clones.
 
 ```bash
 docker compose logs --tail=100 panel
@@ -202,7 +223,7 @@ rather than a reservation or independent media allocation.
 
 ## v0.6.0 — account migration and branding
 
-Run the usual `d restream update` on your existing host. On first interactive
+Run the usual `sg update` on your existing host. On first interactive
 update, enter a NEW unique owner password twice in the hidden prompt. Owner
 username is Darvish (case-insensitive). Until provisioning is completed, the
 previous PANEL_PASSWORD is hashed into the owner account as a recovery path.
@@ -246,8 +267,8 @@ is adopted as master. Before inviting users, run the tests and verify the master
 and a real node. On master, generate a one-use code:
 
 ```bash
-d restream update
-d restream enroll
+sg update
+sg enroll
 ```
 
 Install the new VPS as Node. Enter its domain, master URL (the current site's
@@ -258,7 +279,7 @@ private repo token is sent to master. The installer estimates capacity at up to
 request time; a stale node stops new publishing authorization and relays after
 20 seconds. Existing OBS connections are not automatically migrated.
 
-Node commands: d restream menu, d restream update. Menu has update, domain
+Node commands: `sg menu`, `sg update`, `sg status`. Menu has update, domain
 change, status, resource load, active users, and revoke/remove. Domain change
 interrupts streams. Removal revokes master credentials first, stops and removes
 the node project and worker; shared Docker/Nginx/packages and old certificate
@@ -275,7 +296,7 @@ Do not expose to untrusted public users without integration/security testing.
 The Servers page can issue the same single-use enrollment code as the master CLI. Node media control and RTSP reader access require derived local credentials in addition to loopback-only binding. Actual Internet bandwidth and full relay integration remain to be tested.
 
 ## v0.8.0 billing and master relay
-Prices are integer tomans (250 means 250,000). Customers need an active subscription; existing unassigned subscriptions require purchase. Same-plan renewal extends expiry; cross-plan switching is blocked until expiry. Owner manually verifies payment and approves a top-up once. Domestic traffic catalog is visible but purchases are disabled pending metering. Master update attempts an isolated user relay on TCP 11937; allow this port in provider firewall and verify readiness. Existing nodes need d restream update to support Gold/Platinum. Admin legacy ingest stays unchanged. Capacity estimates and actual end-to-end relay tests remain necessary.
+Prices are integer tomans (250 means 250,000). Customers need an active subscription; existing unassigned subscriptions require purchase. Same-plan renewal extends expiry; cross-plan switching is blocked until expiry. Owner manually verifies payment and approves a top-up once. Domestic traffic catalog is visible but purchases are disabled pending metering. Master update attempts an isolated user relay on TCP 11937; allow this port in provider firewall and verify readiness. Existing nodes need sg update to support Gold/Platinum. Admin legacy ingest stays unchanged. Capacity estimates and actual end-to-end relay tests remain necessary.
 
 ## Telegram v0.8.1
 Owner opens Bot settings, enters a BotFather token, HTTPS site URL, card number, cardholder and support handle, saves and links the owner Telegram account. Use a dedicated bot not used by D Bot. Token is encrypted in SQLite. Enable polling; no public webhook required. Card orders are only enabled after owner linkage. Verify bank receipt independently before approval. In-chat card payments default off; Telegram requires Stars for in-app digital services; use the web payment workflow and check Telegram terms before enabling. Traffic packages are still not sold until domestic metering is verified. Token rotation to a different bot requires resolving open orders and relinking accounts. Outbox is at-least-once; Telegram messages may repeat after a network interruption, but approval is transactional.
