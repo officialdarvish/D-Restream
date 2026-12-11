@@ -63,7 +63,7 @@
     loading=true;el("mini-retry").setAttribute("aria-disabled","true");
     const initial=lastReceived===null;
     el("mini-retry").hidden=initial;
-    status(initial?"در حال دریافت اطلاعات حساب…":"در حال به‌روزرسانی…");
+    status(initial?"در حال دریافت اطلاعات حساب…":el("mini-status-row").dataset.stale==="true"?"به‌روز نیست؛ در حال تلاش دوباره…":"در حال به‌روزرسانی…",!initial&&el("mini-status-row").dataset.stale==="true");
     const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),12000);
     try{
       const response=await fetch("/api/telegram/miniapp/overview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({init_data:tg.initData}),credentials:"omit",cache:"no-store",signal:controller.signal});

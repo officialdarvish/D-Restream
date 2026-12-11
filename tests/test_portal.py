@@ -108,7 +108,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="signal-art"',html)
                     self.assertIn('viewBox="0 0 642 405"',html)
                     self.assertIn('/legal/contact/',html)
-                    self.assertIn('portal.css?v=sg1',html)
+                    self.assertIn('portal.css?v=audit2',html)
                     self.assertIn('v'+app.jinja_env.globals['project_version'],html)
                     self.assertIn('auth.js?v=signal1',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
