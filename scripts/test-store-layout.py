@@ -188,7 +188,8 @@ def main():
                 assert all(c.evaluate("(e)=>e.scrollWidth<=e.clientWidth+2") for c in p.locator(".pc-card").all())
                 p.evaluate("Promise.all([...document.querySelectorAll('.platform-brand-img')].map(img=>img.decode()))")
                 assert p.locator(".pc-card[data-platform=kick] img[data-brand=kick]").is_visible()
-                assert p.locator(".pc-card[data-platform=twitch] img[data-brand=twitch]").is_visible()
+                assert p.locator(".pc-card[data-platform=twitch] .platform-text-fallback").is_visible()
+                assert p.locator(".pc-card[data-platform=twitch] img[data-brand=twitch]").count()==0
                 assert p.locator(".pc-add").evaluate("(e)=>e.scrollWidth<=e.clientWidth+2")
                 def feed(route):
                     token=route.request.post_data_json["token"]
@@ -207,9 +208,9 @@ def main():
                 p.goto(f"http://127.0.0.1:{server.server_port}/platform-chat-dock-{lang}.html?fixture=twitch#"+"T"*43,wait_until="load")
                 p.locator("#pc-messages article").wait_for()
                 assert p.locator("#pc-platform").inner_text()=="TWITCH"
-                assert p.locator('.pc-dock-brand[data-provider=twitch] img').is_visible()
+                assert p.locator('.pc-dock-brand[data-provider=twitch] img').count()==0
                 assert not p.locator('.pc-dock-brand[data-provider=kick]').is_visible()
-                assert p.locator('.pc-dock-brand[data-provider=twitch] img').evaluate("(e)=>e.naturalWidth>0")
+                assert not p.locator('.pc-dock-brand[data-provider=twitch]').is_visible()
                 assert p.locator("body").get_attribute("data-platform")=="twitch"
                 assert p.locator("#pc-messages article span").inner_text()=="<script>safe text</script>"
                 assert p.locator("body").evaluate("(e)=>e.scrollWidth<=e.clientWidth+2")
@@ -234,7 +235,11 @@ def main():
                     page.goto(f"http://127.0.0.1:{server.server_port}/{name}-{lang}.html",wait_until="load")
                     page.evaluate("Promise.all([...document.querySelectorAll('.platform-brand-img')].map(img=>img.decode()))")
                     actual=set(page.locator("img.platform-brand-img:visible").evaluate_all("(els)=>els.map(e=>e.dataset.brand)"))
-                    assert brands<=actual,(name,lang,width,brands-actual)
+                    allowed={"aparat","kick","youtube","telegram"}
+                    assert brands&allowed<=actual,(name,lang,width,(brands&allowed)-actual)
+                    assert actual<=allowed,(name,lang,width,actual-allowed)
+                    for provider in brands-allowed:
+                        assert page.locator(".platform-text-fallback:visible").filter(has_text={"twitch":"Twitch","telelive":"TeleLive","facebook":"Facebook"}[provider]).count()>0,(name,lang,width,provider)
                     assert page.locator(".platform-brand-img").evaluate_all("""(els)=>els.every(e=>e.naturalWidth>0 && e.naturalHeight>0 && new URL(e.src).origin===location.origin && getComputedStyle(e).objectFit==='contain' && getComputedStyle(e).filter==='none')"""),(name,lang,width)
                     assert page.locator(".platform-symbol:not(.platform-custom) svg").count()==0,(name,lang,width)
                     if name.endswith("destinations"):
@@ -244,8 +249,12 @@ def main():
                         for provider in sorted(brands):
                             select.select_option(provider)
                             mark=control.locator('.destination-platform-preview [data-provider="'+provider+'"] img')
-                            assert mark.is_visible(),(name,lang,width,provider)
-                            assert mark.evaluate("(e)=>e.naturalWidth>0")
+                            if provider in allowed:
+                                assert mark.is_visible(),(name,lang,width,provider)
+                                assert mark.evaluate("(e)=>e.naturalWidth>0")
+                            else:
+                                assert mark.count()==0
+                                assert control.locator('.destination-platform-preview [data-provider="'+provider+'"] .platform-text-fallback').is_visible(),(name,lang,width,provider)
                             assert control.locator(".destination-platform-preview>[data-provider]:visible").count()==1
                         assert control.evaluate("(e)=>e.scrollWidth<=e.clientWidth+2")
                     count+=1
