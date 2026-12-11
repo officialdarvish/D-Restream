@@ -50,14 +50,14 @@ def install_site(app,connect):
         other=canonical_host()
         if other:return other
         return page("features","امکانات پخش هم‌زمان | Service Gaming",
-                    "مدیریت مقصدهای پخش، سهمیه ورودی و داک چت کیک و توییچ.",platforms=PLATFORMS)
+                    "امکانات مدیریت مقصدهای استریم، بررسی سهمیه ورودی و داک خواندنی چت Kick و Twitch را بشناسید.",platforms=PLATFORMS)
 
     @app.get("/guide/")
     def site_guide():
         other=canonical_host()
         if other:return other
         return page("guide","راهنمای راه‌اندازی OBS | Service Gaming",
-                    "راهنمای انتخاب سرور، افزودن مقصد و اتصال OBS به سرویس پخش هم‌زمان.")
+                    "مراحل انتخاب سرور، وارد کردن جداگانه Server URL و Stream Key در OBS، افزودن مقصد و بررسی وضعیت ارسال را دنبال کنید.")
 
     @app.get("/plans/")
     def site_plans():
@@ -93,7 +93,7 @@ def install_site(app,connect):
         if other:return other
         with content_db() as db:
             articles=db.execute("SELECT slug,title,description,author,published,updated,image,alt FROM articles WHERE state='published' ORDER BY published DESC,id DESC").fetchall()
-        return page("blog","مقاله‌های پخش هم‌زمان | Service Gaming","راهنمای OBS، پلتفرم‌های پخش و مدیریت کیفیت استریم.",articles=articles,dates=dates,images=IMAGES)
+        return page("blog","مقاله‌های پخش هم‌زمان | Service Gaming","راهنماهای منتشرشده درباره تنظیم OBS، پخش روی چند پلتفرم و عیب‌یابی کیفیت استریم را مطالعه کنید.",articles=articles,dates=dates,images=IMAGES)
 
     def article_page(row,preview=False):
         stamp=dates(row["published"]) if row["published"] else None
