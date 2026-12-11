@@ -135,7 +135,8 @@ class PublicSiteTests(unittest.TestCase):
         for mark in ("aparat-official.svg","kick-official.svg"):
             self.assertIn("/static/platforms/public/"+mark,features)
         self.assertIn("/static/platforms/youtube.png",features)
-        self.assertIn("/static/platforms/telelive.png",features)
+        self.assertIn("TeleLive",features)
+        self.assertNotIn("/static/platforms/telelive.png",features)
         self.assertNotIn("/static/platforms/twitch.svg",features)
 
     def test_selected_plan_login(self):

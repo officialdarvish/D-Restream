@@ -59,11 +59,17 @@ class PlatformBrandTest(unittest.TestCase):
     def test_shared_renderer_and_generic_custom_fallback(self):
         env=Environment(loader=FileSystemLoader(ROOT/"templates"),autoescape=select_autoescape())
         ui=env.get_template("ui.html").module
-        for provider in ("aparat","kick","twitch","youtube","telelive","facebook"):
+        for provider,asset in {"aparat":"aparat.svg","kick":"public/kick-official.svg","youtube":"youtube.png"}.items():
             html=ui.platform(provider)
             self.assertIn('data-brand="'+provider+'"',html)
-            self.assertIn('/static/platforms/'+provider+'.',html)
+            self.assertIn('/static/platforms/'+asset,html)
             self.assertNotIn("<svg",html)
+        for provider,label in {"twitch":"Twitch","telelive":"TeleLive","facebook":"Facebook"}.items():
+            html=ui.platform(provider)
+            self.assertIn(label,html)
+            self.assertNotIn("<img",html)
+            self.assertNotIn("<svg",html)
+            self.assertNotIn("<img",ui.brand_mark(provider))
         self.assertIn('/static/platforms/telegram.svg',ui.emblem("telegram"))
         self.assertIn('<svg',ui.platform("custom"))
         self.assertNotIn("platform-brand-img",ui.platform("custom"))
