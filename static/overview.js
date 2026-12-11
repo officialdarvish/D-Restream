@@ -83,7 +83,7 @@
      card.querySelector(".precision-output-metrics").textContent=(d?num(d.fps):"—")+" FPS · "+(d?num(d.kbps):"—")+" kbps";
    }
    document.getElementById("overview-updated").textContent=tr("آخرین دریافت: ","Updated: ")+clock.format(new Date());
-   if(admin&&!document.hidden){lastPreview=data.preview||null;const input=data.online===true?"online":data.online===false?"offline":"unknown";const caption=document.getElementById("overview-preview-summary");if(caption)caption.textContent=tr(...labels[input]);if(disclosure&&input==="online"&&lastPreview&&lastInput!=="online")disclosure.open=true;if(disclosure&&input==="offline"&&lastInput==="online"&&!disclosure.contains(document.activeElement))disclosure.open=false;lastInput=input;if(disclosure?.open&&lastPreview)attach(lastPreview);else if(current)reset();}
+   if(admin&&!document.hidden){lastPreview=data.preview||null;const input=data.online===true?"online":data.online===false?"offline":"unknown";const caption=document.getElementById("overview-preview-summary");if(caption)caption.textContent=tr(...labels[input]);if(disclosure&&input==="online"&&lastPreview&&lastInput!=="online")disclosure.open=true;if(disclosure&&(!lastPreview||input==="offline")&&!disclosure.contains(document.activeElement))disclosure.open=false;lastInput=input;if(disclosure?.open&&lastPreview)attach(lastPreview);else if(current)reset();}
  }
  let hadData=false;
  async function refresh(signal){

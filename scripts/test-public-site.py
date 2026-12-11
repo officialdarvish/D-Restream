@@ -73,6 +73,12 @@ def main():
                         summary=page.locator(".site-faq summary").first
                         summary.focus();page.keyboard.press("Enter")
                         assert summary.evaluate("(e)=>e.parentElement.open")
+                if item["name"]=="not-found":
+                    assert page.locator("main a[href='/']").count()>=1
+                    assert page.locator("meta[name=robots]").get_attribute("content")=="noindex,nofollow"
+                if item["name"]=="guest-plan":
+                    assert page.locator("main a[href*='plan=gold']").count()==1
+                    assert page.locator("meta[name=robots]").get_attribute("content")=="noindex,nofollow"
                 if item["name"]=="article":
                     assert page.locator(".site-article-body h2").count()==8
                     assert page.locator(".site-article-body p").count()>=8

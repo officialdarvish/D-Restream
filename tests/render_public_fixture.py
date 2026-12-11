@@ -18,9 +18,9 @@ def main():
         db.execute("UPDATE articles SET body=?,title=?,seo_title=?,description=?,published=1700000000,updated=1700000001 WHERE id=?",(APPROVED_OBS_BODY.replace("\n","\r\n"),APPROVED_OBS_TITLE,APPROVED_OBS_SEO,APPROVED_OBS_DESCRIPTION,aid))
     guest=app.test_client()
     manifest=[]
-    def record(client,name,path):
+    def record(client,name,path,status=200):
         r=client.get(path,base_url=base)
-        assert r.status_code==200,(name,r.status_code)
+        assert r.status_code==status,(name,r.status_code)
         file="site-"+name+".html"
         (out/file).write_text(snapshot(r.get_data(as_text=True)),encoding="utf-8")
         manifest.append(dict(name=name,file=file))
@@ -28,6 +28,8 @@ def main():
         record(guest,name,path)
     for kind in ("about","contact","privacy","refund","complaints"):
         record(guest,"trust-"+kind,"/legal/"+kind+"/")
+    record(guest,"not-found","/missing-public-page",404)
+    record(guest,"guest-plan","/purchase/gold/")
     username="publicqa"
     password="fixture-password-only"
     with connect() as db:

@@ -68,6 +68,7 @@ def main():
             "days":[{"day":"2026-11-26","ingress":1000000000,"egress":2000000000},{"day":"2026-12-05","ingress":1234500000,"egress":2000000000}]
         }))
         page.route("**/api/my-stream/outputs",lambda route:route.fulfill(json={
+            "input_state":"online","overview":{"pending_order":None,"outputs_limit":2,"outputs_saved":1},
             "destinations":{"1":{"state":"sending","kbps":1234.5,"fps":60}},
             "quota":{"total":200000000000,"used":100000000000,"remaining":100000000000}
         }))
