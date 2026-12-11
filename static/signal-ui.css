@@ -84,8 +84,11 @@
 
 /* Signal reference: form at reading start, artwork at the opposite side. */
 @media(min-width:851px){.auth-spectrum .auth-layout>.auth-card{grid-area:form}.auth-spectrum .auth-layout>.auth-hero{grid-area:motion}}
-.auth-spectrum .auth-top .brand span,.auth-spectrum .auth-card .auth-alt,.auth-spectrum .auth-card .auth-field-help,.auth-spectrum .auth-card .reveal{color:var(--dr-light-link)}
+.auth-spectrum .auth-top .brand span,.auth-spectrum .auth-card .auth-field-help,.auth-spectrum .auth-card .reveal{color:var(--dr-light-link)}
 .auth-spectrum .auth-card .auth-alt{color:var(--dr-light-muted)}
+/* Light surfaces need a dark, visible keyboard focus ring and identifiable field boundaries. */
+.auth-spectrum :is(.auth-top,.auth-card) :is(a,button,input,textarea,select,summary):focus-visible{outline:2px solid var(--dr-light-link);outline-offset:3px}
+.auth-spectrum .auth-card :is(.auth-control>input,.date-grid select){border-color:var(--dr-light-muted)}
 
 .public-site .site-hero .dr-action:not(.secondary):hover{background:var(--dr-primary-hover)}
 .panel-ui main .signal-dashboard-grid .media-usage{display:flex;flex-direction:column;gap:12px}
