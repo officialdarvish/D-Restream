@@ -100,6 +100,30 @@ class TelegramSupportTests(unittest.TestCase):
         self.request(103, "ticket:close:1")
         self.assertEqual(self.db.execute("SELECT status FROM tg_support_tickets").fetchone()[0], "closed")
 
+    def test_owner_and_customer_can_exchange_replies_without_emailing_text(self):
+        self.request(101, "ticket:new")
+        self.request(101, text="مشکل", reply=321)
+        self.request(101, self.confirm_action())
+        self.request(102, "ticket:reply:1")
+        self.assertIn("در دسترس نیست", self.payload[-1]["text"])
+        self.request(103, "ticket:reply:1")
+        reply = "پاسخ خصوصی مدیر"
+        self.request(103, text=reply, reply=321)
+        action = self.confirm_action()
+        self.request(103, action)
+        self.request(103, action)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM tg_support_replies").fetchone()[0], 1)
+        self.request(102, "ticket:message:1")
+        self.assertNotIn(reply, self.payload[-1]["text"])
+        self.request(101, "ticket:message:1")
+        self.assertIn(reply, self.payload[-1]["text"])
+        note = self.db.execute("SELECT target,text FROM tg_outbox WHERE ref LIKE 'ticket-reply:%'").fetchone()
+        self.assertEqual(note["target"], 101)
+        self.assertNotIn(reply, note["text"])
+        self.request(103, "ticket:close:1")
+        self.request(101, "ticket:reply:1")
+        self.assertIn("در دسترس نیست", self.payload[-1]["text"])
+
     def test_cancel_expiry_and_identity_change(self):
         self.request(101, "ticket:new")
         self.request(101, text="محتوای پیش نویس", reply=321)
