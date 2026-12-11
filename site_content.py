@@ -104,7 +104,11 @@ def store_image(db,upload):
 
 def image_info(db,key):
     if key=='guide-obs':return dict(src=IMAGES[key],width=760,height=580,srcset="")
-    if key in IMAGES:return dict(src=IMAGES[key],width=240,height=160,srcset="")
+    # Retain saved media keys for existing editorial records; do not display unverified
+    # brand artwork or stretch a small platform icon into an article cover.
+    if key in ("twitch","telelive","youtube"):return None
+    if key=="kick":return dict(src="/static/platforms/public/kick-official.svg",width=240,height=80,srcset="")
+    if key=="aparat":return dict(src="/static/platforms/public/aparat-official.svg",width=240,height=86,srcset="")
     if not media_key(key):return None
     row=db.execute("SELECT width,height,small_width,small_height FROM article_media WHERE key=?",(key,)).fetchone()
     if not row:return None

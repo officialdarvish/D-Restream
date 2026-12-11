@@ -1,5 +1,5 @@
 {% macro brand_mark(name) -%}
-{%- set artwork={'kick':'kick.svg','twitch':'twitch.svg','aparat':'aparat.svg','youtube':'youtube.png','telelive':'telelive.png','facebook':'facebook.png','telegram':'telegram.svg'} -%}
+{%- set artwork={'kick':'public/kick-official.svg','aparat':'aparat.svg','youtube':'youtube.png','telegram':'telegram.svg'} -%}
 {%- if name in artwork -%}<img class="platform-brand-img" data-brand="{{ name }}" src="/static/platforms/{{ artwork[name] }}?v=1" alt="" aria-hidden="true" width="24" height="24" decoding="async">{%- endif -%}
 {%- endmacro %}
 {% macro icon(name) -%}
@@ -24,7 +24,7 @@
 {% endif %}</svg>{% endif %}
 {%- endmacro %}
 {% macro emblem(name,tone='blue') %}<span class="ui-emblem tone-{{ tone }}">{{ icon(name) }}</span>{% endmacro %}
-{% macro platform(name) %}{% set branded=name in ('youtube','twitch','kick','aparat','telelive','facebook') %}<span class="platform-symbol platform-{{ name if branded else 'custom' }}" aria-hidden="true">{% if branded %}{{ brand_mark(name) }}{% else %}{{ icon('live') }}{% endif %}</span>{% endmacro %}
+{% macro platform(name) %}{% set labels={'twitch':'Twitch','telelive':'TeleLive','facebook':'Facebook'} %}{% if name in labels %}<bdi class="platform-text-fallback" aria-hidden="true">{{ labels[name] }}</bdi>{% else %}{% set branded=name in ('youtube','kick','aparat') %}<span class="platform-symbol platform-{{ name if branded else 'custom' }}" aria-hidden="true">{% if branded %}{{ brand_mark(name) }}{% else %}{{ icon('live') }}{% endif %}</span>{% endif %}{% endmacro %}
 
 {% macro page_header(title,subtitle='',parent='') %}<header class="dr-page-header">{% if parent %}<small class="dr-breadcrumb">{{ parent }}</small>{% endif %}<h1>{{ title }}</h1>{% if subtitle %}<p>{{ subtitle }}</p>{% endif %}</header>{% endmacro %}
 {% macro status(label,state='unknown',id='') %}<span class="dr-status" data-state="{{ state }}" {% if id %}id="{{ id }}" role="status"{% endif %}><i aria-hidden="true" class="dr-status-dot"></i><span class="dr-status-label">{{ label }}</span></span>{% endmacro %}

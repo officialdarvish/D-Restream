@@ -29,6 +29,7 @@ from platform_chat import init_chat, install_chat
 from cluster import init_cluster, install_cluster, aparat_target, AparatTargetError
 from billing import init_billing, install_billing
 from telegram_payments import init_telegram, install_telegram
+from miniapp import install_miniapp
 from flask import g
 
 # Slim images may lack /etc/mime.types. Register the formats we actually ship.
@@ -263,6 +264,7 @@ install_chat(app, connect, BOX)
 install_cluster(app, connect, BOX)
 install_billing(app, connect)
 install_telegram(app, connect, BOX)
+install_miniapp(app, connect, BOX)
 from error_notices import install_errors, form_failure
 install_errors(app)
 
@@ -299,6 +301,11 @@ def headers(response):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+    if request.endpoint == "miniapp_shell" and response.status_code == 200:
+        response.headers["Content-Security-Policy"] = ("default-src 'none'; style-src 'self'; "
+            "script-src 'self' https://telegram.org/js/telegram-web-app.js; img-src 'self'; "
+            "font-src 'self'; connect-src 'self'; frame-ancestors https://web.telegram.org; "
+            "form-action 'none'; base-uri 'none'")
     return response
 
 @app.get("/api/status")

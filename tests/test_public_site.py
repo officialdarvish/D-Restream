@@ -121,6 +121,24 @@ class PublicSiteTests(unittest.TestCase):
         self.assertTrue(all(not any(s in url for s in ("/legal/","/login","/register","/purchase/","/dashboard")) for url in urls))
         self.assertIn(self.base+"/guide/",urls);self.assertIn(self.base+"/features/",urls)
 
+    def test_public_telegram_contact_and_clear_guides(self):
+        contact=self.client.get("/legal/contact/",base_url=self.base).get_data(as_text=True)
+        self.assertIn('href="https://t.me/itsme_Darvish"',contact)
+        self.assertIn('به‌خودی‌خود تیکت',contact)
+        guide=self.client.get("/guide/",base_url=self.base).get_data(as_text=True)
+        features=self.client.get("/features/",base_url=self.base).get_data(as_text=True)
+        for key in ("dock","obs","destinations"):
+            self.assertIn('data-setup-diagram="'+key+'"',guide)
+        self.assertIn('data-setup-diagram="dock"',features)
+        for page in (guide,features):
+            self.assertNotIn('/static/site-guide/chat.webp',page)
+        for mark in ("aparat-official.svg","kick-official.svg"):
+            self.assertIn("/static/platforms/public/"+mark,features)
+        self.assertIn("/static/platforms/youtube.png",features)
+        self.assertIn("TeleLive",features)
+        self.assertNotIn("/static/platforms/telelive.png",features)
+        self.assertNotIn("/static/platforms/twitch.svg",features)
+
     def test_selected_plan_login(self):
         import secrets,time
         from portal import PH
@@ -257,7 +275,7 @@ class PublicSiteTests(unittest.TestCase):
         self.assertEqual(guide.status_code,200)
         for name in ("obs","destinations","chat"):
             path="/static/site-guide/"+name+".webp"
-            self.assertIn(path,guide.get_data(as_text=True))
+            self.assertNotIn(path,guide.get_data(as_text=True))
             self.assertEqual(self.client.get(path,base_url=self.base).mimetype,"image/webp")
         with patch("app.init_content",side_effect=sqlite3.OperationalError("fixture")):
             init_db()

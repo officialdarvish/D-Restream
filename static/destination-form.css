@@ -36,3 +36,9 @@
  .destination-platform-control:has(option[value="custom"]:checked) .destination-platform-preview>[data-provider="custom"]{display:block}
  .destination-platform-preview .platform-symbol{width:32px;height:32px}
 }
+
+/* Native option text is the fallback; avoid overlaying a second name on the select. */
+@supports selector(:has(*)){
+.panel-ui main .destination-platform-control:has(option:is([value="twitch"],[value="telelive"],[value="facebook"]):checked) select{padding-inline-start:12px}
+.destination-platform-control:has(option:is([value="twitch"],[value="telelive"],[value="facebook"]):checked) .destination-platform-preview{display:none}
+}
