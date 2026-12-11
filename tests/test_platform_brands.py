@@ -16,7 +16,7 @@ class PlatformBrandTest(unittest.TestCase):
         manifest=json.loads((ASSETS/"manifest.json").read_text())
         self.assertEqual(set(manifest),{"aparat","kick","twitch","youtube","telelive","facebook","telegram"})
         expected={"manifest.json"}|{name+"."+meta["ext"] for name,meta in manifest.items()}
-        present={p.name for p in ASSETS.iterdir()}
+        present={p.name for p in ASSETS.iterdir() if p.name!="public"}
         self.assertTrue(expected<=present)
         self.assertTrue(present<=expected|{name+".svg.gz" for name,meta in manifest.items() if meta["ext"]=="svg"})
         for name,meta in manifest.items():
@@ -36,6 +36,21 @@ class PlatformBrandTest(unittest.TestCase):
                     self.assertEqual(data[:8],b"\x89PNG\r\n\x1a\n")
                     self.assertEqual(list(struct.unpack(">II",data[16:24])),meta["size"])
                     self.assertGreaterEqual(min(meta["size"]),48)
+
+    def test_public_wordmark_integrity(self):
+        official=ASSETS/"public"
+        digests={
+            "aparat-official.svg":"5d745e2920a091de48c6af04bac157a147e8ba354ea17e8a9d01476253080670",
+            "kick-official.svg":"7c4081d39dfac777f80e7a10baf8f2d36a5eb99cd2f101576010abd5d6bf89f4",
+        }
+        self.assertEqual({p.name for p in official.iterdir()},set(digests))
+        for filename,digest in digests.items():
+            raw=(official/filename).read_bytes()
+            self.assertEqual(hashlib.sha256(raw).hexdigest(),digest)
+            svg=ET.fromstring(raw)
+            self.assertEqual(svg.tag,"{http://www.w3.org/2000/svg}svg")
+            self.assertTrue(svg.get("viewBox"))
+            self.assertFalse(any(el.tag.rsplit("}",1)[-1] in ("script","foreignObject") for el in svg.iter()))
 
     def test_shared_renderer_and_generic_custom_fallback(self):
         env=Environment(loader=FileSystemLoader(ROOT/"templates"),autoescape=select_autoescape())
