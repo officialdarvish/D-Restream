@@ -19,6 +19,11 @@ def init_telegram(db):
         id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), request_ref TEXT NOT NULL UNIQUE,
         body BLOB NOT NULL, created INTEGER NOT NULL,
         status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','closed')), closed INTEGER)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS tg_support_replies(
+        id INTEGER PRIMARY KEY, ticket_id INTEGER NOT NULL REFERENCES tg_support_tickets(id),
+        user_id INTEGER NOT NULL REFERENCES users(id), request_ref TEXT NOT NULL UNIQUE,
+        body BLOB NOT NULL, created INTEGER NOT NULL, staff INTEGER NOT NULL CHECK(staff IN (0,1)))""")
+    db.execute("CREATE INDEX IF NOT EXISTS tg_support_replies_ticket_idx ON tg_support_replies(ticket_id,id DESC)")
     db.execute("CREATE INDEX IF NOT EXISTS tg_support_tickets_user_idx ON tg_support_tickets(user_id,id DESC)")
     db.execute("CREATE INDEX IF NOT EXISTS tg_support_tickets_state_idx ON tg_support_tickets(status,id DESC)")
     db.execute("""CREATE TABLE IF NOT EXISTS payment_orders(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),
