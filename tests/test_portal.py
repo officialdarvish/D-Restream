@@ -108,7 +108,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('class="signal-art"',html)
                     self.assertIn('viewBox="0 0 642 405"',html)
                     self.assertIn('/legal/contact/',html)
-                    self.assertIn('portal.css?v=sg1',html)
+                    self.assertIn('portal.css?v=audit2',html)
                     self.assertIn('v'+app.jinja_env.globals['project_version'],html)
                     self.assertIn('auth.js?v=signal1',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
@@ -284,7 +284,7 @@ class PortalTest(unittest.TestCase):
                 self.assertNotIn("/static/hls.min.js",html)
 
     def test_static_cache_only(self):
-        with self.client.get("/static/portal.css?v=sg1",base_url=self.base) as r:
+        with self.client.get("/static/portal.css?v=audit2",base_url=self.base) as r:
             self.assertEqual(r.status_code,200)
             self.assertIn("public",r.headers["Cache-Control"])
             self.assertIn("max-age=604800",r.headers["Cache-Control"])
