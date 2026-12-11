@@ -37,10 +37,26 @@ def public_root():
 def is_public_indexable(response):
     return response.status_code==200 and bool(getattr(g,"site_indexable",False))
 
-def canonical_host():
-    # The origin is a configured constant, not an untrusted request Host.
-    if request.host.lower()!=site_host():
-        return redirect(site_origin()+request.path+("?" + request.query_string.decode("ascii","replace") if request.query_string else ""),301)
+def canonical_location(path):
+    return site_origin()+path+("?" + request.query_string.decode("ascii","replace") if request.query_string else "")
+
+def canonical_host(path=None):
+    # Never derive a redirect scheme from the internal HTTP transport or forwarded headers.
+    path=request.path if path is None else path
+    if request.host.lower()!=site_host() or path!=request.path:
+        return redirect(canonical_location(path),301)
+
+def public_not_found():
+    if request.method not in ("GET","HEAD") or request.accept_mimetypes.best=="application/json":return False
+    if request.host.lower() not in (site_host(),"www."+site_host()):return False
+    if request.endpoint in {"site_features","site_guide","site_plans","site_blog","site_article","site_trust"}:return True
+    if request.endpoint is not None:return False
+    # Public unknown URLs only; leave private namespaces and known private paths alone.
+    first=request.path.strip("/").split("/",1)[0]
+    private={"admin","api","preview","chat-dock","platform-chat","my-stream","my-destinations","manage","dashboard","login","register","logout","profile","servers","subscriptions","traffic","telegram","transactions","purchase","static","callback","webhook"}
+    if first in private:return False
+    if first in {"blog","legal","features","guide","plans"}:return True
+    return not any(rule.rule.strip("/").split("/",1)[0]==first for rule in current_app.url_map.iter_rules())
 
 def page(template,title,description,*,index=True,**values):
     g.site_indexable=index
@@ -59,31 +75,31 @@ def landing(connect):
 
 def install_site(app,connect):
     app.extensions['site_connect']=connect
-    @app.get("/features/")
+    @app.get("/features/",strict_slashes=False)
     def site_features():
-        other=canonical_host()
+        other=canonical_host("/features/")
         if other:return other
         return page("features","مدیریت مقصدهای استریم، ترافیک و داک چت | Service Gaming",
                     "امکانات مدیریت مقصدهای استریم، بررسی سهمیه ورودی و داک خواندنی چت Kick و Twitch را بشناسید.",platforms=PLATFORMS)
 
-    @app.get("/guide/")
+    @app.get("/guide/",strict_slashes=False)
     def site_guide():
-        other=canonical_host()
+        other=canonical_host("/guide/")
         if other:return other
         return page("guide","آموزش تنظیم Server URL و Stream Key در OBS | Service Gaming",
                     "مراحل انتخاب سرور، وارد کردن جداگانه Server URL و Stream Key در OBS، افزودن مقصد و بررسی وضعیت ارسال را دنبال کنید.")
 
-    @app.get("/plans/")
+    @app.get("/plans/",strict_slashes=False)
     def site_plans():
-        other=canonical_host()
+        other=canonical_host("/plans/")
         if other:return other
         with connect() as db:plans,_=catalog(db)
         return page("plans","مقایسه قیمت و پلن‌های پخش هم‌زمان | Service Gaming","تعرفه جاری، تعداد مقصدهای هم‌زمان و سهمیه ترافیک ورودی هر اشتراک را مقایسه کنید. پرداخت مستقیم عمومی هنوز فعال نیست.",plans=plans,days=PERIOD//86400)
 
-    @app.get("/legal/<kind>/")
+    @app.get("/legal/<kind>/",strict_slashes=False)
     def site_trust(kind):
         if kind not in TRUST:abort(404)
-        other=canonical_host()
+        other=canonical_host(url_for("site_trust",kind=kind))
         if other:return other
         title,body=TRUST[kind]
         return page("trust",title+" | Service Gaming",body,index=False,heading=title,body=body)
@@ -101,9 +117,9 @@ def install_site(app,connect):
             quote=plan_quote(row,limit,plans,plan)
         return page("purchase","مرور انتخاب اشتراک | Service Gaming","مرور مبلغ و شرایط اشتراک؛ پرداخت عمومی غیرفعال است.",index=False,plan=plans[plan],quote=quote,days=PERIOD//86400)
 
-    @app.get("/blog/")
+    @app.get("/blog/",strict_slashes=False)
     def site_blog():
-        other=canonical_host()
+        other=canonical_host("/blog/")
         if other:return other
         with content_db() as db:
             articles=db.execute("SELECT slug,title,description,author,published,updated,image,alt FROM articles WHERE state='published' ORDER BY published DESC,id DESC").fetchall()
@@ -121,16 +137,13 @@ def install_site(app,connect):
             schema=[article,{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"خانه","item":site_origin()+"/"},{"@type":"ListItem","position":2,"name":"مقاله‌ها","item":site_origin()+"/blog/"},{"@type":"ListItem","position":3,"name":row["title"],"item":url}]}]
         return page("article",row["seo_title"]+" | Service Gaming",row["description"],index=not preview,row=row,stamp=stamp,updated=updated,preview=preview,schema=schema,media=media,origin=site_origin())
 
-    @app.get("/blog/<slug>/")
+    @app.get("/blog/<slug>/",strict_slashes=False)
     def site_article(slug):
         if not valid_slug(slug):abort(404)
         with content_db() as db:
             row,alias=read_article(db,slug)
         if not row or row["state"]!="published":abort(404)
-        if alias:
-            path=url_for("site_article",slug=row["slug"])
-            return redirect(site_origin()+path if request.host.lower()!=site_host() else path,301)
-        other=canonical_host()
+        other=canonical_host(url_for("site_article",slug=row["slug"]))
         if other:return other
         return article_page(row)
 
