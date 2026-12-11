@@ -28,7 +28,7 @@ def main():
                         if not r.request.url.startswith(origin+"/"):return r.abort()
                         if "/api/my-stream/outputs" in r.request.url:
                             is_online=name.endswith("-online")
-                            return r.fulfill(json={"input_state":"online" if is_online else "offline","destinations":{"1":{"state":"sending" if is_online else "waiting","kbps":1200,"fps":60},"2":{"state":"retrying" if is_online else "waiting","kbps":None,"fps":None}},"quota":{"total":200000000000,"used":47000000000,"remaining":153000000000}})
+                            return r.fulfill(json={"input_state":"online" if is_online else "offline","destinations":{"1":{"state":"sending" if is_online else "waiting","kbps":1200,"fps":60},"2":{"state":"retrying" if is_online else "waiting","kbps":None,"fps":None}},"quota":{"total":350000000000,"used":197000000000,"remaining":153000000000}})
                         if "/api/media-usage" in r.request.url:
                             q=parse_qs(urlsplit(r.request.url).query)
                             count=int(q.get("range",["10"])[0])
@@ -47,6 +47,7 @@ def main():
                         page.wait_for_function("document.querySelectorAll('#usage-bars .usage-group').length>0")
                         if version=="after":
                             assert page.locator(".signal-summary>article").count()==4
+                            assert page.locator("#signal-quota-total").inner_text()=="350"
                             assert page.locator("#signal-route-map").get_attribute("data-input")==("online" if name.endswith("-online") else "offline")
                             assert page.locator("#usage-bars .usage-group").count()==7
                             page.locator('[data-usage-range="30"]').click()
@@ -59,6 +60,9 @@ def main():
                                 assert page.locator("#overview-count").inner_text()=="1"
                                 assert page.locator('[data-signal-output="1"] .dr-status').get_attribute("data-state")=="sending"
                                 assert page.locator('[data-signal-output="2"] .dr-status').get_attribute("data-state")=="retrying"
+                    if version=="after" and name=="home":
+                        assert page.locator(".public-site").evaluate("(el)=>getComputedStyle(el).backgroundColor")=="rgb(8, 17, 36)"
+                        assert page.locator(".site-hero .dr-action:not(.secondary)").first.evaluate("(el)=>getComputedStyle(el).backgroundColor")=="rgb(36, 92, 234)"
                     assert page.evaluate("document.documentElement.scrollWidth-document.documentElement.clientWidth")<=1,(version,name,width)
                     if width in (390,1440):
                         page.screenshot(path=str(out/f"{name}-{width}-{version}.png"),full_page=True,animations="disabled")

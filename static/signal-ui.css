@@ -50,7 +50,7 @@
 .signal-summary strong,.signal-summary article>small:last-child{grid-column:1/-1}.signal-summary strong{font-size:clamp(16px,2vw,24px);overflow-wrap:anywhere;line-height:1.55}.signal-summary small{color:var(--dr-muted)}.signal-summary .ui-emblem{width:32px;height:32px;color:var(--dr-link);background:var(--dr-raised)}
 .signal-dashboard-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:var(--dr-space);align-items:start}.panel-ui main .signal-dashboard-grid>section{min-width:0;margin:0}
 .signal-route-map{background:linear-gradient(90deg,transparent 95%,#6483b21b 95%),linear-gradient(transparent 95%,#6483b21b 95%),var(--dr-bg);background-size:24px 24px;border:1px solid var(--dr-border);border-radius:var(--dr-control);padding:12px}.signal-route-map svg{display:block;width:100%;height:auto}.signal-route-lines{stroke:var(--dr-muted)}.signal-route-map[data-input=online] .signal-route-lines{stroke:var(--dr-cyan)}.signal-engine{fill:#214aab!important}.signal-targets{display:grid;gap:8px}.signal-target{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-block-start:1px solid var(--dr-border);padding:8px 0}.signal-target bdi{overflow-wrap:anywhere}
-.panel-ui main .signal-dashboard-grid .usage-cards{grid-template-columns:1fr;margin:12px 0;gap:8px}.signal-dashboard-grid .usage-stat{padding:8px 12px}.signal-dashboard-grid .usage-stat strong{font-size:20px}.panel-ui .usage-plot{min-width:0;grid-template-columns:48px minmax(0,1fr)}.usage-range-controls{display:flex;gap:8px;flex-wrap:wrap}.panel-ui main .usage-range-controls button[aria-pressed=true]{background:var(--dr-primary);color:var(--dr-on-primary)}.panel-ui .usage-dot.in{background:var(--dr-chart-in)}.panel-ui .usage-dot.out{background:var(--dr-chart-out)}
+.panel-ui main .signal-dashboard-grid .usage-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:12px 0;gap:8px}.signal-dashboard-grid .usage-stat{padding:8px 12px}.signal-dashboard-grid .usage-stat strong{font-size:clamp(15px,1.4vw,20px);overflow-wrap:anywhere}.panel-ui .usage-plot{min-width:0;grid-template-columns:48px minmax(0,1fr)}.usage-range-controls{display:flex;gap:8px;flex-wrap:wrap}.panel-ui main .usage-range-controls button[aria-pressed=true]{background:var(--dr-primary);color:var(--dr-on-primary)}.panel-ui .usage-dot.in{background:var(--dr-chart-in)}.panel-ui .usage-dot.out{background:var(--dr-chart-out)}
 @media(max-width:1100px){.signal-dashboard-grid{grid-template-columns:1fr}.signal-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:420px){.signal-summary strong{font-size:16px}.signal-summary .ui-emblem{width:26px;height:26px}.signal-summary article{padding:8px!important}.signal-summary small{font-size:12px}.signal-route-map{padding:8px}.panel-ui main .precision-live[data-admin="0"] .dr-action{width:100%}}
 
@@ -58,3 +58,18 @@
 .auth-spectrum .auth-card .auth-control>input,.auth-spectrum .auth-card .date-grid select{min-height:44px;border-radius:var(--dr-control)}.auth-spectrum .auth-card .auth-submit{min-height:44px}.auth-spectrum .auth-top .language-switch a:not(.active){color:var(--dr-light-link)}.auth-spectrum .auth-card .auth-tabs a:not(.active){color:var(--dr-light-link)}.auth-spectrum .auth-card .auth-consent-box .legal{color:var(--dr-light-muted)}
 .panel-ui .signal-chart-total{margin:8px 0}.signal-chart-total strong{font-size:clamp(22px,3vw,30px);color:var(--dr-text);font-weight:750}.panel-ui main .signal-dashboard-grid .usage-stat{border-radius:var(--dr-radius)}
 .panel-ui .signal-summary article .ui-emblem .ui-icon{width:18px;height:18px}.panel-ui .signal-route-map .signal-target .dr-status{min-width:0;max-width:100%}.panel-ui .signal-target bdi{min-width:0}
+
+/* Signal reference: form at reading start, artwork at the opposite side. */
+@media(min-width:851px){.auth-spectrum .auth-layout>.auth-card{grid-area:form}.auth-spectrum .auth-layout>.auth-hero{grid-area:motion}}
+.auth-spectrum .auth-top .brand span,.auth-spectrum .auth-card .auth-alt,.auth-spectrum .auth-card .auth-field-help,.auth-spectrum .auth-card .reveal{color:var(--dr-light-link)}
+.auth-spectrum .auth-card .auth-alt{color:var(--dr-light-muted)}
+.auth-spectrum .auth-tabs a.active{box-shadow:none}
+.public-site .site-hero .dr-action:not(.secondary):hover{background:var(--dr-primary-hover)}
+.panel-ui main .signal-dashboard-grid .media-usage{display:flex;flex-direction:column;gap:12px}
+.panel-ui main .signal-dashboard-grid .usage-head{order:0}
+.panel-ui main .signal-dashboard-grid .usage-chart-card{order:1}
+.panel-ui main .signal-dashboard-grid .usage-cards{order:2}
+.panel-ui main .signal-dashboard-grid .usage-footer{order:3}
+.panel-ui main .signal-dashboard-grid .usage-note{order:4}
+.panel-ui main .signal-dashboard-grid .usage-stat{min-width:0}
+@media(max-width:480px){.panel-ui main .signal-dashboard-grid .usage-cards{grid-template-columns:1fr}}

@@ -89,7 +89,7 @@
 .site-guide-shot{margin:1rem 0 1.5rem}.site-guide-shot img{display:block;width:100%;height:auto;border-radius:var(--site-radius,12px);border:1px solid var(--dr-border)}.site-guide-shot figcaption{font-size:.875rem;color:var(--dr-muted);margin-top:.5rem}
 
 /* Graphite Stream review candidate. Public scope only; no decorative raster assets. */
-.public-site{--dr-bg:#11171b;--dr-surface:#182126;--dr-raised:#202b31;--dr-border:#39484f;--dr-primary:#91dec9;--dr-on-primary:#112c25}
+/* Public pages inherit shared Signal tokens from design-tokens.css. */
 .site-header-inner{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:24px;padding-block:16px}
 .site-desktop-nav nav{justify-content:center;gap:8px 18px}
 .site-mobile-nav{display:none}
