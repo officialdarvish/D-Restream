@@ -74,6 +74,8 @@ def main():
                         page.keyboard.press("Escape")
                         assert not menu.evaluate("(e)=>e.parentElement.open")
                     if item["name"]=="home":
+                        assert page.locator(".site-plan .dr-action").count()==4
+                        assert "پخش هم‌زمان" in page.locator("h1").inner_text()
                         summary=page.locator(".site-faq summary").first
                         summary.focus();page.keyboard.press("Enter")
                         assert summary.evaluate("(e)=>e.parentElement.open")
@@ -99,6 +101,9 @@ def main():
                     assert 24<=gap<=32,(width,gap)
                     assert page.locator(".site-plan .dr-action").evaluate_all("(els)=>els.every(e=>e.getBoundingClientRect().height>=44)")
                     print("PLANS GAP",width,round(gap,2),flush=True)
+                if item["name"]=="guide":
+                    for link in page.locator(".site-toc a").all():
+                        assert page.locator(link.get_attribute("href")).count()==1
                 if item["name"] in ("guide","features"):
                     assert page.locator(".site-setup-diagram").count()==(3 if item["name"]=="guide" else 1)
                     for diagram in page.locator(".site-setup-diagram").all():

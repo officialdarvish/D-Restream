@@ -438,9 +438,15 @@ def landing(connect):
     other=canonical_host()
     if other:return other
     with connect() as db:plans,_=catalog(db)
+    recent_articles=[]
+    try:
+        with open_content(current_app.config["PUBLIC_CONTENT_DB"]) as db:
+            recent_articles=db.execute("SELECT slug,title,description FROM articles WHERE state='published' ORDER BY published DESC,id DESC LIMIT 3").fetchall()
+    except sqlite3.Error:
+        current_app.logger.warning("Optional home article list unavailable")
     return page("home","سرویس پخش هم‌زمان استریم با OBS | Service Gaming",
                 "با یک ورودی OBS مقصدهای پخش خود را تنظیم کنید و وضعیت ارسال، ظرفیت سرور و سهمیه اشتراک را در Service Gaming ببینید.",
-                plans=plans,days=PERIOD//86400,platforms=PLATFORMS)
+                plans=plans,days=PERIOD//86400,platforms=PLATFORMS,recent_articles=recent_articles)
 
 def install_site(app,connect):
     app.extensions['site_connect']=connect
@@ -540,9 +546,9 @@ def install_site(app,connect):
             g.site_indexable=True
         return Response(row[0],mimetype="image/webp")
 
-    @app.get("/sitemap.xml")
+    @app.get("/sitemap.xml",strict_slashes=False)
     def site_sitemap():
-        other=canonical_host()
+        other=canonical_host("/sitemap.xml")
         if other:return other
         with content_db() as db:
             rows=db.execute("SELECT slug,updated FROM articles WHERE state='published' ORDER BY slug").fetchall()
@@ -553,9 +559,9 @@ def install_site(app,connect):
         g.site_indexable=True
         return Response(ET.tostring(root,encoding="utf-8",xml_declaration=True),mimetype="application/xml")
 
-    @app.get("/robots.txt")
+    @app.get("/robots.txt",strict_slashes=False)
     def site_robots():
-        other=canonical_host()
+        other=canonical_host("/robots.txt")
         if other:return other
         g.site_indexable=True
         # Public login and purchase remain crawlable to expose their noindex.
