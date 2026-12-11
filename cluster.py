@@ -347,7 +347,9 @@ def install_cluster(app, connect, box):
             from billing import node_allowance
             effective_remaining=node_allowance(db,g.user["id"],{"id":row["node_id"],"traffic_mode":row["traffic_mode"]},account) if row else quota["remaining"]
             outputs=db.execute("SELECT id,platform,enabled,name FROM cluster_destinations WHERE user_id=? ORDER BY id",(g.user["id"],)).fetchall()
-        return render_template("cluster.html",quota=quota,effective_remaining=effective_remaining,page=page,assignment=row,key=box.decrypt(row["secret"]).decode() if row and page=="my_stream" else "",outputs=outputs,limit=limit,now=int(time.time()),customer_platforms=CUSTOMER_PLATFORMS)
+            from domain_state import effective_node
+            server_host=effective_node(db,row["node_id"],row["domain"],row["ingest_port"]) if row else None
+        return render_template("cluster.html",server_host=server_host,quota=quota,effective_remaining=effective_remaining,page=page,assignment=row,key=box.decrypt(row["secret"]).decode() if row and page=="my_stream" else "",outputs=outputs,limit=limit,now=int(time.time()),customer_platforms=CUSTOMER_PLATFORMS)
 
     @app.post("/my-stream/allocate")
     def allocate_stream():

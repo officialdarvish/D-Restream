@@ -1,12 +1,17 @@
 """Persian, server-rendered public site. Streaming and existing orders remain separate."""
 from flask import abort, g, redirect, render_template, request, url_for, Response, current_app
 from billing import catalog, PERIOD, PLANS, entitlement, plan_quote
-from branding import DEFAULT_PUBLIC_PANEL_URL
+from domain_state import public_origin
 from site_content import content_db, read_article, save_article, IMAGES, dates, valid_slug, media_key, image_info
 from xml.etree import ElementTree as ET
 
-SITE_ORIGIN=DEFAULT_PUBLIC_PANEL_URL
-SITE_HOST=SITE_ORIGIN.split("://",1)[1]
+def site_origin():
+    if "site_origin" not in g:
+        with current_app.extensions["site_connect"]() as db:g.site_origin=public_origin(db)
+    return g.site_origin
+
+def site_host():
+    return site_origin().split("://",1)[1]
 PUBLIC_ENDPOINTS={"site_features","site_guide","site_plans","site_trust","site_blog","site_article","site_sitemap","site_robots","site_media"}
 PLATFORMS=(("aparat","آپارات"),("kick","Kick"),("youtube","YouTube"),("twitch","Twitch"),("telelive","TeleLive"))
 
@@ -23,28 +28,31 @@ def selected_plan():
     return value if value in PLANS else None
 
 def public_root():
-    return request.path=="/" and request.host.lower()==SITE_HOST
+    return request.path=="/" and request.host.lower() in (site_host(),"www."+site_host())
 
 def is_public_indexable(response):
     return response.status_code==200 and bool(getattr(g,"site_indexable",False))
 
 def canonical_host():
     # The origin is a configured constant, not an untrusted request Host.
-    if request.host.lower()!=SITE_HOST:
-        return redirect(SITE_ORIGIN+request.path+("?" + request.query_string.decode("ascii","replace") if request.query_string else ""),301)
+    if request.host.lower()!=site_host():
+        return redirect(site_origin()+request.path+("?" + request.query_string.decode("ascii","replace") if request.query_string else ""),301)
 
 def page(template,title,description,*,index=True,**values):
     g.site_indexable=index
     return render_template("site/"+template+".html",site_title=title,site_description=description,
-                           canonical=SITE_ORIGIN+request.path,site_index=index,**values)
+                           canonical=site_origin()+request.path,site_index=index,**values)
 
 def landing(connect):
+    other=canonical_host()
+    if other:return other
     with connect() as db:plans,_=catalog(db)
     return page("home","پخش هم‌زمان روی چند پلتفرم | Service Gaming",
                 "سرویس پخش هم‌زمان با OBS، مدیریت مقصدها و مشاهده پلن‌های اشتراک سرویس گیمینگ.",
                 plans=plans,days=PERIOD//86400,platforms=PLATFORMS)
 
 def install_site(app,connect):
+    app.extensions['site_connect']=connect
     @app.get("/features/")
     def site_features():
         other=canonical_host()
@@ -101,21 +109,23 @@ def install_site(app,connect):
         with content_db() as db:media=image_info(db,row["image"])
         schema=None
         if not preview:
-            url=SITE_ORIGIN+"/blog/"+row["slug"]+"/"
+            url=site_origin()+"/blog/"+row["slug"]+"/"
             article={"@context":"https://schema.org","@type":"Article","headline":row["title"],"description":row["description"],"author":{"@type":"Person","name":row["author"]},"datePublished":stamp,"dateModified":updated,"mainEntityOfPage":url}
-            if media:article["image"]=SITE_ORIGIN+media["src"]
-            schema=[article,{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"خانه","item":SITE_ORIGIN+"/"},{"@type":"ListItem","position":2,"name":"مقاله‌ها","item":SITE_ORIGIN+"/blog/"},{"@type":"ListItem","position":3,"name":row["title"],"item":url}]}]
-        return page("article",row["seo_title"]+" | Service Gaming",row["description"],index=not preview,row=row,stamp=stamp,updated=updated,preview=preview,schema=schema,media=media,origin=SITE_ORIGIN)
+            if media:article["image"]=site_origin()+media["src"]
+            schema=[article,{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"خانه","item":site_origin()+"/"},{"@type":"ListItem","position":2,"name":"مقاله‌ها","item":site_origin()+"/blog/"},{"@type":"ListItem","position":3,"name":row["title"],"item":url}]}]
+        return page("article",row["seo_title"]+" | Service Gaming",row["description"],index=not preview,row=row,stamp=stamp,updated=updated,preview=preview,schema=schema,media=media,origin=site_origin())
 
     @app.get("/blog/<slug>/")
     def site_article(slug):
         if not valid_slug(slug):abort(404)
-        other=canonical_host()
-        if other:return other
         with content_db() as db:
             row,alias=read_article(db,slug)
         if not row or row["state"]!="published":abort(404)
-        if alias:return redirect(url_for("site_article",slug=row["slug"]),301)
+        if alias:
+            path=url_for("site_article",slug=row["slug"])
+            return redirect(site_origin()+path if request.host.lower()!=site_host() else path,301)
+        other=canonical_host()
+        if other:return other
         return article_page(row)
 
     @app.get("/blog/media/<key>/<variant>.webp")
@@ -140,7 +150,7 @@ def install_site(app,connect):
             rows=db.execute("SELECT slug,updated FROM articles WHERE state='published' ORDER BY slug").fetchall()
         root=ET.Element("urlset",xmlns="http://www.sitemaps.org/schemas/sitemap/0.9")
         for path,modified in [("/",None),("/features/",None),("/guide/",None),("/plans/",None),("/blog/",None)]+[("/blog/"+r["slug"]+"/",dates(r["updated"])) for r in rows]:
-            item=ET.SubElement(root,"url");ET.SubElement(item,"loc").text=SITE_ORIGIN+path
+            item=ET.SubElement(root,"url");ET.SubElement(item,"loc").text=site_origin()+path
             if modified:ET.SubElement(item,"lastmod").text=modified
         g.site_indexable=True
         return Response(ET.tostring(root,encoding="utf-8",xml_declaration=True),mimetype="application/xml")
@@ -151,7 +161,7 @@ def install_site(app,connect):
         if other:return other
         g.site_indexable=True
         # Public login and purchase remain crawlable to expose their noindex.
-        return Response("User-agent: *\nDisallow: /admin/\nDisallow: /api/\nDisallow: /preview/\nDisallow: /chat-dock\nSitemap: "+SITE_ORIGIN+"/sitemap.xml\n",mimetype="text/plain")
+        return Response("User-agent: *\nDisallow: /admin/\nDisallow: /api/\nDisallow: /preview/\nDisallow: /chat-dock\nSitemap: "+site_origin()+"/sitemap.xml\n",mimetype="text/plain")
 
     def editor_only():
         if not g.user or g.user["role"]!="owner":abort(403)
