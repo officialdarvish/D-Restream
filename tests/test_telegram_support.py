@@ -1,0 +1,126 @@
+import sqlite3
+import unittest
+from contextlib import contextmanager
+from unittest.mock import patch
+
+from cryptography.fernet import Fernet
+
+import telegram_bot as bot
+from telegram_payments import init_telegram
+
+
+class TelegramSupportTests(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.addCleanup(self.db.close)
+        self.db.row_factory = sqlite3.Row
+        with self.db:
+            self.db.execute("CREATE TABLE users(id INTEGER PRIMARY KEY, role TEXT, username TEXT)")
+            self.db.executemany("INSERT INTO users VALUES (?,?,?)", [
+                (1, "user", "alice"), (2, "user", "bob"), (3, "owner", "staff")])
+            init_telegram(self.db)
+            self.db.executemany("INSERT INTO tg_links VALUES (?,?)", [(1, 101), (2, 102), (3, 103)])
+        self.box = Fernet(Fernet.generate_key())
+        self.payload = []
+        self.calls = []
+        self.cfg = patch.object(bot, "config", return_value={"site": "https://servicegaming.ir", "support": ""})
+        self.cat = patch.object(bot, "catalog", return_value=({}, {}))
+        self.network = patch.object(bot, "api", side_effect=self.api)
+        for p in (self.cfg, self.cat, self.network):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def api(self, token, method, data):
+        self.calls.append((method, data))
+        if method != "answerCallbackQuery":
+            self.payload.append(data)
+        return {"message_id": 321}
+
+    @contextmanager
+    def connect(self):
+        with self.db:
+            yield self.db
+
+    def request(self, tid, action=None, text="", reply=None, private=True):
+        message = {"chat": {"id": tid, "type": "private" if private else "group"},
+                   "from": {"id": tid}, "message_id": 8, "text": text}
+        if reply is not None:
+            message["reply_to_message"] = {"message_id": reply}
+        u = {"update_id": 8, "message": message}
+        if action:
+            u = {"update_id": 8, "callback_query": {"id": "test", "from": {"id": tid},
+                                                   "message": message, "data": action}}
+        bot.handle(self.connect, self.box, "test-token", u)
+
+    def confirm_action(self):
+        return self.payload[-1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"]
+
+    def ticket_count(self):
+        return self.db.execute("SELECT COUNT(*) FROM tg_support_tickets").fetchone()[0]
+
+    def test_support_link_unlinked_and_group_ignored(self):
+        self.request(104, text="/support")
+        rows = self.payload[-1]["reply_markup"]["inline_keyboard"]
+        self.assertEqual(rows[0][0]["url"], "https://t.me/itsme_Darvish")
+        count = len(self.payload)
+        self.request(101, "ticket:new", private=False)
+        self.assertEqual(len(self.payload), count)
+
+    def test_confirmation_delivery_history_and_owner_close(self):
+        self.request(101, "ticket:new")
+        self.request(101, text="نامرتبط", reply=12)
+        self.assertEqual(self.ticket_count(), 0)
+        body = "شرح خصوصی مشکل پخش"
+        self.request(101, text=body, reply=321)
+        action = self.confirm_action()
+        self.assertEqual(self.ticket_count(), 0)
+        draft = self.db.execute("SELECT value FROM tg_state WHERE telegram_id=101").fetchone()[0]
+        self.assertNotIn(body, draft)
+        self.request(102, action)
+        self.assertEqual(self.ticket_count(), 0)
+        self.request(101, action)
+        self.request(101, action)
+        self.assertEqual(self.ticket_count(), 1)
+        self.assertIn("SG-000001", self.payload[-1]["text"])
+        row = self.db.execute("SELECT * FROM tg_support_tickets").fetchone()
+        self.assertEqual(self.box.decrypt(row["body"]).decode(), body)
+        self.assertNotIn(body.encode(), row["body"])
+        notes = self.db.execute("SELECT target,text FROM tg_outbox").fetchall()
+        self.assertEqual(len(notes), 1)
+        self.assertEqual(notes[0]["target"], 103)
+        self.assertNotIn(body, notes[0]["text"])
+        self.request(102, "ticket:read:1")
+        self.assertNotIn(body, self.payload[-1]["text"])
+        self.request(102, "ticket:staff:1")
+        self.assertNotIn(body, self.payload[-1]["text"])
+        self.request(102, "ticket:close:1")
+        self.assertEqual(self.db.execute("SELECT status FROM tg_support_tickets").fetchone()[0], "open")
+        self.request(101, "ticket:read:1")
+        self.assertIn(body, self.payload[-1]["text"])
+        self.request(103, "ticket:close:1")
+        self.assertEqual(self.db.execute("SELECT status FROM tg_support_tickets").fetchone()[0], "closed")
+
+    def test_cancel_expiry_and_identity_change(self):
+        self.request(101, "ticket:new")
+        self.request(101, text="محتوای پیش نویس", reply=321)
+        action = self.confirm_action()
+        self.request(101, text="/cancel")
+        self.request(101, action)
+        self.assertEqual(self.ticket_count(), 0)
+        self.request(101, "ticket:new")
+        with patch.object(bot.time, "time", return_value=9999999999):
+            self.request(101, text="منقضی", reply=321)
+        self.assertEqual(self.ticket_count(), 0)
+        self.assertIn("مهلت", self.payload[-1]["text"])
+        self.request(101, "ticket:new")
+        self.request(101, text="پیش‌نویس پیش از تعویض حساب", reply=321)
+        action = self.confirm_action()
+        with self.db:
+            self.db.execute("DELETE FROM tg_links WHERE user_id IN (1,2)")
+            self.db.execute("INSERT INTO tg_links VALUES (2,101)")
+        self.request(101, action)
+        self.assertEqual(self.ticket_count(), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
