@@ -120,3 +120,14 @@
 
 /* Plans only: avoid stacking reading-section bottom padding and grid margin. */
 .public-site .site-plans-intro{padding-block-end:12px}.public-site .site-plans-intro>.site-notice{margin-block-end:0}.public-site .site-plans-intro+.site-plan-grid{margin-block-start:16px}
+
+/* Shared educational diagrams: text remains legible at any pixel density. */
+.site-platforms img.site-official-mark{width:56px;height:20px;object-fit:contain;flex:0 0 56px}
+.site-setup-diagram{margin:20px 0 28px;padding:clamp(14px,3vw,24px);background:var(--dr-surface);border:1px solid var(--dr-border);border-radius:var(--dr-control)}
+.site-setup-diagram figcaption{font-weight:750;margin-block-end:12px;line-height:1.75}
+.site-setup-diagram figcaption small{display:block;color:var(--dr-muted);font-weight:500;font-size:.875rem}
+.site-setup-diagram ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;list-style:none;padding:0;margin:0}
+.site-setup-diagram li{display:flex;align-items:flex-start;gap:8px;min-width:0;padding:12px;border:1px solid var(--dr-border);border-radius:var(--dr-control);background:var(--dr-raised);overflow-wrap:anywhere}
+.site-setup-number{display:grid;place-items:center;min-width:26px;height:26px;color:var(--dr-primary);font-weight:750;border:1px solid currentColor;border-radius:100%}
+.site-setup-diagram li p{margin:4px 0 0;font-size:.875rem;line-height:1.8;color:var(--dr-muted)}
+@media(max-width:700px){.site-setup-diagram ol{grid-template-columns:minmax(0,1fr)}}
