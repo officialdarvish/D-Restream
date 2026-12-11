@@ -438,9 +438,15 @@ def landing(connect):
     other=canonical_host()
     if other:return other
     with connect() as db:plans,_=catalog(db)
+    recent_articles=[]
+    try:
+        with open_content(current_app.config["PUBLIC_CONTENT_DB"]) as db:
+            recent_articles=db.execute("SELECT slug,title,description FROM articles WHERE state='published' ORDER BY published DESC,id DESC LIMIT 3").fetchall()
+    except sqlite3.Error:
+        current_app.logger.warning("Optional home article list unavailable")
     return page("home","سرویس پخش هم‌زمان استریم با OBS | Service Gaming",
                 "با یک ورودی OBS مقصدهای پخش خود را تنظیم کنید و وضعیت ارسال، ظرفیت سرور و سهمیه اشتراک را در Service Gaming ببینید.",
-                plans=plans,days=PERIOD//86400,platforms=PLATFORMS)
+                plans=plans,days=PERIOD//86400,platforms=PLATFORMS,recent_articles=recent_articles)
 
 def install_site(app,connect):
     app.extensions['site_connect']=connect
