@@ -1,6 +1,6 @@
 from branding import BRAND_NAME
 """Single lightweight Telegram long-polling thread; no inbound webhook or extra dependency."""
-import json,re,time,secrets,logging,urllib.request,urllib.error
+import os,json,re,time,secrets,logging,urllib.request,urllib.error
 from billing import catalog,entitlement,PLANS,plan_quote,quota_state
 from telegram_payments import setting,put,config,consume_code,new_order,attach_receipt,review,usage,owner_chat
 
@@ -211,6 +211,8 @@ def handle(connect,box,token,update):
         with connect() as db:state(db,tid)
         rows=[[btn("👤 حساب کاربری","account"),btn("💬 ارتباط با پشتیبانی","support")]]
         if customer:rows=[[btn("💎 خرید اشتراک","plans"),btn("📦 شارژ حجم","traffic")]]+rows
+        if customer and os.environ.get("TELEGRAM_MINIAPP_ENABLED")=="1" and site=="https://servicegaming.ir":
+            rows.insert(0,[{"text":"🎮 باز کردن مینی‌اپ","web_app":{"url":site+"/telegram/miniapp"}}])
         if owner:rows.append([btn("⚙️ تنظیمات ربات","settings"),btn("تیکت‌های پشتیبانی","ticket:admin")])
         return render(token,tid,HOME_TEXT,rows,mid,back=None)
     if action in ("support","account","settings","traffic","plans") or msg in ("/support","/paysupport"):

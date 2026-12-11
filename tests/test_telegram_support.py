@@ -58,6 +58,27 @@ class TelegramSupportTests(unittest.TestCase):
     def ticket_count(self):
         return self.db.execute("SELECT COUNT(*) FROM tg_support_tickets").fetchone()[0]
 
+    def test_miniapp_button_requires_feature_exact_origin_and_linked_private_customer(self):
+        def buttons(tid, origin, flag):
+            with patch.dict(bot.os.environ, {"TELEGRAM_MINIAPP_ENABLED": flag}), patch.object(
+                    bot, "config", return_value={"site": origin, "support": ""}):
+                self.request(tid, text="/start")
+            return [button["web_app"]["url"]
+                    for row in self.payload[-1]["reply_markup"]["inline_keyboard"]
+                    for button in row if "web_app" in button]
+        origin = "https://servicegaming.ir"
+        self.assertEqual(buttons(101, origin, "1"), [origin + "/telegram/miniapp"])
+        for site in ("http://servicegaming.ir", "https://www.servicegaming.ir",
+                     "https://servicegaming.ir.evil.invalid", origin + "/x", origin + "?q=1"):
+            self.assertEqual(buttons(101, site, "1"), [])
+        self.assertEqual(buttons(101, origin, "0"), [])
+        self.assertEqual(buttons(103, origin, "1"), [])
+        self.assertEqual(buttons(104, origin, "1"), [])
+        with patch.dict(bot.os.environ, {"TELEGRAM_MINIAPP_ENABLED": "1"}):
+            count = len(self.payload)
+            self.request(101, text="/start", private=False)
+            self.assertEqual(len(self.payload), count)
+
     def test_support_link_unlinked_and_group_ignored(self):
         self.request(104, text="/support")
         rows = self.payload[-1]["reply_markup"]["inline_keyboard"]
