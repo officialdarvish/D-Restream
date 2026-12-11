@@ -181,6 +181,12 @@ def record_output_health(db,nid,items,now):
             fps=excluded.fps,kbps=excluded.kbps,profile=excluded.profile,error=excluded.error,updated=excluded.updated""",
             (dest,nid,state,metric("fps",240),metric("kbps",1000000),profile,error,now))
 
+def customer_input_state(limit,node,active,now):
+    if not limit:return "subscription_required"
+    if not node:return "no_server"
+    if not node["last_seen"] or not 0<=now-node["last_seen"]<20 or not node["relay_ready"] or node["maintenance"]:return "unknown"
+    return "online" if active else "offline"
+
 def customer_health(db,uid,now):
     rows=db.execute("""SELECT d.id,d.platform,d.enabled,s.node_id,s.active,
         h.state,h.fps,h.kbps,h.profile,h.error,h.updated
@@ -325,8 +331,10 @@ def install_cluster(app, connect, box):
                 blocked='subscription_required' if not limit else 'capacity_exceeded' if item['state']!='disabled' and id not in allowed else None
                 if blocked:item.update(state=blocked,fps=None,kbps=None,error=None)
             lease=db.execute("SELECT active FROM cluster_streams WHERE user_id=? AND expires>?",(uid,now)).fetchone()
-            input_state="subscription_required" if not limit else "no_server" if not node else "unknown" if not node["last_seen"] or now-node["last_seen"]>=20 or not node["relay_ready"] or node["maintenance"] else "online" if lease and lease["active"] else "offline"
-            return jsonify(input_state=input_state,destinations=health,quota=quota,quota_exhausted=bool(limit and not remaining),node_remaining=remaining)
+            input_state=customer_input_state(limit,node,lease and lease["active"],now)
+            pending=db.execute("SELECT id FROM payment_orders WHERE user_id=? AND kind='plan' AND status IN ('awaiting','pending') ORDER BY id LIMIT 1",(uid,)).fetchone()
+            # UI-only account snapshot: no new orders or writes.
+            return jsonify(input_state=input_state,destinations=health,quota=quota,quota_exhausted=bool(limit and not remaining),node_remaining=remaining,overview=dict(pending_order=pending["id"] if pending else None,outputs_limit=limit,outputs_saved=len(health)))
 
     @app.get("/my-stream")
     def my_stream():

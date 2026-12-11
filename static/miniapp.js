@@ -14,13 +14,14 @@
   const text=(tag,value,cls)=>{const n=document.createElement(tag);n.textContent=value;if(cls)n.className=cls;return n;};
   function facts(id,rows){const root=el(id);root.replaceChildren();for(const [k,v] of rows){const row=document.createElement("div");const dd=text("dd",v);if(/^[-0-9., /]+(?: GB)?$/.test(v)){dd.textContent="";const isolated=text("bdi",v);isolated.dir="ltr";dd.append(isolated);}row.append(text("dt",k),dd);root.append(row);}}
   function list(id,rows,empty){const root=el(id);root.replaceChildren();for(const value of rows.length?rows:[empty])root.append(text("li",value));}
-  function cards(id,rows,empty){const root=el(id);root.replaceChildren();if(!rows.length){root.append(text("p",empty,"mini-muted"));return;}for(const row of rows){const item=document.createElement("section");item.className="mini-item";item.append(text("h3",row.title));for(const line of row.lines)item.append(text("p",line,"mini-muted"));if(row.support){const a=text("a","پیگیری این سفارش","mini-order-support");a.href="https://t.me/itsme_Darvish";item.append(a);}root.append(item);}}
-  let current="home",generation=0;
-  function volume(view){document.querySelectorAll("[data-volume-panel]").forEach(n=>n.hidden=n.dataset.volumePanel!==view);document.querySelectorAll("[data-volume]").forEach(n=>n.setAttribute("aria-pressed",String(n.dataset.volume===view)));}
-  function show(view){if(!document.querySelector('[data-panel="'+view+'"]'))return;current=view;document.querySelectorAll("[data-panel]").forEach(n=>n.hidden=n.dataset.panel!==view);document.querySelectorAll("[data-view]").forEach(n=>{if(n.dataset.view===view)n.setAttribute("aria-current","page");else n.removeAttribute("aria-current");});if(view==="home")tg?.BackButton?.hide();else tg?.BackButton?.show();window.scrollTo(0,0);}
+  function cards(id,rows,empty){const root=el(id);root.replaceChildren();if(!rows.length){root.append(text("p",empty,"mini-muted"));return;}for(const row of rows){const item=document.createElement("section");item.className="mini-item";item.append(text("h3",row.title));for(const line of row.lines)item.append(text("p",line,"mini-muted"));if(row.support){const a=text("a","پیگیری این سفارش","mini-order-support");a.href="https://t.me/itsme_Darvish";a.dataset.focusKey=String(row.id);item.append(a);}root.append(item);}}
+  let current="home",subview="usage",generation=0,lastReceived=null,loading=false;
+  function focusPanel(panel){const target=panel?.querySelector("h2");if(target){target.tabIndex=-1;target.focus({preventScroll:true});}}
+  function volume(view,focus=false){subview=view;document.querySelectorAll("[data-volume-panel]").forEach(n=>n.hidden=n.dataset.volumePanel!==view);document.querySelectorAll("[data-volume]").forEach(n=>n.setAttribute("aria-pressed",String(n.dataset.volume===view)));if(focus)focusPanel(document.querySelector('[data-volume-panel="'+view+'"]'));}
+  function show(view,focus=false){const panel=document.querySelector('[data-panel="'+view+'"]');if(!panel)return;current=view;document.querySelectorAll("[data-panel]").forEach(n=>n.hidden=n!==panel);document.querySelectorAll("[data-view]").forEach(n=>{if(n.dataset.view===view)n.setAttribute("aria-current","page");else n.removeAttribute("aria-current");});if(view==="home")tg?.BackButton?.hide();else tg?.BackButton?.show();window.scrollTo(0,0);if(focus)focusPanel(view==="usage"?panel.querySelector('[data-volume-panel="'+subview+'"]'):panel);}
   document.querySelectorAll("[data-volume]").forEach(b=>b.addEventListener("click",()=>volume(b.dataset.volume)));
-  document.querySelectorAll("[data-view],[data-go]").forEach(b=>b.addEventListener("click",()=>show(b.dataset.view||b.dataset.go)));
-  tg?.BackButton?.onClick(()=>show("home"));
+  document.querySelectorAll("[data-view],[data-go]").forEach(b=>b.addEventListener("click",()=>show(b.dataset.view||b.dataset.go,Boolean(b.dataset.go))));
+  tg?.BackButton?.onClick(()=>{if(current==="usage"&&subview==="packages"){volume("usage",true);window.scrollTo(0,0);}else show("home",true);});
   el("mini-close").addEventListener("click",()=>tg?.close());
   document.addEventListener("click",event=>{const anchor=event.target.closest?.('a[href="https://t.me/itsme_Darvish"]');if(anchor&&typeof tg?.openTelegramLink==="function"){event.preventDefault();tg.openTelegramLink(anchor.href);}});
   function populate(v){
@@ -45,16 +46,47 @@
     facts("mini-traffic-summary",[["ورودی ثبت‌شده",bytes(tr.lifetime.ingress)],["خروجی ثبت‌شده",bytes(tr.lifetime.egress)],["آخرین نمونه ورودی",when(tr.last_ingress_sample)],["آخرین روز خروجی ثبت‌شده",tr.last_egress_day||"داده موجود نیست"]]);
     const days=el("mini-days");days.replaceChildren();const peak=Math.max(1,...tr.days.flatMap(d=>[d.ingress||0,d.egress||0]));
     for(const d of tr.days.slice().reverse()){const row=document.createElement("div");row.className="mini-day";row.append(text("strong",d.day));for(const [key,label] of [["ingress","ورودی"],["egress","خروجی"]]){const line=document.createElement("div");line.className="mini-day-line";line.append(text("span",label),text("bdi",bytes(d[key])));if(Number.isFinite(d[key])){const bar=document.createElement("progress");bar.max=peak;bar.value=d[key];bar.setAttribute("aria-label",label+" "+d.day);line.append(bar);}row.append(line);}days.append(row);}
-    cards("mini-orders",v.orders.map(o=>({title:"#"+number.format(o.id)+" · "+(o.kind==="plan"?(labels[o.product]||"اشتراک"):(o.traffic_gb_snapshot?number.format(o.traffic_gb_snapshot)+" GB":"بسته حجم")),lines:[money(o.amount)+" · "+(statuses[o.status]||"وضعیت نامشخص"),"زمان ثبت: "+when(o.created),"رسید: "+(o.receipt_received?"ثبت شده؛ تأیید جداگانه است":"ثبت نشده"),...(o.nodes.length?["سرورها: "+o.nodes.join("، ")]:[]),...(o.upgrade_from?["ارتقا از "+(labels[o.upgrade_from]||"پلن قبلی")]:[])],support:true})),"سفارشی ثبت نشده است.");
+    cards("mini-orders",v.orders.map(o=>({id:o.id,title:"#"+number.format(o.id)+" · "+(o.kind==="plan"?(labels[o.product]||"اشتراک"):(o.traffic_gb_snapshot?number.format(o.traffic_gb_snapshot)+" GB":"بسته حجم")),lines:[money(o.amount)+" · "+(statuses[o.status]||"وضعیت نامشخص"),"زمان ثبت: "+when(o.created),"رسید: "+(o.receipt_received?"ثبت شده؛ تأیید جداگانه است":"ثبت نشده"),...(o.nodes.length?["سرورها: "+o.nodes.join("، ")]:[]),...(o.upgrade_from?["ارتقا از "+(labels[o.upgrade_from]||"پلن قبلی")]:[])],support:true})),"سفارشی ثبت نشده است.");
     cards("mini-tickets",v.tickets.map(t=>({title:"SG-"+String(t.id).padStart(6,"0")+" · "+(t.status==="open"?"باز":"بسته"),lines:[topics[t.topic]||topics.other,when(t.created),number.format(t.replies)+" پاسخ · متن و پاسخ در ربات"]})),"تیکتی ثبت نشده است.");
   }
-  async function load(){const seq=++generation;el("mini-retry").hidden=true;el("mini-overview").hidden=true;
-    if(!tg?.initData){el("mini-status").textContent="مینی‌اپ را از چت خصوصی ربات باز کنید.";return;}
-    el("mini-status").textContent="در حال دریافت اطلاعات حساب…";const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),12000);
-    try{const response=await fetch("/api/telegram/miniapp/overview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({init_data:tg.initData}),credentials:"omit",cache:"no-store",signal:controller.signal});
-      const v=await response.json();if(seq!==generation)return;if(!response.ok){el("mini-status").textContent=errors[v.error]||errors.unavailable;el("mini-retry").hidden=v.error==="invalid_session"||v.error==="account_not_linked";return;}
-      populate(v);el("mini-status").textContent="اطلاعات حساب دریافت شد؛ فقط مشاهده.";el("mini-overview").hidden=false;el("mini-retry").hidden=false;el("mini-retry").textContent="به‌روزرسانی";show(current);
-    }catch(error){if(seq===generation){el("mini-status").textContent="گرفتن اطلاعات ممکن نشد. اینترنت را بررسی و دوباره تلاش کنید.";el("mini-retry").hidden=false;el("mini-retry").textContent="تلاش دوباره";}}finally{clearTimeout(timeout);}
+  function clearAccount(){
+    lastReceived=null;el("mini-overview").hidden=true;tg?.BackButton?.hide();
+    for(const id of ["mini-today","mini-plan","mini-quota","mini-grants","mini-plans","mini-packages","mini-traffic-summary","mini-days","mini-orders","mini-tickets","mini-period","mini-gauge-total"])el(id).replaceChildren();
+    el("mini-balance").textContent="—";el("mini-progress").value=0;el("mini-gauge-value").setAttribute("stroke-dasharray","0 100");el("mini-gauge").setAttribute("aria-label","مانده سهمیه ورودی");
+  }
+  function status(message,stale=false){el("mini-status").textContent=message;el("mini-status-row").dataset.stale=String(stale);el("mini-last-received").textContent=lastReceived===null?"":"آخرین دریافت: "+when(lastReceived);}
+  function fail(message){status((lastReceived!==null?"به‌روز نیست؛ ":"")+message,lastReceived!==null);el("mini-retry").hidden=false;el("mini-retry").textContent="تلاش دوباره";}
+  async function load(){
+    if(loading)return;
+    const seq=++generation;
+    if(!tg?.initData){clearAccount();status("مینی‌اپ را از چت خصوصی ربات باز کنید.");el("mini-retry").hidden=true;return;}
+    loading=true;el("mini-retry").setAttribute("aria-disabled","true");
+    const initial=lastReceived===null;
+    el("mini-retry").hidden=initial;
+    status(initial?"در حال دریافت اطلاعات حساب…":"در حال به‌روزرسانی…");
+    const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),12000);
+    try{
+      const response=await fetch("/api/telegram/miniapp/overview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({init_data:tg.initData}),credentials:"omit",cache:"no-store",signal:controller.signal});
+      if(seq!==generation)return;
+      // Do not retain account information after authorization is revoked,
+      // including a non-JSON 401/403 response.
+      if(response.status===401||response.status===403){clearAccount();status(response.status===401?errors.invalid_session:errors.account_not_linked);el("mini-retry").hidden=true;return;}
+      const v=await response.json();if(seq!==generation)return;
+      if(!response.ok){fail(errors[v.error]||errors.unavailable);return;}
+      const y=window.scrollY,active=document.activeElement,key=active?.dataset.focusKey;
+      populate(v);lastReceived=Date.now()/1000;
+      el("mini-overview").hidden=false;el("mini-retry").hidden=false;el("mini-retry").textContent="به‌روزرسانی";
+      status("اطلاعات حساب دریافت شد؛ فقط مشاهده.");
+      if(initial){show(current);volume(subview);}
+      else{
+        if(active&&!active.isConnected){
+          const replacement=key&&[...document.querySelectorAll("[data-focus-key]")].find(n=>n.dataset.focusKey===key);
+          if(replacement)replacement.focus({preventScroll:true});else focusPanel(document.querySelector('[data-panel="'+current+'"]'));
+        }
+        window.scrollTo(0,y);
+      }
+    }catch(error){if(seq===generation)fail("گرفتن اطلاعات ممکن نشد. اینترنت را بررسی و دوباره تلاش کنید.");}
+    finally{clearTimeout(timeout);if(seq===generation){loading=false;el("mini-retry").removeAttribute("aria-disabled");}}
   }
   function safeInsets(){const content=tg?.contentSafeAreaInset;const safe=tg?.safeAreaInset;document.documentElement.style.setProperty("--tg-bottom",Math.max(0,Number(content?.bottom)||0,Number(safe?.bottom)||0)+"px");}
   safeInsets();tg?.onEvent?.("safeAreaChanged",safeInsets);tg?.onEvent?.("contentSafeAreaChanged",safeInsets);
