@@ -1,34 +1,29 @@
 <!doctype html>
 <html lang="fa" dir="rtl">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="robots" content="noindex,nofollow">
-  <meta name="color-scheme" content="dark">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark">
   <title>فضای کار تلگرام | Service Gaming</title>
+  <link rel="stylesheet" href="{{ url_for('static',filename='design-tokens.css',v='sg1') }}">
   <link rel="stylesheet" href="{{ url_for('static',filename='typography.css',v='design1') }}">
-  <link rel="stylesheet" href="{{ url_for('static',filename='miniapp.css',v='1') }}">
+  <link rel="stylesheet" href="{{ url_for('static',filename='miniapp.css',v='2') }}">
   <script defer src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script defer src="{{ url_for('static',filename='miniapp.js',v='1') }}"></script>
+  <script defer src="{{ url_for('static',filename='miniapp.js',v='2') }}"></script>
 </head>
-<body>
-  <main class="sg-mini">
-    <header class="mini-header">
-      <img width="40" height="40" src="{{ url_for('static',filename='service-gaming-mark.svg') }}" alt="">
-      <div><p>Service Gaming</p><h1>فضای کار تلگرام</h1></div>
-    </header>
-    <p id="mini-status" role="status" aria-live="polite">در حال بررسی اتصال حساب…</p>
-    <noscript><p>برای مشاهده حساب، مینی‌اپ را در تلگرام باز کنید.</p></noscript>
-    <button id="mini-retry" type="button" hidden>تلاش دوباره</button>
-    <section id="mini-overview" hidden aria-labelledby="mini-account-title">
-      <div class="mini-tiles">
-        <article class="mini-card"><h2 id="mini-account-title">اشتراک</h2><dl id="mini-plan"></dl></article>
-        <article class="mini-card"><h2>حجم و سهمیه</h2><dl id="mini-quota"></dl></article>
-      </div>
-      <article class="mini-card"><h2>بسته‌های حجم اختصاصی</h2><ul id="mini-grants"></ul></article>
-      <article class="mini-card"><h2>مصرف ورودی و خروجی</h2><p class="mini-muted">۱۰ روز اخیر بر اساس ساعت تهران. «داده نداریم» به معنی صفر نیست.</p><ul id="mini-days"></ul></article>
-      <article class="mini-card"><h2>سفارش‌های اخیر</h2><p class="mini-muted">این نسخه برای مشاهده است؛ پرداخت یا شارژ داخل مینی‌اپ فعال نیست.</p><ul id="mini-orders"></ul></article>
-    </section>
-  </main>
-</body>
-</html>
+<body><main class="sg-mini">
+  <header class="mini-header"><img width="40" height="40" src="{{ url_for('static',filename='service-gaming-mark.svg') }}" alt=""><div><p>Service Gaming</p><h1>فضای کار تلگرام</h1></div></header>
+  <div class="mini-status-row"><p id="mini-status" role="status" aria-live="polite">در حال بررسی اتصال حساب…</p><button id="mini-retry" type="button" hidden>تلاش دوباره</button></div>
+  <noscript><p>برای مشاهده حساب، مینی‌اپ را در تلگرام باز کنید.</p></noscript>
+  <section id="mini-overview" hidden aria-label="حساب و سرویس">
+    <nav class="mini-nav" aria-label="بخش‌های مینی‌اپ">
+      <button type="button" data-view="home" aria-current="page">خانه</button><button type="button" data-view="plans">پلن‌ها</button><button type="button" data-view="packages">بسته‌های حجم</button><button type="button" data-view="usage">مصرف</button><button type="button" data-view="orders">سفارش‌ها</button><button type="button" data-view="support">پشتیبانی</button>
+    </nav>
+    <div data-panel="home"><article class="mini-card mini-hero"><p class="mini-muted">مانده سهمیه ورودی اشتراک</p><strong id="mini-balance" class="mini-balance" dir="ltr">—</strong><progress id="mini-progress" max="100" value="0" aria-label="درصد مصرف سهمیه ورودی"></progress><dl id="mini-plan"></dl><button type="button" data-go="usage">جزئیات مصرف و مانده</button></article><p class="mini-notice">این فضای کار خواندنی است. خرید و شارژ جدید در تلگرام هنوز فعال نیست.</p></div>
+    <div data-panel="plans" hidden><article class="mini-card"><h2>پلن‌ها و تمدید یا ارتقا</h2><p class="mini-muted">تعرفه وب به تومان و پیش‌نمایش محاسبه سرور؛ بدون ثبت سفارش. فروش تلگرامی غیرفعال است.</p><div id="mini-plans"></div></article></div>
+    <div data-panel="packages" hidden><article class="mini-card"><h2>بسته‌های حجم</h2><p class="mini-muted">هر بسته فقط برای سرورهای ذکرشده است. قیمت وب برای اطلاع است؛ خرید جدید غیرفعال است.</p><div id="mini-packages"></div></article><article class="mini-card"><h2>بسته‌های اختصاصی حساب</h2><ul id="mini-grants"></ul></article></div>
+    <div data-panel="usage" hidden><article class="mini-card"><h2>مانده و سهمیه</h2><dl id="mini-quota"></dl><p class="mini-muted">این موجودی‌ها جدا هستند و با هم جمع نمی‌شوند.</p></article><article class="mini-card"><h2>مصرف ورودی و خروجی</h2><p id="mini-period" class="mini-muted"></p><dl id="mini-traffic-summary"></dl><div id="mini-days"></div></article></div>
+    <div data-panel="orders" hidden><article class="mini-card"><h2>سفارش‌ها و رسیدها</h2><p class="mini-muted">آخرین 10 سفارش حساب. رسید یا بازگشت از پرداخت به معنی تأیید نیست.</p><div id="mini-orders"></div></article></div>
+    <div data-panel="support" hidden><article class="mini-card"><h2>پشتیبانی</h2><p>برای ثبت، ارسال پاسخ و پیگیری متن تیکت، به چت خصوصی ربات برگردید. تماس مستقیم شماره تیکت ایجاد نمی‌کند.</p><a class="mini-link" href="https://t.me/itsme_Darvish">تماس مستقیم در تلگرام</a><button type="button" id="mini-close">بازگشت به ربات</button></article><article class="mini-card"><h2>تیکت‌های من</h2><div id="mini-tickets"></div></article></div>
+  </section>
+  <p class="mini-footer">کلید استریم، رمز عبور یا کد ورود را ارسال نکنید.</p>
+</main></body></html>

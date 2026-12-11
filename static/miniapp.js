@@ -1,79 +1,49 @@
 (() => {
   "use strict";
-  const tg = window.Telegram?.WebApp;
-  const byId = id => document.getElementById(id);
-  const number = new Intl.NumberFormat("fa-IR-u-nu-latn", {maximumFractionDigits: 2});
-  const date = new Intl.DateTimeFormat("fa-IR-u-nu-latn", {dateStyle:"medium", timeZone:"Asia/Tehran"});
-  const bytes = n => Number.isFinite(n) ? number.format(n / 1e9) + " GB" : "داده نداریم";
-  const orders = {"awaiting":"در انتظار رسید","pending":"در انتظار بررسی","approved":"تأییدشده","rejected":"ردشده","cancelled":"لغوشده"};
-  const labels = {"bronze":"برنزی","silver":"نقره‌ای","gold":"طلایی","platinum":"پلاتینی"};
-  const errors = {
-    unavailable:"مینی‌اپ موقتاً در دسترس نیست.",
-    account_not_linked:"ابتدا از بخش «اتصال تلگرام» در پنل، حساب مشتری خود را به ربات وصل کنید.",
-    invalid_session:"برای بررسی دوباره، مینی‌اپ را ببندید و از ربات باز کنید.",
-    invalid_request:"اتصال تلگرام قابل بررسی نیست."
-  };
-  function facts(id, rows) {
-    const root = byId(id); root.replaceChildren();
-    for (const [label, value] of rows) {
-      const row = document.createElement("div");
-      const term = document.createElement("dt"); term.textContent = label;
-      const desc = document.createElement("dd"); desc.textContent = value;
-      row.append(term, desc); root.append(row);
-    }
+  const tg=window.Telegram?.WebApp, el=id=>document.getElementById(id);
+  const number=new Intl.NumberFormat("fa-IR-u-nu-latn",{maximumFractionDigits:2});
+  const date=new Intl.DateTimeFormat("fa-IR-u-nu-latn",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Tehran"});
+  const bytes=n=>Number.isFinite(n)?number.format(n/1e9)+" GB":"داده موجود نیست";
+  const when=n=>Number.isFinite(n)?date.format(n*1000):"داده موجود نیست";
+  const money=n=>Number.isFinite(n)?number.format(n)+" تومان":"در دسترس نیست";
+  const labels={bronze:"برنزی",silver:"نقره‌ای",gold:"طلایی",platinum:"پلاتینی"};
+  const statuses={awaiting:"در انتظار رسید",pending:"در انتظار بررسی",approved:"تأییدشده",rejected:"ردشده",cancelled:"لغوشده"};
+  const actions={buy:"اشتراک جدید",renew:"تمدید",upgrade:"ارتقا",downgrade:"تنزل در دوره فعال نامتاح",unavailable:"در دسترس نیست"};
+  const topics={stream:"اتصال OBS و پخش",account:"حساب",subscription:"اشتراک و حجم",payment:"سفارش و پرداخت",other:"سایر موارد"};
+  const errors={unavailable:"مینی‌اپ موقتاً در دسترس نیست؛ دوباره تلاش کنید.",account_not_linked:"حساب مشتری متصل نیست. از پنل، اتصال تلگرام را انجام دهید و از ربات دوباره باز کنید.",invalid_session:"اتصال نامعتبر یا منقضی است؛ مینی‌اپ را ببندید و از ربات باز کنید.",invalid_request:"درخواست اتصال معتبر نیست."};
+  const text=(tag,value,cls)=>{const n=document.createElement(tag);n.textContent=value;if(cls)n.className=cls;return n;};
+  function facts(id,rows){const root=el(id);root.replaceChildren();for(const [k,v] of rows){const row=document.createElement("div");row.append(text("dt",k),text("dd",v));root.append(row);}}
+  function list(id,rows,empty){const root=el(id);root.replaceChildren();for(const value of rows.length?rows:[empty])root.append(text("li",value));}
+  function cards(id,rows,empty){const root=el(id);root.replaceChildren();if(!rows.length){root.append(text("p",empty,"mini-muted"));return;}for(const row of rows){const item=document.createElement("section");item.className="mini-item";item.append(text("h3",row.title));for(const line of row.lines)item.append(text("p",line,"mini-muted"));if(row.support){const a=text("a","پیگیری این سفارش","mini-order-support");a.href="https://t.me/itsme_Darvish";item.append(a);}root.append(item);}}
+  let current="home",generation=0;
+  function show(view){if(!document.querySelector('[data-panel="'+view+'"]'))return;current=view;document.querySelectorAll("[data-panel]").forEach(n=>n.hidden=n.dataset.panel!==view);document.querySelectorAll("[data-view]").forEach(n=>{if(n.dataset.view===view)n.setAttribute("aria-current","page");else n.removeAttribute("aria-current");});if(view==="home")tg?.BackButton?.hide();else tg?.BackButton?.show();}
+  document.querySelectorAll("[data-view],[data-go]").forEach(b=>b.addEventListener("click",()=>show(b.dataset.view||b.dataset.go)));
+  tg?.BackButton?.onClick(()=>show("home"));
+  el("mini-close").addEventListener("click",()=>tg?.close());
+  function populate(v){
+    el("mini-balance").textContent=bytes(v.quota.remaining);
+    el("mini-progress").value=v.quota.total?Math.min(100,Math.max(0,100*v.quota.used/v.quota.total)):0;
+    el("mini-progress").hidden=!v.quota.total;
+    facts("mini-plan",[["پلن فعال",v.subscription.plan||"بدون اشتراک فعال"],["پایان اعتبار",when(v.subscription.expires)],["مقصد روشن / مجاز",number.format(v.subscription.outputs_used)+" / "+number.format(v.subscription.outputs_limit)]]);
+    facts("mini-quota",[["مانده سهمیه ورودی",bytes(v.quota.remaining)],["کل سهمیه ورودی",bytes(v.quota.total)],["حجم قدیمی ایران",bytes(v.legacy_iran_bytes)]]);
+    list("mini-grants",v.scoped.map(x=>bytes(x.remaining)+" مانده از "+bytes(x.total)+" · "+(x.nodes.join("، ")||"بدون سرور در دسترس")),"بسته اختصاصی با مانده مثبت ثبت نشده است.");
+    cards("mini-plans",v.plans.map(p=>({title:p.name,lines:[number.format(p.outputs)+" مقصد · "+number.format(p.ingress_gb)+" GB سهمیه پایه","تعرفه وب: "+money(p.web_price),"محاسبه برای همین حساب: "+(actions[p.action]||"نامشخص")+" · "+money(p.amount),p.action==="upgrade"?"حفظ اعتبار باقی‌مانده + "+number.format(p.gift)+" روز هدیه پس از تأیید":number.format(p.days)+" روز دوره پایه","خرید تلگرامی غیرفعال"]})),"پلنی برای نمایش موجود نیست.");
+    cards("mini-packages",v.packages.map(p=>({title:number.format(p.gb)+" GB",lines:["تعرفه وب: "+money(p.web_price),"سرورها: "+(p.nodes.join("، ")||"داده موجود نیست"),p.ready?"سرور واجد شرایط گزارش شده":"فعلاً سرور واجد شرایط گزارش نشده","خرید تلگرامی غیرفعال"]})),"بسته‌ای برای نمایش موجود نیست.");
+    const tr=v.traffic;
+    el("mini-period").textContent=tr.days[0]?.day+" تا "+tr.selected+" · ساعت تهران · زمان دریافت: "+when(tr.updated);
+    facts("mini-traffic-summary",[["ورودی ثبت‌شده",bytes(tr.lifetime.ingress)],["خروجی ثبت‌شده",bytes(tr.lifetime.egress)],["آخرین نمونه ورودی",when(tr.last_ingress_sample)],["آخرین روز خروجی ثبت‌شده",tr.last_egress_day||"داده موجود نیست"]]);
+    const days=el("mini-days");days.replaceChildren();const peak=Math.max(1,...tr.days.flatMap(d=>[d.ingress||0,d.egress||0]));
+    for(const d of tr.days.slice().reverse()){const row=document.createElement("div");row.className="mini-day";row.append(text("strong",d.day));for(const [key,label] of [["ingress","ورودی"],["egress","خروجی"]]){const line=document.createElement("div");line.className="mini-day-line";line.append(text("span",label),text("bdi",bytes(d[key])));if(Number.isFinite(d[key])){const bar=document.createElement("progress");bar.max=peak;bar.value=d[key];bar.setAttribute("aria-label",label+" "+d.day);line.append(bar);}row.append(line);}days.append(row);}
+    cards("mini-orders",v.orders.map(o=>({title:"#"+number.format(o.id)+" · "+(o.kind==="plan"?(labels[o.product]||"اشتراک"):(o.traffic_gb_snapshot?number.format(o.traffic_gb_snapshot)+" GB":"بسته حجم")),lines:[money(o.amount)+" · "+(statuses[o.status]||"وضعیت نامشخص"),"زمان ثبت: "+when(o.created),"رسید: "+(o.receipt_received?"ثبت شده؛ تأیید جداگانه است":"ثبت نشده"),...(o.nodes.length?["سرورها: "+o.nodes.join("، ")]:[]),...(o.upgrade_from?["ارتقا از "+(labels[o.upgrade_from]||"پلن قبلی")]:[])],support:true})),"سفارشی ثبت نشده است.");
+    cards("mini-tickets",v.tickets.map(t=>({title:"SG-"+String(t.id).padStart(6,"0")+" · "+(t.status==="open"?"باز":"بسته"),lines:[topics[t.topic]||topics.other,when(t.created),number.format(t.replies)+" پاسخ · متن و پاسخ در ربات"]})),"تیکتی ثبت نشده است.");
   }
-  function list(id, values, empty) {
-    const root = byId(id); root.replaceChildren();
-    for (const value of values.length ? values : [empty]) {
-      const line = document.createElement("li"); line.textContent = value; root.append(line);
-    }
+  async function load(){const seq=++generation;el("mini-retry").hidden=true;el("mini-overview").hidden=true;
+    if(!tg?.initData){el("mini-status").textContent="مینی‌اپ را از چت خصوصی ربات باز کنید.";return;}
+    el("mini-status").textContent="در حال دریافت اطلاعات حساب…";const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),12000);
+    try{const response=await fetch("/api/telegram/miniapp/overview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({init_data:tg.initData}),credentials:"omit",cache:"no-store",signal:controller.signal});
+      const v=await response.json();if(seq!==generation)return;if(!response.ok){el("mini-status").textContent=errors[v.error]||errors.unavailable;el("mini-retry").hidden=v.error==="invalid_session"||v.error==="account_not_linked";return;}
+      populate(v);el("mini-status").textContent="اطلاعات حساب دریافت شد؛ فقط مشاهده.";el("mini-overview").hidden=false;el("mini-retry").hidden=false;el("mini-retry").textContent="به‌روزرسانی";show(current);
+    }catch(error){if(seq===generation){el("mini-status").textContent="گرفتن اطلاعات ممکن نشد. اینترنت را بررسی و دوباره تلاش کنید.";el("mini-retry").hidden=false;el("mini-retry").textContent="تلاش دوباره";}}finally{clearTimeout(timeout);}
   }
-  async function load() {
-    byId("mini-retry").hidden = true; byId("mini-overview").hidden = true;
-    if (!tg?.initData) {
-      byId("mini-status").textContent = "این صفحه فقط با بازکردن مینی‌اپ از ربات تلگرام به حساب وصل می‌شود.";
-      return;
-    }
-    byId("mini-status").textContent = "در حال دریافت اطلاعات حساب…";
-    try {
-      const result = await fetch("/api/telegram/miniapp/overview", {
-        method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({init_data:tg.initData}), credentials:"omit", cache:"no-store"
-      });
-      const value = await result.json();
-      if (!result.ok) {
-        byId("mini-status").textContent = errors[value.error] || errors.unavailable;
-        byId("mini-retry").hidden = value.error === "invalid_session";
-        return;
-      }
-      facts("mini-plan", [
-        ["پلن فعال",value.subscription.plan || "بدون اشتراک فعال"],
-        ["پایان اعتبار",value.subscription.expires ? date.format(value.subscription.expires * 1000) : "—"],
-        ["مقصد فعال / مجاز",number.format(value.subscription.outputs_used) + " / " + number.format(value.subscription.outputs_limit)]
-      ]);
-      facts("mini-quota", [
-        ["باقی‌ماندهٔ سهمیهٔ ورودی",bytes(value.quota.remaining)],
-        ["کل سهمیهٔ ورودی",bytes(value.quota.total)],
-        ["موجودی قدیمی ایران",bytes(value.legacy_iran_bytes)]
-      ]);
-      list("mini-grants",value.scoped.map(x => bytes(x.remaining) + " مانده از " + bytes(x.total) +
-        " · " + (x.nodes.join("، ") || "بدون سرور در دسترس")), "بستهٔ اختصاصی با ماندهٔ مثبت ثبت نشده است.");
-      list("mini-days",value.traffic.days.slice().reverse().map(x => x.day + " · ورودی " + bytes(x.ingress) +
-        " · خروجی " + bytes(x.egress)), "دادهٔ ثبت‌شده‌ای نیست.");
-      list("mini-orders",value.orders.map(x => {
-        const name = x.kind === "plan" ? (labels[x.product] || "اشتراک") :
-          (x.traffic_gb_snapshot ? number.format(x.traffic_gb_snapshot) + " GB حجم" : "بستهٔ حجم");
-        return "#" + number.format(x.id) + " · " + name + " · " + number.format(x.amount) +
-          " تومان · " + (orders[x.status] || "نامشخص");
-      }), "سفارشی ثبت نشده است.");
-      byId("mini-status").textContent = "اطلاعات از حساب سایت دریافت شد.";
-      byId("mini-overview").hidden = false; byId("mini-retry").hidden = false;
-      byId("mini-retry").textContent = "به‌روزرسانی";
-    } catch (error) {
-      byId("mini-status").textContent = "گرفتن اطلاعات ممکن نشد. اینترنت را بررسی و دوباره تلاش کنید.";
-      byId("mini-retry").hidden = false;
-    }
-  }
-  byId("mini-retry").addEventListener("click",load);
-  tg?.ready(); load();
+  el("mini-retry").addEventListener("click",load);tg?.ready();load();
 })();

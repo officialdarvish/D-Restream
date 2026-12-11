@@ -8,7 +8,7 @@ import time
 from urllib.parse import parse_qsl
 
 from flask import abort, jsonify, render_template, request
-from billing import catalog, entitlement, quota_state
+from billing import catalog, entitlement, quota_state, plan_quote, traffic_packages, PERIOD
 from telegram_payments import setting
 from traffic_stats import report
 
@@ -24,7 +24,9 @@ def telegram_identity(init_data, token, now):
         pairs = parse_qsl(init_data, keep_blank_values=True, strict_parsing=True,
                           max_num_fields=24, errors="strict")
         data = dict(pairs)
-        if len(pairs) != len(data):
+        if len(pairs) != len(data) or any(not re.fullmatch(r"[a-z_]+",k) or "\n" in v or "\r" in v for k,v in pairs):
+            raise ValueError
+        if data.get("chat_type","private") not in ("private","sender") or "chat" in data:
             raise ValueError
         signature = data.pop("hash", "")
         if not re.fullmatch(r"[a-f0-9]{64}", signature):
@@ -59,8 +61,35 @@ def account_snapshot(db, uid, now):
         names = db.execute("""SELECT n.name FROM traffic_order_nodes s JOIN nodes n ON n.id=s.node_id
             WHERE s.order_id=? ORDER BY n.name LIMIT 30""", (grant["order_id"],)).fetchall()
         scoped.append({"remaining": grant["remaining"], "total": grant["total"], "nodes": [row[0] for row in names]})
-    orders = db.execute("""SELECT id,kind,product,amount,status,created,traffic_gb_snapshot FROM payment_orders
+    orders = db.execute("""SELECT id,kind,product,amount,status,created,traffic_gb_snapshot,upgrade_from,
+        receipt IS NOT NULL AS receipt_received FROM payment_orders
         WHERE user_id=? AND kind IN ('plan','traffic') ORDER BY id DESC LIMIT 10""", (uid,)).fetchall()
+    order_views=[]
+    for row in orders:
+        value=dict(row)
+        value["nodes"]=[n[0] for n in db.execute("SELECT n.name FROM traffic_order_nodes s JOIN nodes n ON n.id=s.node_id WHERE s.order_id=? ORDER BY n.name",(row["id"],))]
+        value["receipt_received"]=bool(value["receipt_received"])
+        order_views.append(value)
+    quotes=[]
+    for key,p in plans.items():
+        quote=plan_quote(account,limit,plans,key)
+        quotes.append(dict(key=key,name=p["fa"],web_price=p["price"],amount=quote["amount"],action=quote["action"],outputs=p["outputs"],ingress_gb=p["ingress_gb"],days=PERIOD//86400,gift=quote["gift"]))
+    packages=[dict(id=p["id"],gb=p["gb"],web_price=p["price"],ready=p["ready"],nodes=[n["name"] for n in p["nodes"]]) for p in traffic_packages(db)]
+    traffic=report(db,uid,now=now)
+    # A missing row or zero in one unmeasured direction is not evidence of zero use.
+    measured={r["day"]:r for r in db.execute("SELECT day,ingress,egress FROM media_usage_daily WHERE scope=?",(uid,))}
+    for day in traffic["days"]:
+        source=measured.get(day["day"])
+        for direction in ("ingress","egress"):
+            day[direction]=source[direction] if source and source[direction]>0 else None
+    usage=db.execute("SELECT ingress_bytes,updated FROM usage_totals WHERE user_id=?",(uid,)).fetchone()
+    traffic["lifetime"]["ingress"]=usage["ingress_bytes"] if usage else None
+    traffic["lifetime"]["egress"]=traffic["lifetime"]["egress"] if any(r["egress"]>0 for r in measured.values()) else None
+    traffic["last_ingress_sample"]=usage["updated"] if usage else None
+    traffic["last_egress_day"]=max((r["day"] for r in measured.values() if r["egress"]>0),default=None)
+    tickets=[dict(r) for r in db.execute("""SELECT t.id,t.topic,t.status,t.created,
+        (SELECT count(*) FROM tg_support_replies r WHERE r.ticket_id=t.id) AS replies
+        FROM tg_support_tickets t WHERE t.user_id=? ORDER BY t.id DESC LIMIT 20""",(uid,))]
     return {
         "subscription": {"plan": plan["fa"] if plan else None,
                          "expires": account["subscription_end"] if plan else None,
@@ -68,9 +97,9 @@ def account_snapshot(db, uid, now):
         "quota": q,
         "legacy_iran_bytes": account["traffic_bytes"],
         "scoped": scoped,
-        "traffic": report(db, uid, now=now),
-        "orders": [{key: row[key] for key in ("id", "kind", "product", "amount", "status", "created", "traffic_gb_snapshot")}
-                   for row in orders],
+        "traffic": traffic,
+        "plans":quotes, "packages":packages, "orders":order_views, "tickets":tickets,
+        "purchases_enabled":False,
     }
 
 
@@ -87,6 +116,8 @@ def install_miniapp(app, connect, box):
     def miniapp_overview():
         if not app.config["TELEGRAM_MINIAPP_ENABLED"]:
             abort(404)
+        if request.content_length is not None and request.content_length>16384:
+            return jsonify(error="invalid_request"),400
         payload = request.get_json(silent=True) if request.is_json else None
         if not isinstance(payload, dict) or set(payload) != {"init_data"}:
             return jsonify(error="invalid_request"), 400

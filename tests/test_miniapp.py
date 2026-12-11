@@ -32,7 +32,8 @@ class TelegramIdentityTests(unittest.TestCase):
                               (ok, "other-credential", 1000),
                               ("", token, 1000), ("x"*8200, token, 1000),
                               (signed(True, token, 1000), token, 1000),
-                              (signed(100, token, 1000, user={"id":"100"}), token, 1000)]:
+                              (signed(100, token, 1000, user={"id":"100"}), token, 1000),
+                              (signed(100,token,1000,extra={"chat_type":"group"}),token,1000)]:
             with self.subTest(data=data[:15], key=key, now=now), self.assertRaises(ValueError):
                 telegram_identity(data, key, now)
 
@@ -100,6 +101,8 @@ class MiniAppRouteTests(unittest.TestCase):
         add_daily(self.db,8,now,ingress=40,egress=50)
         add_daily(self.db,9,now,ingress=1000,egress=2000)
         self.db.execute("INSERT INTO usage_totals VALUES(8,40,?,0)", (now,))
+        self.db.execute("INSERT INTO tg_support_tickets(user_id,request_ref,body,created,topic) VALUES(8,'ticket-a',X'00',?,'stream')",(now,))
+        self.db.execute("INSERT INTO tg_support_tickets(user_id,request_ref,body,created,topic) VALUES(9,'ticket-b',X'00',?,'payment')",(now,))
         self.app.config["TELEGRAM_MINIAPP_ENABLED"] = True
         response = self.client.post(self.path, json={"init_data": signed(100,"test",now)})
         self.assertEqual(response.status_code, 200)
@@ -111,3 +114,10 @@ class MiniAppRouteTests(unittest.TestCase):
         self.assertEqual(value["traffic"]["lifetime"], {"ingress":40,"egress":50})
         self.assertEqual([x["amount"] for x in value["orders"]], [100])
         self.assertNotIn("do-not-expose", response.get_data(as_text=True))
+        self.assertEqual([x["topic"] for x in value["tickets"]],["stream"])
+        self.assertFalse(value["purchases_enabled"])
+        self.assertTrue(all(x["ingress"] is None and x["egress"] is None for x in value["traffic"]["days"][:-1]))
+        self.assertEqual(value["traffic"]["last_ingress_sample"],now)
+        self.assertEqual(len(value["plans"]),4)
+        self.assertNotIn("card",value["orders"][0])
+        self.assertFalse(value["orders"][0]["receipt_received"])
