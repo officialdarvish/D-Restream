@@ -134,3 +134,6 @@
 
 /* Root font differs across mobile breakpoints; keep instructions legible. */
 .site-setup-diagram li p{font-size:max(15px,1rem)}.site-setup-diagram figcaption small{font-size:max(14px,.875rem)}
+
+/* Dates remain a single LTR unit; whole metadata items may wrap. */
+.site-article-meta{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline}.site-article-meta span{min-width:0;overflow-wrap:anywhere}.site-article-meta time{display:inline-block;white-space:nowrap;word-break:normal;overflow-wrap:normal}.site-article-meta time bdi{direction:ltr;unicode-bidi:isolate;white-space:nowrap}.site-article-body{overflow-wrap:anywhere}
