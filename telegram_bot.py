@@ -60,7 +60,8 @@ def render(token,tid,text,rows=None,message=None,back="home"):
             if error.status!=400:raise
     return api(token,"sendMessage",payload)
 # Plain text by design: dynamic names cannot inject Telegram HTML/Markdown.
-HOME_TEXT=f"{BRAND_NAME} | مدیریت پخش هم‌زمان\n\nاشتراک، سهمیه، سفارش‌ها و پشتیبانی حساب را بررسی کنید. خرید و شارژ جدید در تلگرام هنوز فعال نیست."
+CONTACT_NOTICE="پیام مستقیم در تلگرام به‌خودی‌خود تیکت یا شماره پیگیری ایجاد نمی‌کند."
+HOME_TEXT=f"{BRAND_NAME} | مدیریت پخش هم‌زمان\n\nاشتراک، سهمیه، سفارش‌ها و پشتیبانی حساب را بررسی کنید. خرید و شارژ جدید در تلگرام هنوز فعال نیست.\n\n{CONTACT_NOTICE}"
 TIER_ICONS={"bronze":"🥉","silver":"🥈","gold":"🥇","platinum":"💎"}
 def product_name(kind,product):
     return PLANS[product]["fa"] if kind=="plan" and product in PLANS else product+" GB | ترافیک قدیمی ایران" if kind=="traffic" else "سفارش"
@@ -90,7 +91,7 @@ def support_menu(token,tid,mid=None,linked=True,site=""):
     rows=[[link("ارتباط مستقیم با پشتیبانی",SUPPORT_URL)]]
     if linked:rows.append([btn("ثبت تیکت","ticket:new"),btn("تیکت‌های من","ticket:list")])
     else:rows.append([link("اتصال حساب برای ثبت تیکت",site+"/telegram")])
-    text="پشتیبانی "+BRAND_NAME+"\n\nبرای ثبت و پیگیری یک درخواست، تیکت بسازید. برای گفت‌وگوی مستقیم از لینک تلگرام استفاده کنید.\nرمز، کد ورود، کلید استریم یا اطلاعات کارت نفرستید."
+    text="پشتیبانی "+BRAND_NAME+"\n\nبرای ثبت و پیگیری یک درخواست، تیکت بسازید. برای گفت‌وگوی مستقیم از لینک تلگرام استفاده کنید.\n"+CONTACT_NOTICE+"\nرمز، کد ورود، کلید استریم یا اطلاعات کارت نفرستید."
     return render(token,tid,text,rows,mid,back="home" if linked else None)
 
 def ticket_flow(connect,box,token,tid,uid,owner,action,mid,m,st,msg):

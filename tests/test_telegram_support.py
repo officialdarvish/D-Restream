@@ -87,6 +87,41 @@ class TelegramSupportTests(unittest.TestCase):
         self.request(101, "ticket:new", private=False)
         self.assertEqual(len(self.payload), count)
 
+    def test_contact_notice_and_full_private_ticket_lifecycle(self):
+        for tid in (101,104):
+            for command in ("/start","/support","/paysupport"):
+                self.request(tid,text=command)
+                message=self.payload[-1]
+                urls=[b.get("url") for row in message["reply_markup"]["inline_keyboard"] for b in row]
+                self.assertIn("https://t.me/itsme_Darvish",urls)
+                self.assertIn(bot.CONTACT_NOTICE,message["text"])
+        self.request(101,"ticket:new")
+        self.request(101,"ticket:topic:payment")
+        self.request(101,text="controlled fixture request",reply=321)
+        action=self.confirm_action()
+        self.assertIn("controlled fixture request",self.payload[-1]["text"])
+        self.request(101,action)
+        self.request(101,action)
+        self.assertEqual(self.ticket_count(),1)
+        self.assertIn("SG-000001",self.payload[-1]["text"])
+        self.request(103,"ticket:reply:1")
+        self.request(103,text="controlled fixture response",reply=321)
+        reply=self.confirm_action()
+        self.request(103,reply)
+        self.request(103,reply)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM tg_support_replies").fetchone()[0],1)
+        self.request(101,"ticket:message:1")
+        self.assertIn("controlled fixture response",self.payload[-1]["text"])
+        self.request(102,"ticket:message:1")
+        self.assertNotIn("controlled fixture response",self.payload[-1]["text"])
+        self.request(102,"ticket:read:1")
+        self.assertNotIn("controlled fixture request",self.payload[-1]["text"])
+        self.request(103,"ticket:close:1")
+        self.assertEqual(self.db.execute("SELECT status FROM tg_support_tickets").fetchone()[0],"closed")
+        self.request(101,"ticket:reply:1")
+        self.assertIn("در دسترس نیست",self.payload[-1]["text"])
+        self.assertEqual(self.ticket_count(),1)
+
     def test_confirmation_delivery_history_and_owner_close(self):
         self.request(101, "ticket:new")
         self.request(101, "ticket:topic:stream")

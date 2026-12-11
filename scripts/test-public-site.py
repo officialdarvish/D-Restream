@@ -143,6 +143,13 @@ def main():
                     pg.locator('[data-view="'+view+'"]').click()
                     assert pg.locator('[data-panel="'+view+'"]').is_visible()
                     assert pg.locator("[data-panel]:visible").count()==1
+                    if view=="usage":
+                        assert "حجم مصرف‌شده سهمیه پایه" in pg.locator("#mini-quota").inner_text()
+                        assert "47 GB" in pg.locator("#mini-quota").inner_text()
+                        assert "داده موجود نیست" in pg.locator("#mini-days").inner_text()
+                    if view=="orders":
+                        assert "ثبت شده؛ تأیید جداگانه است" in pg.locator("#mini-orders").inner_text()
+                        assert "در انتظار بررسی" in pg.locator("#mini-orders").inner_text()
                     assert pg.evaluate("document.documentElement.scrollWidth-document.documentElement.clientWidth")<=1,(view,width)
                     if width in (390,1440):pg.screenshot(path=str(out/f"miniapp-{view}-{width}.png"),full_page=True,animations="disabled")
                 assert pg.locator(".mini-link").get_attribute("href")=="https://t.me/itsme_Darvish"
