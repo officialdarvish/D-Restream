@@ -6,7 +6,7 @@ from test_portal import PortalTest,app,connect,PH
 PUBLIC=["/login","/register"]
 CUSTOMER=["/","/servers","/my-destinations","/my-stream","/platform-chat","/subscriptions","/traffic","/telegram","/transactions","/profile"]
 OPERATOR=["/","/servers","/manage/destinations","/manage/stream","/platform-chat","/telegram","/transactions","/admin/billing","/admin/traffic","/admin/subscriptions","/profile"]
-OWNER=OPERATOR+["/admin/users","/admin/telegram"]
+OWNER=OPERATOR+["/admin/users","/admin/telegram","/admin/settings/domain"]
 def snapshot(html):
     # The browser matrix does not require credentials, order nonces or session values.
     def scrub(match):

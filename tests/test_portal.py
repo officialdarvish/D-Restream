@@ -299,7 +299,7 @@ class PortalTest(unittest.TestCase):
                 db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created,role) VALUES (?,?,?,?,?,?,?,?)",(username,"A","B","2000-01-01",username+"@example.com",PH.hash("test-user-password"),1,role))
         expected_user=["home","servers","user_destinations","my_stream","platform_chat","subscriptions","traffic_shop","telegram_link","transactions","profile"]
         expected_admin=["home","servers","destinations","platform_chat","telegram_link","transactions","billing_admin","traffic_admin","profile","stream","subscription_admin"]
-        for username,password,expected in (("navcustomer","test-user-password",expected_user),("navadmin","test-user-password",expected_admin),("Darvish","test-admin-secret",expected_admin+["user_directory","telegram_settings","site_editor"])):
+        for username,password,expected in (("navcustomer","test-user-password",expected_user),("navadmin","test-user-password",expected_admin),("Darvish","test-admin-secret",expected_admin+["user_directory","telegram_settings","site_editor","domain_review"])):
             self.client=app.test_client()
             self.assertEqual(self.sign_in(username,password).status_code,303)
             for lang in ("fa","en"):

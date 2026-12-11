@@ -52,6 +52,13 @@ def main():
                 page.keyboard.press("Enter")
                 assert page.evaluate("document.activeElement.id")== "site-main"
                 if item["name"]=="home":
+                    if width<=1024:
+                        menu=page.locator(".site-mobile-nav summary")
+                        menu.focus();page.keyboard.press("Enter")
+                        assert menu.evaluate("(e)=>e.parentElement.open")
+                        page.keyboard.press("Tab")
+                        assert page.evaluate("document.activeElement.closest(\".site-mobile-nav\") !== null")
+                        menu.focus();page.keyboard.press("Enter")
                     summary=page.locator(".site-faq summary").first
                     summary.focus();page.keyboard.press("Enter")
                     assert summary.evaluate("(e)=>e.parentElement.open")
@@ -76,6 +83,19 @@ def main():
                 image.save(file,format="WEBP",quality=82,method=4)
                 print('GUIDE_ASSET',name,image.size,flush=True)
             ctx.close()
+        for name in ("domain-normal","domain-preview"):
+            file=folder/(name+".html")
+            if not file.exists():continue
+            for width in (320,390,768,1024,1440):
+                ctx=browser.new_context(viewport={"width":width,"height":900},reduced_motion="reduce")
+                pg=ctx.new_page()
+                pg.route("**/*",lambda r:r.continue_() if r.request.url.startswith(origin+"/") else r.abort())
+                pg.goto(origin+"/"+file.name,wait_until="load")
+                pg.evaluate("document.fonts.ready")
+                assert pg.evaluate("document.documentElement.scrollWidth-document.documentElement.clientWidth")<=1,(name,width)
+                assert pg.locator(".domain-review input:not([type=hidden]),.domain-review select").evaluate_all("(els)=>els.every(e=>e.labels.length>0)")
+                if width in (390,1440):pg.screenshot(path=str(out/f"{name}-{width}.png"),full_page=True,animations="disabled")
+                ctx.close()
         browser.close()
     with (out/"lab-metrics.csv").open("w",newline="",encoding="utf-8") as file:
         w=csv.DictWriter(file,fieldnames=list(rows[0]));w.writeheader();w.writerows(rows)

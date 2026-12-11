@@ -99,6 +99,8 @@ def init_db():
         init_billing(db)
         init_cluster(db)
         init_telegram(db)
+        from domain_state import init_domain_state
+        init_domain_state(db)
         remove_retired_audience(db)
         init_chat(db)
         db.execute("CREATE TABLE IF NOT EXISTS destinations (id INTEGER PRIMARY KEY, name TEXT NOT NULL, target BLOB NOT NULL, enabled INTEGER NOT NULL DEFAULT 0)")
@@ -255,6 +257,8 @@ def request_timer():
 
 install_portal(app, connect, BOX, PASSWORD, CSRF)
 install_site(app, connect)
+from domain_review import install_domain_review
+install_domain_review(app, connect)
 install_chat(app, connect, BOX)
 install_cluster(app, connect, BOX)
 install_billing(app, connect)

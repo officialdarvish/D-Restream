@@ -50,5 +50,12 @@ def main():
         (out/("guide-source-"+name+".html")).write_text(snapshot(r.get_data(as_text=True)),encoding="utf-8")
     owner=signin("Darvish",os.environ["PANEL_PASSWORD"])
     record(owner,"editor","/admin/site/articles/"+str(aid))
+    normal=owner.get("/admin/settings/domain",base_url=base)
+    assert normal.status_code==200
+    (out/"domain-normal.html").write_text(snapshot(normal.get_data(as_text=True)),encoding="utf-8")
+    with connect() as db:csrf=db.execute("SELECT csrf FROM web_sessions WHERE token_hash=?",(digest(owner.get_cookie("dr_session",domain="servicegaming.ir").value),)).fetchone()[0]
+    preview=owner.post("/admin/settings/domain",base_url=base,data={"csrf":csrf,"mode":"both","web":"https://next.example.invalid","node_"+str(nid):"next-node.example.invalid"})
+    assert preview.status_code==200
+    (out/"domain-preview.html").write_text(snapshot(preview.get_data(as_text=True)),encoding="utf-8")
     (out/"site-manifest.json").write_text(json.dumps(manifest),encoding="utf-8")
 if __name__=="__main__":main()

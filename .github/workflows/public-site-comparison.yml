@@ -1,0 +1,49 @@
+name: Public site comparison
+on:
+  push:
+    branches: ['qa/public-site-domain-review']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 98d910a3930dada4b0b335d2b808367c4bd52965
+          path: comparison-baseline
+          persist-credentials: false
+      - name: Render equal disposable SSR fixtures
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/sg-before /tmp/sg-after /tmp/sg-comparison
+          docker build -t sg-before comparison-baseline
+          docker build -t sg-after .
+          for label in before after; do
+            docker run --rm sg-$label sh -c 'python tests/render_store_fixture.py >&2 && python tests/render_public_fixture.py >&2 && tar -C /tmp/store-layout -cf - .' | tar -C /tmp/sg-$label -xf -
+          done
+      - name: Install pinned browser audit tools
+        run: |
+          python -m pip install playwright==1.56.0 Pillow==13.0.0
+          python -m playwright install --with-deps chromium
+          npm install --prefix /tmp/sg-tools --no-audit --no-fund --save-exact lighthouse@12.8.2
+          google-chrome --version
+      - name: Capture actual before and after SSR screenshots
+        run: |
+          python comparison-baseline/scripts/test-public-site.py /tmp/sg-before /tmp/sg-comparison/before
+          python scripts/test-public-site.py /tmp/sg-after /tmp/sg-comparison/after
+      - name: Compare local Lighthouse and asset inventory
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: python scripts/compare-public-lighthouse.py /tmp/sg-before /tmp/sg-after /tmp/sg-comparison /tmp/sg-tools/node_modules/.bin/lighthouse
+      - name: Upload sanitized comparison reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: public-site-comparison
+          path: /tmp/sg-comparison
+          if-no-files-found: warn
