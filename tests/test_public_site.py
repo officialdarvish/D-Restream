@@ -34,6 +34,27 @@ class PublicSiteTests(unittest.TestCase):
             self.assertIn("application/ld+json",html)
             self.assertIn("og:title",html)
             self.assertNotIn("noindex",html)
+    def test_public_slash_redirect_behind_http_proxy(self):
+        for method in ("GET","HEAD"):
+            for host in ("http://servicegaming.ir","http://www.servicegaming.ir","https://servicegaming.ir","https://www.servicegaming.ir"):
+                for path in ("/plans","/guide","/features","/blog","/legal/contact"):
+                    r=self.client.open(path+"?ref=obs%2Fstart&x=1&x=2",method=method,base_url=host,headers={"X-Forwarded-Proto":"https","X-Forwarded-Host":"untrusted.example.invalid"})
+                    self.assertEqual(r.status_code,301,(host,path,method))
+                    self.assertEqual(r.location,self.base+path+"/?ref=obs%2Fstart&x=1&x=2")
+                    self.assertEqual(self.client.open(r.location,method=method).status_code,200)
+            for path in ("/missing-public-page","/legal/unknown/","/blog/not-published/"):
+                r=self.client.open(path,method=method,base_url=self.base)
+                self.assertEqual(r.status_code,404)
+                self.assertIn("noindex",r.headers["X-Robots-Tag"])
+                if method=="GET":self.assertIn("بازگشت به صفحهٔ اصلی",r.get_data(as_text=True))
+            for host in (self.base,"https://stream.botgiftshop.ir"):
+                self.assertEqual(self.client.open("/login",method=method,base_url=host).status_code,200)
+                self.assertEqual(self.client.open("/chat-dock",method=method,base_url=host).status_code,200)
+        for path in ("/api/status","/admin/unknown","/purchase/bad/","/login/"):
+            r=self.client.get(path,base_url=self.base)
+            self.assertNotIn("بازگشت به صفحهٔ اصلی",r.get_data(as_text=True))
+        self.assertEqual(self.client.post("/plans",base_url=self.base).status_code,405)
+
     def test_plans_and_unapproved_trust(self):
         r=self.client.get("/plans/",base_url=self.base)
         self.assertEqual(r.status_code,200)
@@ -132,7 +153,7 @@ class PublicSiteTests(unittest.TestCase):
         with Image.open(io.BytesIO(public_media.data)) as img:self.assertEqual(img.size,(900,600))
         self.assertIn("/blog/"+slug+"/",guest.get("/sitemap.xml",base_url=self.base).get_data(as_text=True))
         self.assertEqual(self.client.post(response.location,base_url=self.base,data={**payload,"revision":"2","state":"published","slug":slug+"-new"}).status_code,303)
-        self.assertEqual(guest.get("/blog/"+slug+"/",base_url=self.base).location,"/blog/"+slug+"-new/")
+        self.assertEqual(guest.get("/blog/"+slug+"/",base_url=self.base).location,self.base+"/blog/"+slug+"-new/")
         self.assertNotIn("/blog/"+slug+"/",guest.get("/sitemap.xml",base_url=self.base).get_data(as_text=True))
         self.assertEqual(self.client.post(response.location,base_url=self.base,data={**payload,"revision":"3","state":"draft","slug":slug+"-new"}).status_code,303)
         self.assertEqual(guest.get("/blog/"+slug+"-new/",base_url=self.base).status_code,404)

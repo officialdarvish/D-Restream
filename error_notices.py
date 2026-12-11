@@ -65,7 +65,14 @@ def install_errors(app):
             response.set_data(current_app.json.dumps(dict(error=code,message=message,status=status,action=back)))
             response.content_type="application/json"
         else:
-            # Render without the account/database context processor, including on DB failures.
-            response.set_data(current_app.jinja_env.get_template("error_notice.html").render(lang=lang,message=message,status=status,back=back))
+            # Preserve the private error UI; only public 404s get the public home action.
+            public_404=False
+            if status==404:
+                from public_site import public_not_found
+                public_404=public_not_found()
+            if public_404:
+                response.set_data(current_app.jinja_env.get_template("site/not_found.html").render())
+            else:
+                response.set_data(current_app.jinja_env.get_template("error_notice.html").render(lang=lang,message=message,status=status,back=back))
             response.content_type="text/html; charset=utf-8"
         return response

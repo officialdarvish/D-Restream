@@ -118,7 +118,9 @@ def render(stage):
            "    }\n")
     tls=(f"    ssl_certificate {CERT}/fullchain.pem;\n"
          f"    ssl_certificate_key {CERT}/privkey.pem;\n")
-    redirect=f"    location / {{ return 301 https://{APEX}$request_uri; }}\n"
+    # Exact public routes only; do not normalize login, API, Dock or write endpoints.
+    slash_redirects="".join(f"    location = {path} {{ return 301 https://{APEX}{path}/$is_args$args; }}\n" for path in ("/plans","/guide","/features","/blog","/legal/about","/legal/contact","/legal/terms","/legal/privacy","/legal/refund","/legal/complaints"))
+    redirect=slash_redirects+f"    location / {{ return 301 https://{APEX}$request_uri; }}\n"
     if stage=="challenge":
         return MARK+f"\nserver {{\n    listen 80;\n    server_name {APEX} {WWW};\n"+acme+"    location / { return 404; }\n}\n"
     if stage not in ("verify","final"):raise ValueError("invalid stage")

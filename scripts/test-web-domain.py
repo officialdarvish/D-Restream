@@ -19,6 +19,10 @@ class WebDomainTests(TestCase):
         self.assertEqual(m.render("verify").count("proxy_pass "+m.UPSTREAM),2)
         self.assertEqual(m.render("final").count("proxy_pass "+m.UPSTREAM),1)
         self.assertEqual(m.render("final").count("return 301 https://"+m.APEX+"$request_uri"),2)
+        for path in ("/plans","/guide","/features","/blog","/legal/contact"):
+            self.assertEqual(m.render("final").count("location = "+path+" { return 301 https://"+m.APEX+path+"/$is_args$args; }"),2)
+        for path in ("/login","/api","/chat-dock","/purchase"):
+            self.assertNotIn("location = "+path+" ",m.render("final"))
     def test_preflight_failure_never_writes(self):
         with mock.patch.object(m,"preflight",side_effect=RuntimeError("conflict")),mock.patch.object(m,"write") as write:
             with self.assertRaises(RuntimeError):m.apply()
