@@ -1,6 +1,7 @@
 import os, unittest
 from unittest.mock import patch
-from test_portal import PortalTest,app,connect,PH,digest
+import test_portal
+from test_portal import app,connect,PH,digest
 from domain_review import safe_legacy_ingest,node_url
 
 class DomainReviewTests(unittest.TestCase):
@@ -9,7 +10,7 @@ class DomainReviewTests(unittest.TestCase):
             self.assertIsNone(safe_legacy_ingest(value))
         self.assertEqual(node_url("node.example.com",11936),"rtmps://node.example.com:11936/live")
     def test_owner_preview_read_only(self):
-        t=PortalTest();t.setUp()
+        t=test_portal.PortalTest();t.setUp()
         path="/admin/settings/domain"
         self.assertNotEqual(t.client.get(path,base_url=t.base).status_code,200)
         for username,role in (("domainqauser","user"),("domainqaadmin","admin")):
