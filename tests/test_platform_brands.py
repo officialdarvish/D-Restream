@@ -43,9 +43,13 @@ class PlatformBrandTest(unittest.TestCase):
             "aparat-official.svg":"5d745e2920a091de48c6af04bac157a147e8ba354ea17e8a9d01476253080670",
             "kick-official.svg":"7c4081d39dfac777f80e7a10baf8f2d36a5eb99cd2f101576010abd5d6bf89f4",
         }
-        self.assertEqual({p.name for p in official.iterdir()},set(digests))
+        present={p.name for p in official.iterdir()}
+        self.assertTrue(set(digests)<=present)
+        self.assertTrue(present<=set(digests)|{name+".gz" for name in digests})
         for filename,digest in digests.items():
             raw=(official/filename).read_bytes()
+            compressed=official/(filename+".gz")
+            if compressed.exists():self.assertEqual(gzip.decompress(compressed.read_bytes()),raw)
             self.assertEqual(hashlib.sha256(raw).hexdigest(),digest)
             svg=ET.fromstring(raw)
             self.assertEqual(svg.tag,"{http://www.w3.org/2000/svg}svg")
