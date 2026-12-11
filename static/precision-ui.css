@@ -40,7 +40,7 @@ body.panel-ui{background:var(--dr-bg);color:var(--dr-text)}
 .pc-dock.dock-transparent,.pc-dock.dock-transparent main{background:transparent}
 .pc-dock.dock-transparent article{background:#101827b0}
 .plan-comparison{margin-block:16px;padding:16px}
-.comparison-scroll{overflow-x:auto}
+.comparison-scroll{overflow-x:auto;max-width:100%;min-width:0;overscroll-behavior-inline:contain;scrollbar-width:auto;scrollbar-color:var(--dr-link) var(--dr-bg)}.plan-comparison{min-width:0}.comparison-hint{border-inline-start:3px solid var(--dr-link);padding-inline-start:var(--dr-12)}
 .plan-comparison table{border-collapse:collapse;width:100%;min-width:460px;text-align:start}
 .plan-comparison :is(th,td){padding:12px;text-align:start;border-bottom:1px solid var(--dr-border)}
 .plan-comparison tbody th{color:#afbdd4}
