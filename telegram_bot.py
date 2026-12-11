@@ -57,7 +57,7 @@ def payment_message(order,cfg):
         f"سرویس: {product}\n"+upgrade+
         f"مبلغ نهایی: {money(order['amount'])}\n\n"
         f"شماره کارت:\n{order['card']}\n"
-        f"دارنده کارت: {cfg['cardholder'] or '—'}\n\n"
+        f"دارنده کارت: {order['cardholder_snapshot'] or '—'}\n\n"
         "پس از انتقال مبلغ دقیق، دکمه ارسال رسید واریزی را بزنید و تصویر رسید را ارسال کنید.\n"
         "فعال‌سازی سرویس پس از بررسی دریافت وجه توسط مدیر انجام می‌شود.")
 def show_order(token,tid,order,cfg,message=None):

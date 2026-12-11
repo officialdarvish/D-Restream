@@ -21,7 +21,7 @@ def init_telegram(db):
         created INTEGER NOT NULL,reviewed INTEGER,reviewer INTEGER REFERENCES users(id),receipt BLOB,receipt_unique TEXT UNIQUE,receipt_bot INTEGER,
         nonce TEXT NOT NULL UNIQUE)""")
     cols={r["name"] for r in db.execute("PRAGMA table_info(payment_orders)")}
-    for name,decl in (("upgrade_from","TEXT"),("upgrade_start","INTEGER"),("upgrade_end","INTEGER"),("upgrade_price_from","INTEGER"),("upgrade_price_to","INTEGER"),("upgrade_result_end","INTEGER"),("traffic_gb_snapshot","INTEGER")):
+    for name,decl in (("upgrade_from","TEXT"),("upgrade_start","INTEGER"),("upgrade_end","INTEGER"),("upgrade_price_from","INTEGER"),("upgrade_price_to","INTEGER"),("upgrade_result_end","INTEGER"),("traffic_gb_snapshot","INTEGER"),("cardholder_snapshot","TEXT")):
         if name not in cols:db.execute("ALTER TABLE payment_orders ADD COLUMN "+name+" "+decl)
     db.execute("""CREATE TABLE IF NOT EXISTS tg_outbox(id INTEGER PRIMARY KEY, target INTEGER NOT NULL,text TEXT NOT NULL,
         ref TEXT NOT NULL UNIQUE, order_id INTEGER, attempts INTEGER NOT NULL DEFAULT 0,next_attempt INTEGER NOT NULL DEFAULT 0,sent INTEGER NOT NULL DEFAULT 0)""")
@@ -104,7 +104,9 @@ def new_order(db,uid,kind,product,amount,nonce,traffic_quote=None):
         amount=package["price"]
         if quoted_amount not in (0,amount):raise ValueError("price changed")
     else:raise ValueError("unsupported product")
-    oid=db.execute("INSERT INTO payment_orders(user_id,kind,product,amount,card,status,created,nonce) VALUES (?,?,?,?,?,'awaiting',?,?)",(uid,kind,product,amount,card,int(time.time()),nonce)).lastrowid
+    # New orders keep their transfer identity together; do not infer a holder for legacy rows.
+    holder=setting(db,"cardholder") or None
+    oid=db.execute("INSERT INTO payment_orders(user_id,kind,product,amount,card,cardholder_snapshot,status,created,nonce) VALUES (?,?,?,?,?,?,'awaiting',?,?)",(uid,kind,product,amount,card,holder,int(time.time()),nonce)).lastrowid
     if package:
         db.execute("UPDATE payment_orders SET traffic_gb_snapshot=? WHERE id=?",(package["gb"],oid))
         db.executemany("INSERT INTO traffic_order_nodes VALUES (?,?)",[(oid,n["id"]) for n in package["nodes"]])
