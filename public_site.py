@@ -4,6 +4,8 @@ from billing import catalog, PERIOD, PLANS, entitlement, plan_quote
 from domain_state import public_origin,former_web_hosts
 from site_content import content_db, read_article, save_article, IMAGES, dates, valid_slug, media_key, image_info
 from xml.etree import ElementTree as ET
+import sqlite3
+from site_content import open_content
 
 def site_origin():
     if "site_origin" not in g:
@@ -86,8 +88,15 @@ def install_site(app,connect):
     def site_guide():
         other=canonical_host("/guide/")
         if other:return other
+        obs_article=False
+        try:
+            with open_content(current_app.config["PUBLIC_CONTENT_DB"]) as db:
+                row,alias=read_article(db,"obs-multistream")
+                obs_article=row["slug"] if row and row["state"]=="published" else False
+        except sqlite3.Error:
+            current_app.logger.warning("Optional OBS article link unavailable")
         return page("guide","آموزش تنظیم Server URL و Stream Key در OBS | Service Gaming",
-                    "مراحل انتخاب سرور، وارد کردن جداگانه Server URL و Stream Key در OBS، افزودن مقصد و بررسی وضعیت ارسال را دنبال کنید.")
+                    "مراحل انتخاب سرور، وارد کردن جداگانه Server URL و Stream Key در OBS، افزودن مقصد و بررسی وضعیت ارسال را دنبال کنید.",obs_article=obs_article)
 
     @app.get("/plans/",strict_slashes=False)
     def site_plans():
@@ -132,7 +141,9 @@ def install_site(app,connect):
         schema=None
         if not preview:
             url=site_origin()+"/blog/"+row["slug"]+"/"
-            article={"@context":"https://schema.org","@type":"Article","headline":row["title"],"description":row["description"],"author":{"@type":"Person","name":row["author"]},"datePublished":stamp,"dateModified":updated,"mainEntityOfPage":url}
+            article={"@context":"https://schema.org","@type":"Article","headline":row["title"],"description":row["description"],"datePublished":stamp,"dateModified":updated,"mainEntityOfPage":url}
+            if row["author"]:article["author"]={"@type":"Person","name":row["author"]}
+            article["publisher"]={"@type":"Organization","name":"Service Gaming"}
             if media:article["image"]=site_origin()+media["src"]
             schema=[article,{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"خانه","item":site_origin()+"/"},{"@type":"ListItem","position":2,"name":"مقاله‌ها","item":site_origin()+"/blog/"},{"@type":"ListItem","position":3,"name":row["title"],"item":url}]}]
         return page("article",row["seo_title"]+" | Service Gaming",row["description"],index=not preview,row=row,stamp=stamp,updated=updated,preview=preview,schema=schema,media=media,origin=site_origin())
