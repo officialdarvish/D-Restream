@@ -121,3 +121,15 @@ class MiniAppRouteTests(unittest.TestCase):
         self.assertEqual(len(value["plans"]),4)
         self.assertNotIn("card",value["orders"][0])
         self.assertFalse(value["orders"][0]["receipt_received"])
+        self.db.execute("UPDATE payment_orders SET receipt=X'00' WHERE id=1")
+        pending=self.client.post(self.path,json={"init_data":signed(100,"test",now)}).get_json()["orders"][0]
+        self.assertTrue(pending["receipt_received"])
+        self.assertEqual(pending["status"],"pending")
+        self.db.execute("DELETE FROM usage_totals WHERE user_id=8")
+        self.db.execute("DELETE FROM media_usage_daily WHERE scope=8")
+        missing=self.client.post(self.path,json={"init_data":signed(100,"test",now)}).get_json()["traffic"]
+        self.assertIsNone(missing["lifetime"]["ingress"])
+        self.assertIsNone(missing["lifetime"]["egress"])
+        self.assertIsNone(missing["last_ingress_sample"])
+        self.assertIsNone(missing["last_egress_day"])
+        self.assertTrue(all(d["ingress"] is None and d["egress"] is None for d in missing["days"]))

@@ -63,7 +63,35 @@ def main():
         db.execute("INSERT INTO traffic_grants VALUES(?,?,?,?)",(oid,uid,25*GB,15*GB))
         db.execute("INSERT INTO payment_orders(user_id,kind,product,amount,card,status,created,nonce,receipt) VALUES(?,?,?,?,?,'pending',?,?,?)",(uid,"plan","silver",100000,"fixture-no-real-card",now,"fixture-pending",BOX.encrypt(b"fixture-not-real-receipt")))
         data=account_snapshot(db,uid,now)
+    # Compare actual HTTP endpoints for the same disposable customer.
+    # This token and signed initData are synthetic; never contact Telegram.
+    from telegram_payments import put
+    from test_miniapp import signed
+    with connect() as db:
+        put(db,"enabled","1")
+        put(db,"token",BOX.encrypt(b"fixture-miniapp-token"))
+        db.execute("INSERT INTO tg_links(user_id,telegram_id) VALUES(?,?)",(uid,987654321))
     app.config["TELEGRAM_MINIAPP_ENABLED"]=True
+    mini=guest.post("/api/telegram/miniapp/overview",base_url=base,json={"init_data":signed(987654321,"fixture-miniapp-token",int(time.time()))})
+    assert mini.status_code==200,mini.status_code
+    actual=mini.get_json()
+    assert actual["quota"]==customer.get("/api/my-stream/outputs",base_url=base).get_json()["quota"]==data["quota"]
+    assert actual["traffic"]["lifetime"]==customer.get("/api/media-usage",base_url=base).get_json()["lifetime"]
+    assert actual["subscription"]==data["subscription"]
+    assert actual["scoped"]==data["scoped"] and actual["orders"]==data["orders"] and actual["tickets"]==data["tickets"]
+    traffic_page=customer.get("/traffic?lang=en",base_url=base)
+    assert traffic_page.status_code==200
+    assert "15.000 / 25 GB" in traffic_page.get_data(as_text=True)
+    order_page=customer.get("/transactions?lang=en",base_url=base)
+    assert order_page.status_code==200
+    order_html=order_page.get_data(as_text=True)
+    assert "Pending review" in order_html and "Successful" in order_html
+    for order in actual["orders"]:assert f'#{order["id"]}' in order_html
+    assert actual["purchases_enabled"] is False
+    assert guest.post("/api/telegram/miniapp/overview",base_url=base,json={"init_data":signed(987654322,"fixture-miniapp-token",int(time.time()))}).status_code==403
+    assert guest.post("/api/telegram/miniapp/overview",base_url=base,json={"init_data":signed(987654321,"fixture-miniapp-token",int(time.time())-301)}).status_code==401
+    print("PASS same-account Mini App signed fixture HTTP vs portal quota, usage, scoped balance and orders; not native Telegram",flush=True)
+    data=actual
     shell=guest.get("/telegram/miniapp",base_url=base)
     assert shell.status_code==200
     (out/"miniapp.html").write_text(shell.get_data(as_text=True),encoding="utf-8")

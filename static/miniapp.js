@@ -26,7 +26,7 @@
     el("mini-progress").value=v.quota.total?Math.min(100,Math.max(0,100*v.quota.used/v.quota.total)):0;
     el("mini-progress").hidden=!v.quota.total;
     facts("mini-plan",[["پلن فعال",v.subscription.plan||"بدون اشتراک فعال"],["پایان اعتبار",when(v.subscription.expires)],["مقصد روشن / مجاز",number.format(v.subscription.outputs_used)+" / "+number.format(v.subscription.outputs_limit)]]);
-    facts("mini-quota",[["مانده سهمیه ورودی",bytes(v.quota.remaining)],["کل سهمیه ورودی",bytes(v.quota.total)],["حجم قدیمی ایران",bytes(v.legacy_iran_bytes)]]);
+    facts("mini-quota",[["مانده سهمیه ورودی",bytes(v.quota.remaining)],["حجم مصرف‌شده سهمیه پایه",bytes(v.quota.used)],["کل سهمیه ورودی",bytes(v.quota.total)],["حجم قدیمی ایران",bytes(v.legacy_iran_bytes)]]);
     list("mini-grants",v.scoped.map(x=>bytes(x.remaining)+" مانده از "+bytes(x.total)+" · "+(x.nodes.join("، ")||"بدون سرور در دسترس")),"بسته اختصاصی با مانده مثبت ثبت نشده است.");
     cards("mini-plans",v.plans.map(p=>({title:p.name,lines:[number.format(p.outputs)+" مقصد · "+number.format(p.ingress_gb)+" GB سهمیه پایه","تعرفه وب: "+money(p.web_price),"محاسبه برای همین حساب: "+(actions[p.action]||"نامشخص")+" · "+money(p.amount),p.action==="upgrade"?"حفظ اعتبار باقی‌مانده + "+number.format(p.gift)+" روز هدیه پس از تأیید":number.format(p.days)+" روز دوره پایه","خرید تلگرامی غیرفعال"]})),"پلنی برای نمایش موجود نیست.");
     cards("mini-packages",v.packages.map(p=>({title:number.format(p.gb)+" GB",lines:["تعرفه وب: "+money(p.web_price),"سرورها: "+(p.nodes.join("، ")||"داده موجود نیست"),p.ready?"سرور واجد شرایط گزارش شده":"فعلاً سرور واجد شرایط گزارش نشده","خرید تلگرامی غیرفعال"]})),"بسته‌ای برای نمایش موجود نیست.");
