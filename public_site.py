@@ -2,7 +2,7 @@
 from flask import abort, g, redirect, render_template, request, url_for, Response, current_app
 from billing import catalog, PERIOD, PLANS, entitlement, plan_quote
 from domain_state import public_origin,former_web_hosts
-from site_content import content_db, read_article, save_article, IMAGES, dates, valid_slug, media_key, image_info
+from site_content import content_db, read_article, save_article, IMAGES, dates, valid_slug, media_key, image_info, article_blocks
 from xml.etree import ElementTree as ET
 import sqlite3
 from site_content import open_content
@@ -513,7 +513,7 @@ def install_site(app,connect):
             article["publisher"]={"@type":"Organization","name":"Service Gaming"}
             if media:article["image"]=site_origin()+media["src"]
             schema=[article,{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"خانه","item":site_origin()+"/"},{"@type":"ListItem","position":2,"name":"مقاله‌ها","item":site_origin()+"/blog/"},{"@type":"ListItem","position":3,"name":row["title"],"item":url}]}]
-        return page("article",row["seo_title"]+" | Service Gaming",row["description"],index=not preview,row=row,stamp=stamp,updated=updated,preview=preview,schema=schema,media=media,origin=site_origin())
+        return page("article",row["seo_title"]+" | Service Gaming",row["description"],index=not preview,row=row,stamp=stamp,updated=updated,preview=preview,schema=schema,media=media,origin=site_origin(),blocks=article_blocks(row['body'],headings=row['slug']=='obs-multistream'))
 
     @app.get("/blog/<slug>/",strict_slashes=False)
     def site_article(slug):

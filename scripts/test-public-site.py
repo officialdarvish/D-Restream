@@ -63,6 +63,14 @@ def main():
                         summary=page.locator(".site-faq summary").first
                         summary.focus();page.keyboard.press("Enter")
                         assert summary.evaluate("(e)=>e.parentElement.open")
+                if item["name"]=="article":
+                    assert page.locator(".site-article-body h2").count()==8
+                    assert page.locator(".site-article-body p").count()>=8
+                    assert "## " not in page.locator(".site-article-body").inner_text()
+                    dates=page.locator(".site-article-meta time")
+                    assert dates.count()==1
+                    assert dates.evaluate_all("(els)=>els.every(e=>{const r=document.createRange();r.selectNodeContents(e);return r.getClientRects().length>0 && new Set([...r.getClientRects()].map(x=>Math.round(x.top))).size<=2 && getComputedStyle(e).whiteSpace==='nowrap' && e.scrollWidth<=e.clientWidth+1})")
+                    print("PASS OBS legacy CRLF headings and dates",width,flush=True)
                 if item["name"]=="editor":
                     assert page.locator("form.site-form :is(input:not([type=hidden]),textarea,select)").evaluate_all("(els)=>els.every(e=>e.labels.length>0)")
                 if item["name"]=="plans":

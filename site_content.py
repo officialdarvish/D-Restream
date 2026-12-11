@@ -116,9 +116,32 @@ def image_info(db,key):
     return dict(src=root+"full.webp",width=row["width"],height=row["height"],
                 srcset=(root+"small.webp "+str(row["small_width"])+"w, "+root+"full.webp "+str(row["width"])+"w") if row["small_width"]!=row["width"] else "")
 
+def normalize_article_body(body):
+    return body.replace("\r\n","\n").replace("\r","\n").strip()
+
+def article_blocks(body,headings=False):
+    """Plain-text blocks; no HTML/Markdown evaluation. Keep other articles' heading policy."""
+    result=[]
+    paragraph=[]
+    def flush():
+        if paragraph:
+            result.append(("p","\n".join(paragraph).strip()))
+            paragraph.clear()
+    for line in normalize_article_body(body).split("\n"):
+        if not line.strip():
+            flush()
+        elif headings and re.fullmatch(r"##[ \t]+\S.*",line):
+            flush()
+            result.append(("h2",line[2:].strip()))
+        else:
+            paragraph.append(line)
+    flush()
+    return result
+
 def save_article(db,aid,form,upload=None):
     limits={"slug":100,"title":150,"seo_title":120,"description":300,"body":18000,"author":100,"image":80,"alt":180}
     v={k:form.get(k,"").strip() for k in limits}
+    v["body"]=normalize_article_body(v["body"])
     state=form.get("state","")
     if any(len(v[k])>n for k,n in limits.items()) or not valid_slug(v["slug"]) or not all(v[k] for k in ("title","seo_title","description","body")) or state not in ("draft","published"):
         raise ValueError("نامک و اطلاعات ضروری مقاله را بررسی کنید.")
