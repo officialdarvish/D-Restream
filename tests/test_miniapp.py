@@ -74,3 +74,40 @@ class MiniAppRouteTests(unittest.TestCase):
             self.db.execute("DELETE FROM tg_links WHERE telegram_id=100")
             self.assertEqual(self.client.post(self.path, json=payload).status_code, 403)
             snapshot.assert_called_once()
+
+    def test_snapshot_contains_only_this_accounts_balances_and_orders(self):
+        from billing import init_billing, save_quota
+        from telegram_payments import init_telegram
+        from traffic_stats import add_daily
+
+        now = int(time.time())
+        self.db.executescript("""
+            ALTER TABLE users ADD COLUMN subscription_start INTEGER;
+            ALTER TABLE users ADD COLUMN subscription_end INTEGER;
+            CREATE TABLE nodes(id INTEGER PRIMARY KEY, name TEXT);
+            INSERT INTO nodes VALUES (1, 'Testing node');
+            CREATE TABLE cluster_destinations(user_id INTEGER, enabled INTEGER);
+            INSERT INTO cluster_destinations VALUES (8,1),(8,0),(9,1);
+        """)
+        init_billing(self.db)
+        init_telegram(self.db)
+        self.db.execute("UPDATE users SET plan='bronze',subscription_start=?,subscription_end=?,traffic_bytes=14 WHERE id=8", (now-10,now+1000))
+        save_quota(self.db,8,now-10,"bronze",110,10)
+        self.db.execute("INSERT INTO traffic_grants VALUES(1,8,80,40)")
+        self.db.execute("INSERT INTO traffic_grants VALUES(2,9,180,140)")
+        self.db.execute("INSERT INTO traffic_order_nodes VALUES(1,1)")
+        self.db.executemany("INSERT INTO payment_orders(id,user_id,kind,product,amount,card,status,created,nonce,traffic_gb_snapshot) VALUES(?,?,'traffic','pkg:1',?,'do-not-expose','pending',?,?,2)", ((1,8,100,now,"stub1"),(2,9,999,now,"stub2")))
+        add_daily(self.db,8,now,ingress=40,egress=50)
+        add_daily(self.db,9,now,ingress=1000,egress=2000)
+        self.db.execute("INSERT INTO usage_totals VALUES(8,40,?,0)", (now,))
+        self.app.config["TELEGRAM_MINIAPP_ENABLED"] = True
+        response = self.client.post(self.path, json={"init_data": signed(100,"test",now)})
+        self.assertEqual(response.status_code, 200)
+        value = response.get_json()
+        self.assertEqual(value["subscription"]["outputs_used"], 1)
+        self.assertEqual(value["quota"], {"total":110,"used":10,"remaining":100})
+        self.assertEqual(value["legacy_iran_bytes"], 14)
+        self.assertEqual(value["scoped"], [{"total":80,"remaining":40,"nodes":["Testing node"]}])
+        self.assertEqual(value["traffic"]["lifetime"], {"ingress":40,"egress":50})
+        self.assertEqual([x["amount"] for x in value["orders"]], [100])
+        self.assertNotIn("do-not-expose", response.get_data(as_text=True))
