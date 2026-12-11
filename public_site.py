@@ -1,0 +1,187 @@
+"""Persian, server-rendered public site. Streaming and existing orders remain separate."""
+from flask import abort, g, redirect, render_template, request, url_for, Response, current_app
+from billing import catalog, PERIOD, PLANS, entitlement, plan_quote
+from branding import DEFAULT_PUBLIC_PANEL_URL
+from site_content import content_db, read_article, save_article, IMAGES, dates, valid_slug, media_key, image_info
+from xml.etree import ElementTree as ET
+
+SITE_ORIGIN=DEFAULT_PUBLIC_PANEL_URL
+SITE_HOST=SITE_ORIGIN.split("://",1)[1]
+PUBLIC_ENDPOINTS={"site_features","site_guide","site_plans","site_trust","site_blog","site_article","site_sitemap","site_robots","site_media"}
+PLATFORMS=(("aparat","آپارات"),("kick","Kick"),("youtube","YouTube"),("twitch","Twitch"),("telelive","TeleLive"))
+
+TRUST={
+    "about":("درباره ما","Service Gaming ابزار مدیریت پخش هم‌زمان است. اطلاعات هویت حقوقی یا حقیقی مالک، نشانی ثبتی و مشخصات کسب‌وکار پس از تأیید مالک درج می‌شوند."),
+    "contact":("تماس و پشتیبانی","راه ارتباطی رسمی، ساعات پاسخ‌گویی و اطلاعات تماس هنوز برای انتشار تأیید نشده‌اند. در صورت پیکربندی پشتیبانی حساب، کاربران فعلی می‌توانند از همان مسیر استفاده کنند."),
+    "terms":("شرایط استفاده و خرید","پلن‌ها دوره، تعداد مقصد و سهمیه ورودی مشخص دارند. مبلغ خرید، تمدید یا ارتقا در حساب محاسبه می‌شود. شرایط قراردادی، زمان فعال‌سازی، محدودیت مصرف و تعهدات پشتیبانی هنوز برای خرید عمومی تأیید نشده‌اند."),
+    "privacy":("حریم خصوصی","پنل برای ایجاد حساب، اطلاعات ثبت‌نام و برای مدیریت سرویس اطلاعات اشتراک و تنظیمات مقصد را پردازش می‌کند. سیاست کامل نگهداری، حذف داده، حقوق کاربران و مسئول تماس نیازمند تأیید مالک است."),
+    "refund":("لغو و بازگشت وجه","سیاست لغو، بازگشت وجه و استثناهای آن هنوز تأیید نشده است. در این نسخه فروش عمومی و درگاه ملت فعال نیستند."),
+    "complaints":("ثبت و پیگیری شکایت","کانال رسمی ثبت شکایت، شماره پیگیری، زمان پاسخ‌گویی و مسیر ارجاع هنوز از مالک دریافت نشده است. مسیر رسمی پیش از فعال شدن فروش عمومی تکمیل خواهد شد.")
+}
+def selected_plan():
+    value=request.args.get("plan","")
+    return value if value in PLANS else None
+
+def public_root():
+    return request.path=="/" and request.host.lower()==SITE_HOST
+
+def is_public_indexable(response):
+    return response.status_code==200 and bool(getattr(g,"site_indexable",False))
+
+def canonical_host():
+    # The origin is a configured constant, not an untrusted request Host.
+    if request.host.lower()!=SITE_HOST:
+        return redirect(SITE_ORIGIN+request.path+("?" + request.query_string.decode("ascii","replace") if request.query_string else ""),301)
+
+def page(template,title,description,*,index=True,**values):
+    g.site_indexable=index
+    return render_template("site/"+template+".html",site_title=title,site_description=description,
+                           canonical=SITE_ORIGIN+request.path,site_index=index,**values)
+
+def landing(connect):
+    with connect() as db:plans,_=catalog(db)
+    return page("home","پخش هم‌زمان روی چند پلتفرم | Service Gaming",
+                "سرویس پخش هم‌زمان با OBS، مدیریت مقصدها و مشاهده پلن‌های اشتراک سرویس گیمینگ.",
+                plans=plans,days=PERIOD//86400,platforms=PLATFORMS)
+
+def install_site(app,connect):
+    @app.get("/features/")
+    def site_features():
+        other=canonical_host()
+        if other:return other
+        return page("features","امکانات پخش هم‌زمان | Service Gaming",
+                    "مدیریت مقصدهای پخش، سهمیه ورودی و داک چت کیک و توییچ.",platforms=PLATFORMS)
+
+    @app.get("/guide/")
+    def site_guide():
+        other=canonical_host()
+        if other:return other
+        return page("guide","راهنمای راه‌اندازی OBS | Service Gaming",
+                    "راهنمای انتخاب سرور، افزودن مقصد و اتصال OBS به سرویس پخش هم‌زمان.")
+
+    @app.get("/plans/")
+    def site_plans():
+        other=canonical_host()
+        if other:return other
+        with connect() as db:plans,_=catalog(db)
+        return page("plans","پلن‌های اشتراک | Service Gaming","قیمت و سهمیه ورودی و تعداد مقصد اشتراک‌های 30 روزه.",plans=plans,days=PERIOD//86400)
+
+    @app.get("/legal/<kind>/")
+    def site_trust(kind):
+        if kind not in TRUST:abort(404)
+        other=canonical_host()
+        if other:return other
+        title,body=TRUST[kind]
+        return page("trust",title+" | Service Gaming",body,index=False,heading=title,body=body)
+
+    @app.get("/purchase/<plan>/")
+    def site_order_review(plan):
+        if plan not in PLANS:abort(404)
+        other=canonical_host()
+        if other:return other
+        if not g.user:return redirect(url_for("login",plan=plan),303)
+        if g.admin:return redirect(url_for("home"),303)
+        with connect() as db:
+            row,limit=entitlement(db,g.user["id"])
+            plans,_=catalog(db)
+            quote=plan_quote(row,limit,plans,plan)
+        return page("purchase","مرور انتخاب اشتراک | Service Gaming","مرور مبلغ و شرایط اشتراک؛ پرداخت عمومی غیرفعال است.",index=False,plan=plans[plan],quote=quote,days=PERIOD//86400)
+
+    @app.get("/blog/")
+    def site_blog():
+        other=canonical_host()
+        if other:return other
+        with content_db() as db:
+            articles=db.execute("SELECT slug,title,description,author,published,updated,image,alt FROM articles WHERE state='published' ORDER BY published DESC,id DESC").fetchall()
+        return page("blog","مقاله‌های پخش هم‌زمان | Service Gaming","راهنمای OBS، پلتفرم‌های پخش و مدیریت کیفیت استریم.",articles=articles,dates=dates,images=IMAGES)
+
+    def article_page(row,preview=False):
+        stamp=dates(row["published"]) if row["published"] else None
+        updated=dates(row["updated"])
+        with content_db() as db:media=image_info(db,row["image"])
+        schema=None
+        if not preview:
+            url=SITE_ORIGIN+"/blog/"+row["slug"]+"/"
+            article={"@context":"https://schema.org","@type":"Article","headline":row["title"],"description":row["description"],"author":{"@type":"Person","name":row["author"]},"datePublished":stamp,"dateModified":updated,"mainEntityOfPage":url}
+            if media:article["image"]=SITE_ORIGIN+media["src"]
+            schema=[article,{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"خانه","item":SITE_ORIGIN+"/"},{"@type":"ListItem","position":2,"name":"مقاله‌ها","item":SITE_ORIGIN+"/blog/"},{"@type":"ListItem","position":3,"name":row["title"],"item":url}]}]
+        return page("article",row["seo_title"]+" | Service Gaming",row["description"],index=not preview,row=row,stamp=stamp,updated=updated,preview=preview,schema=schema,media=media,origin=SITE_ORIGIN)
+
+    @app.get("/blog/<slug>/")
+    def site_article(slug):
+        if not valid_slug(slug):abort(404)
+        other=canonical_host()
+        if other:return other
+        with content_db() as db:
+            row,alias=read_article(db,slug)
+        if not row or row["state"]!="published":abort(404)
+        if alias:return redirect(url_for("site_article",slug=row["slug"]),301)
+        return article_page(row)
+
+    @app.get("/blog/media/<key>/<variant>.webp")
+    def site_media(key,variant):
+        if not media_key(key) or variant not in ("full","small"):abort(404)
+        with content_db() as db:
+            public=db.execute("SELECT 1 FROM articles WHERE image=? AND state='published' LIMIT 1",(key,)).fetchone()
+            if not public and not (g.user and g.user["role"]=="owner"):abort(404)
+            row=db.execute("SELECT "+variant+" FROM article_media WHERE key=?",(key,)).fetchone()
+        if not row:abort(404)
+        if public:
+            other=canonical_host()
+            if other:return other
+            g.site_indexable=True
+        return Response(row[0],mimetype="image/webp")
+
+    @app.get("/sitemap.xml")
+    def site_sitemap():
+        other=canonical_host()
+        if other:return other
+        with content_db() as db:
+            rows=db.execute("SELECT slug,updated FROM articles WHERE state='published' ORDER BY slug").fetchall()
+        root=ET.Element("urlset",xmlns="http://www.sitemaps.org/schemas/sitemap/0.9")
+        for path,modified in [("/",None),("/features/",None),("/guide/",None),("/plans/",None),("/blog/",None)]+[("/blog/"+r["slug"]+"/",dates(r["updated"])) for r in rows]:
+            item=ET.SubElement(root,"url");ET.SubElement(item,"loc").text=SITE_ORIGIN+path
+            if modified:ET.SubElement(item,"lastmod").text=modified
+        g.site_indexable=True
+        return Response(ET.tostring(root,encoding="utf-8",xml_declaration=True),mimetype="application/xml")
+
+    @app.get("/robots.txt")
+    def site_robots():
+        other=canonical_host()
+        if other:return other
+        g.site_indexable=True
+        # Public login and purchase remain crawlable to expose their noindex.
+        return Response("User-agent: *\nDisallow: /admin/\nDisallow: /api/\nDisallow: /preview/\nDisallow: /chat-dock\nSitemap: "+SITE_ORIGIN+"/sitemap.xml\n",mimetype="text/plain")
+
+    def editor_only():
+        if not g.user or g.user["role"]!="owner":abort(403)
+
+    @app.get("/admin/site/articles")
+    def site_editor():
+        editor_only()
+        with content_db() as db:
+            rows=db.execute("SELECT id,slug,title,state,updated FROM articles ORDER BY updated DESC,id DESC").fetchall()
+        return page("editor","مدیریت مقاله‌ها | Service Gaming","ویرایش محتوای سایت.",index=False,rows=rows)
+
+    @app.route("/admin/site/articles/<int:aid>",methods=["GET","POST"])
+    def site_edit_article(aid):
+        editor_only()
+        if request.method=="POST":
+            try:
+                with content_db() as db:
+                    db.execute("BEGIN IMMEDIATE")
+                    aid=save_article(db,aid,request.form,request.files.get("image_upload"))
+                return redirect(url_for("site_edit_article",aid=aid),303)
+            except ValueError as exc:
+                return page("edit","ویرایش مقاله | Service Gaming","ویرایش خصوصی.",index=False,row=request.form,aid=aid,error=str(exc),images=IMAGES),400
+        with content_db() as db:
+            row=db.execute("SELECT * FROM articles WHERE id=?",(aid,)).fetchone() if aid else None
+        if aid and not row:abort(404)
+        return page("edit","ویرایش مقاله | Service Gaming","ویرایش خصوصی.",index=False,row=dict(row) if row else {},aid=aid,error="",images=IMAGES)
+
+    @app.get("/admin/site/articles/<int:aid>/preview")
+    def site_preview_article(aid):
+        editor_only()
+        with content_db() as db:row=db.execute("SELECT * FROM articles WHERE id=?",(aid,)).fetchone()
+        if not row:abort(404)
+        return article_page(row,preview=True)

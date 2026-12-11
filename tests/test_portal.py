@@ -299,7 +299,7 @@ class PortalTest(unittest.TestCase):
                 db.execute("INSERT OR IGNORE INTO users(username,first_name,last_name,birth_date,email,password_hash,created,role) VALUES (?,?,?,?,?,?,?,?)",(username,"A","B","2000-01-01",username+"@example.com",PH.hash("test-user-password"),1,role))
         expected_user=["home","servers","user_destinations","my_stream","platform_chat","subscriptions","traffic_shop","telegram_link","transactions","profile"]
         expected_admin=["home","servers","destinations","platform_chat","telegram_link","transactions","billing_admin","traffic_admin","profile","stream","subscription_admin"]
-        for username,password,expected in (("navcustomer","test-user-password",expected_user),("navadmin","test-user-password",expected_admin),("Darvish","test-admin-secret",expected_admin+["user_directory","telegram_settings"])):
+        for username,password,expected in (("navcustomer","test-user-password",expected_user),("navadmin","test-user-password",expected_admin),("Darvish","test-admin-secret",expected_admin+["user_directory","telegram_settings","site_editor"])):
             self.client=app.test_client()
             self.assertEqual(self.sign_in(username,password).status_code,303)
             for lang in ("fa","en"):
@@ -315,6 +315,10 @@ class PortalTest(unittest.TestCase):
                         page_response=self.client.get(path,base_url=self.base,query_string={"lang":lang})
                         self.assertEqual(page_response.status_code,200)
                         page_html=page_response.get_data(as_text=True)
+                        if endpoint=="site_editor":
+                            self.assertIn("public-site",page_html)
+                            self.assertIn("noindex",page_response.headers["X-Robots-Tag"])
+                            continue
                         self.assertNotIn('class="workspace-topbar"',page_html)
                         self.assertNotIn('id="workspace-clock"',page_html)
                         self.assertIn('class="dr-page-header"',page_html)
@@ -322,6 +326,8 @@ class PortalTest(unittest.TestCase):
                         self.assertIn('/static/precision.css?v=sg1',page_html)
                         self.assertIn('/static/precision-ui.css?v=sg2',page_html)
                         self.assertIn('id="desktop-sidebar-toggle"',page_html)
+            if username!="Darvish":
+                self.assertEqual(self.client.get("/admin/site/articles",base_url=self.base).status_code,403)
             if username=="navcustomer":
                 for path in ("/my-stream","/my-destinations","/profile","/transactions"):
                     self.assertEqual(self.client.get(path,base_url=self.base).status_code,200)

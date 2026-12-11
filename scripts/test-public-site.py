@@ -1,0 +1,86 @@
+"""Responsive SSR fixtures, lab-only LCP/CLS/resource payloads and screenshots."""
+import csv,gzip,io,json,sys,threading
+from PIL import Image
+from pathlib import Path
+from functools import partial
+from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
+from playwright.sync_api import sync_playwright
+class Handler(SimpleHTTPRequestHandler):
+    def log_message(self,*args):pass
+    def send_head(self):
+        path=Path(self.translate_path(self.path))
+        if path.is_file() and path.suffix in (".css",".js",".html",".svg"):
+            data=gzip.compress(path.read_bytes(),compresslevel=9,mtime=0)
+            self.send_response(200)
+            self.send_header("Content-Type",{".css":"text/css",".js":"application/javascript",".html":"text/html; charset=utf-8",".svg":"image/svg+xml"}[path.suffix])
+            self.send_header("Content-Encoding","gzip")
+            self.send_header("Content-Length",str(len(data)))
+            self.send_header("Cache-Control","no-store")
+            self.end_headers();return io.BytesIO(data)
+        return super().send_head()
+def main():
+    folder,out=map(Path,sys.argv[1:])
+    out.mkdir(parents=True,exist_ok=True)
+    items=json.loads((folder/"site-manifest.json").read_text())
+    server=ThreadingHTTPServer(("127.0.0.1",0),partial(Handler,directory=str(folder)))
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    origin=f"http://127.0.0.1:{server.server_port}"
+    rows=[]
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch()
+        for item in items:
+            for width in (320,390,768,1024,1440):
+                context=browser.new_context(viewport={"width":width,"height":844 if width<768 else 900},reduced_motion="reduce")
+                page=context.new_page()
+                page.route("**/*",lambda r:r.continue_() if r.request.url.startswith(origin+"/") else r.abort())
+                page.add_init_script("""window.qaMetrics={lcp:null,cls:0,shifts:[]};new PerformanceObserver(l=>{for(const e of l.getEntries())window.qaMetrics.lcp=e.startTime}).observe({type:'largest-contentful-paint',buffered:true});new PerformanceObserver(l=>{for(const e of l.getEntries())if(!e.hadRecentInput){window.qaMetrics.cls+=e.value;window.qaMetrics.shifts.push({value:e.value,sources:e.sources.map(s=>({tag:s.node?.tagName,cls:typeof s.node?.className==='string'?s.node.className.slice(0,100):'',from:s.previousRect.y,to:s.currentRect.y}))})}}).observe({type:'layout-shift',buffered:true});""")
+                page.goto(origin+"/"+item["file"],wait_until="load")
+                page.evaluate("document.fonts.ready")
+                page.evaluate("Promise.all([...document.images].filter(i=>i.loading!=='lazy').map(i=>i.decode().catch(()=>{})))")
+                page.wait_for_timeout(600)
+                measured=page.evaluate("""()=>{const nav=performance.getEntriesByType('navigation')[0],r=performance.getEntriesByType('resource');return {overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,h1:document.querySelectorAll('h1').length,requests:r.length+1,encoded_bytes:nav.encodedBodySize+r.reduce((s,x)=>s+x.encodedBodySize,0),js_requests:r.filter(x=>new URL(x.name).pathname.endsWith('.js')).length,lcp_ms:window.qaMetrics.lcp,cls:window.qaMetrics.cls}}""")
+                assert measured["overflow"]<=1 and measured["h1"]==1,(item,width,measured)
+                assert measured["js_requests"]==0,(item,width,measured)
+                assert measured["lcp_ms"] is not None,(item,width,measured)
+                assert measured["cls"]<=0.1,(item,width,measured,page.evaluate("window.qaMetrics.shifts"))
+                assert page.evaluate("""()=>{const lum=s=>{const x=s.trim().replace('#','');const v=[0,2,4].map(i=>parseInt(x.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return v[0]*.2126+v[1]*.7152+v[2]*.0722};const c=getComputedStyle(document.documentElement);return [['--dr-text','--dr-bg'],['--dr-muted','--dr-surface'],['--dr-on-primary','--dr-primary'],['--dr-primary','--dr-raised']].every(([a,b])=>{const x=lum(c.getPropertyValue(a)),y=lum(c.getPropertyValue(b));return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)>=4.5})}"""),"token contrast"
+                rows.append(dict(page=item["name"],width=width,**measured))
+                if width in (390,1440):
+                    page.screenshot(path=str(out/f'{item["name"]}-{width}.png'),full_page=True,animations="disabled")
+                page.locator(".site-skip").focus()
+                assert page.locator(".site-skip").evaluate("(e)=>getComputedStyle(e).outlineStyle!=='none'")
+                page.keyboard.press("Enter")
+                assert page.evaluate("document.activeElement.id")== "site-main"
+                if item["name"]=="home":
+                    summary=page.locator(".site-faq summary").first
+                    summary.focus();page.keyboard.press("Enter")
+                    assert summary.evaluate("(e)=>e.parentElement.open")
+                if item["name"]=="editor":
+                    assert page.locator("form.site-form :is(input:not([type=hidden]),textarea,select)").evaluate_all("(els)=>els.every(e=>e.labels.length>0)")
+                if item["name"]=="plans":
+                    assert page.locator(".site-plan .dr-action").count()==4
+                context.close()
+        # Actual rendered panel crops; fixture-only inputs and no account header.
+        for name,selector in (("obs",".restream-panel"),("destinations",".destination-add-surface"),("chat",".pc-add")):
+            ctx=browser.new_context(viewport={"width":1100,"height":900},reduced_motion="reduce")
+            pg=ctx.new_page()
+            pg.route("**/*",lambda r:r.abort() if not r.request.url.startswith(origin+"/") else r.fulfill(json={"input_state":"offline","destinations":{},"quota":{"total":200000000000,"used":0,"remaining":200000000000}}) if "/api/" in r.request.url else r.continue_())
+            pg.goto(origin+"/guide-source-"+name+".html",wait_until="load")
+            pg.evaluate("document.fonts.ready")
+            pg.evaluate("""()=>{for(const e of document.querySelectorAll('input')){e.value='';if(e.id==='cluster-url')e.placeholder='rtmps://example.invalid/live';if(e.id==='cluster-key')e.placeholder='••••••••'} }""")
+            crop=pg.locator(selector).first.screenshot(animations="disabled")
+            with Image.open(io.BytesIO(crop)) as original:
+                image=original.convert("RGB")
+                image.thumbnail((760,1000),Image.Resampling.LANCZOS)
+                file=out/("guide-"+name+".webp")
+                image.save(file,format="WEBP",quality=82,method=4)
+                print('GUIDE_ASSET',name,image.size,flush=True)
+            ctx.close()
+        browser.close()
+    with (out/"lab-metrics.csv").open("w",newline="",encoding="utf-8") as file:
+        w=csv.DictWriter(file,fieldnames=list(rows[0]));w.writeheader();w.writerows(rows)
+    print("PASS public-site layouts",len(rows),"screenshots and cold-context local lab measurements; not Lighthouse or RUM",flush=True)
+    for row in rows:
+        if row["page"] in ("home","plans","blog","article") and row["width"] in (390,1440):print("SITE LAB",json.dumps(row),flush=True)
+    server.shutdown()
+if __name__=="__main__":main()

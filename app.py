@@ -23,6 +23,8 @@ from relay_engine import Relay as SharedRelay, ERROR_LABELS, kick_server
 from diagnostics import LOCAL as DIAGNOSTICS, run as diagnostics_run
 from traffic_stats import admin_input, admin_output
 from portal import init_portal, install_portal
+from public_site import install_site, is_public_indexable
+from site_content import init_content
 from platform_chat import init_chat, install_chat
 from cluster import init_cluster, install_cluster, aparat_target, AparatTargetError
 from billing import init_billing, install_billing
@@ -49,6 +51,7 @@ LOCAL_INGEST_URL = os.getenv("LOCAL_INGEST_URL", "rtmp://127.0.0.1:11935/live")
 PLATFORMS = {"youtube": "YouTube", "kick": "Kick", "twitch": "Twitch", "aparat": "Aparat", "telelive": "TeleLive", "facebook": "Facebook Live", "custom": "Custom RTMP / RTMPS"}
 BOX = Fernet(os.environ["ENCRYPTION_KEY"].encode())
 DB = os.getenv("DATABASE_PATH", "/data/panel.db")
+app.config["PUBLIC_CONTENT_DB"]=str(Path(DB).with_name("site-content.db"))
 LOCK = threading.RLock()
 jobs = {}
 retry = {}
@@ -105,6 +108,8 @@ def init_db():
         db.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     with connect() as db:
         db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+    try:init_content(app.config['PUBLIC_CONTENT_DB'])
+    except sqlite3.Error:app.logger.error("Public content store initialization failed; existing panel remains available")
 
 def target_url(server, key, platform=None):
     if platform=="aparat":return aparat_target(server,key)
@@ -249,6 +254,7 @@ def request_timer():
     g.request_start=time.monotonic()
 
 install_portal(app, connect, BOX, PASSWORD, CSRF)
+install_site(app, connect)
 install_chat(app, connect, BOX)
 install_cluster(app, connect, BOX)
 install_billing(app, connect)
@@ -284,6 +290,8 @@ def headers(response):
     if request.endpoint=="static" and (request.view_args or {}).get("filename","").endswith((".css",".js",".svg")):
         response.vary.add("Accept-Encoding")
     response.headers["Server-Timing"]="app;dur=%.1f"%((time.monotonic()-getattr(g,"request_start",time.monotonic()))*1000)
+    if request.endpoint!="static" and not is_public_indexable(response):
+        response.headers["X-Robots-Tag"]="noindex, nofollow"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
