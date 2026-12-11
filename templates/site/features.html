@@ -1,4 +1,4 @@
-{% extends "site/base.html" %}{% from "site/components.html" import platforms as platform_list %}
+{% extends "site/base.html" %}{% from "site/components.html" import platforms as platform_list, setup_diagram %}
 {% block body %}
 <article class="site-reading">
 <h1>امکانات پخش هم‌زمان <bdi dir="ltr">Service Gaming</bdi></h1>
@@ -30,7 +30,7 @@
 <h2>داک خواندنی چت <bdi dir="ltr">Kick</bdi> و <bdi dir="ltr">Twitch</bdi></h2>
 <p>در «چت پلتفرم» نشانی معتبر چت <bdi dir="ltr">Kick</bdi> یا <bdi dir="ltr">Twitch</bdi> را اضافه کنید. پنل برای هر لینک یک نشانی خصوصی قابل استفاده در <bdi dir="ltr">Custom Browser Docks</bdi> نرم‌افزار <bdi dir="ltr">OBS</bdi> می‌سازد. تا سقف نمایش‌داده‌شده در حساب می‌توانید لینک ایجاد کنید و امکان حذف یا تعویض لینک وجود دارد.</p>
 <p>داک فقط پیام‌های دریافتی را نمایش می‌دهد؛ ارسال پیام از آن ارائه نمی‌شود. دسترسی به چت به وضعیت شبکه و سرویس ثالث وابسته است و نمایش پیام خارج از پخش زنده تضمین نمی‌شود. هر شخصی که لینک خصوصی معتبر را داشته باشد می‌تواند از آن استفاده کند؛ آن را محرمانه نگه دارید.</p>
-<figure class="site-guide-shot"><img src="/static/site-guide/chat.webp" width="755" height="88" alt="فرم افزودن لینک معتبر چت در پنل" loading="lazy" decoding="async"><figcaption>فرم نمونه ساخت لینک اختصاصی چت؛ بدون اطلاعات اتصال کاربران.</figcaption></figure>
+{{ setup_diagram("dock") }}
 </section>
 <section>
 <h2>از یک مقصد شروع کنید</h2>

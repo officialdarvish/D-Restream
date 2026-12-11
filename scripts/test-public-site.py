@@ -72,6 +72,12 @@ def main():
                     assert page.locator(".site-plan .dr-action").evaluate_all("(els)=>els.every(e=>e.getBoundingClientRect().height>=44)")
                     print("PLANS GAP",width,round(gap,2),flush=True)
                 if item["name"] in ("guide","features"):
+                    assert page.locator(".site-setup-diagram").count()==(3 if item["name"]=="guide" else 1)
+                    for diagram in page.locator(".site-setup-diagram").all():
+                        assert diagram.locator("li").count()==3
+                        assert diagram.evaluate("(e)=>e.scrollWidth<=e.clientWidth+1")
+                        assert diagram.locator("li p").evaluate_all("(els)=>els.every(e=>parseFloat(getComputedStyle(e).fontSize)>=14)")
+                        if width<=390:assert diagram.locator("ol").evaluate("(e)=>getComputedStyle(e).gridTemplateColumns.split(' ').length===1")
                     for img in page.locator(".site-guide-shot img").all():
                         img.scroll_into_view_if_needed()
                         img.evaluate("(e)=>e.decode()")
