@@ -345,10 +345,11 @@ def handle(connect,box,token,update):
         raw=order_start[1] if order_start else action[6:] if action.startswith("order:") else msg.split(maxsplit=1)[1]
         if not re.fullmatch(r"[0-9]{1,15}",raw):return render(token,tid,"شناسه سفارش نامعتبر است.")
         with connect() as db:
-            order=db.execute("SELECT * FROM payment_orders WHERE id=? AND user_id=? AND kind IN ('plan','traffic') AND status='awaiting'",(int(raw),uid)).fetchone()
+            order=db.execute("SELECT * FROM payment_orders WHERE id=? AND user_id=? AND kind IN ('plan','traffic')",(int(raw),uid)).fetchone()
             if order:state(db,tid)
-        if order:return show_order(token,tid,order,cfg,mid)
-        return render(token,tid,"این سفارش قابل ادامه نیست؛ اگر رسید در انتظار بررسی است، مجدداً ارسال یا پرداخت نکنید. وضعیت را از سفارش‌ها ببینید.",[[btn("سفارش‌ها","orders")],[link("تماس مستقیم با پشتیبانی",SUPPORT_URL)]],mid)
+        if order and order["status"]=="awaiting":return show_order(token,tid,order,cfg,mid)
+        statuses={"pending":"رسید در انتظار بررسی است؛ دوباره پرداخت یا ارسال نکنید.","approved":"سفارش تأیید شده است؛ اعتبار حساب را بررسی کنید.","cancelled":"سفارش لغو شده است؛ لغو به معنی بازگشت وجه نیست.","rejected":"سفارش رد شده است؛ برای پیگیری با پشتیبانی تماس بگیرید."}
+        return render(token,tid,("#"+str(order["id"])+" · "+money(order["amount"])+"\n"+statuses.get(order["status"],"وضعیت نامشخص")) if order else "این سفارش در حساب شما پیدا نشد.",[[btn("سفارش‌ها","orders")],[link("تماس مستقیم با پشتیبانی",SUPPORT_URL)]],mid)
     if action.startswith("cancel:"):
         raw=action[7:]
         if re.fullmatch(r"[0-9]{1,15}",raw):
@@ -372,11 +373,30 @@ def handle(connect,box,token,update):
         except ValueError:return render(token,tid,"⚠️ رسید تکراری یا سفارش نامعتبر است.\n\nوضعیت سفارش را از تاریخچه بررسی کنید.",[[link("تاریخچه تراکنش‌ها",site+"/transactions")]])
     # Stale buttons from pre-upgrade menus must return safely to the new menu.
     return render(token,tid,"برای ادامه، منوی اصلی را انتخاب کنید.",[[btn("🏠 منوی اصلی","home")]],back=None)
+def ticket_notice_allowed(db,ref,target):
+    # Re-check binding at delivery time: an old queued reference must not go
+    # to a different account after unlink/relink. Notification body is generic.
+    if ref.startswith("ticket:"):
+        return target==owner_chat(db)
+    if ref.startswith("ticket-reply:"):
+        parts=ref.split(":")
+        if len(parts)!=3 or not parts[1].isdigit():return False
+        row=db.execute("SELECT r.staff,t.user_id FROM tg_support_replies r JOIN tg_support_tickets t ON t.id=r.ticket_id WHERE r.id=?",(int(parts[1]),)).fetchone()
+        if not row:return False
+        if not row["staff"]:return target==owner_chat(db)
+        linked=db.execute("SELECT telegram_id FROM tg_links WHERE user_id=?",(row["user_id"],)).fetchone()
+        return bool(linked and linked[0]==target)
+    return True
+
 def flush(connect,box,token,bot_id):
     with connect() as db:
         rows=db.execute("SELECT * FROM tg_outbox WHERE sent=0 AND failed_at IS NULL AND next_attempt<=? ORDER BY id LIMIT 10",(int(time.time()),)).fetchall()
     for r in rows:
         try:
+            if type(r["target"]) is not int or r["target"]<=0:raise ValueError("invalid private recipient")
+            with connect() as db:
+                if not ticket_notice_allowed(db,r["ref"],r["target"]):raise ValueError("stale ticket recipient")
+                if r["order_id"] and r["target"]!=owner_chat(db):raise ValueError("stale receipt reviewer")
             if r["prompt_order"]:
                 with connect() as db:
                     order=db.execute("SELECT p.* FROM payment_orders p JOIN tg_links l ON l.user_id=p.user_id WHERE p.id=? AND l.telegram_id=? AND p.status='awaiting'",(r["prompt_order"],r["target"])).fetchone()

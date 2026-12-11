@@ -113,6 +113,8 @@ class TelegramSupportTests(unittest.TestCase):
         self.assertEqual(len(notes), 1)
         self.assertEqual(notes[0]["target"], 103)
         self.assertNotIn(body, notes[0]["text"])
+        self.assertTrue(bot.ticket_notice_allowed(self.db,"ticket:1:103",103))
+        self.assertFalse(bot.ticket_notice_allowed(self.db,"ticket:1:103",102))
         self.request(102, "ticket:read:1")
         self.assertNotIn(body, self.payload[-1]["text"])
         self.request(102, "ticket:staff:1")

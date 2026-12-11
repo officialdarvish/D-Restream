@@ -4,3 +4,5 @@ Outbox rows use bounded retries, permanent failures are quarantined and later ro
 New chat purchase/volume and stale callbacks fail closed even if previous chat_payments setting was on. Existing web-origin receipts and owner review retained; no card checkout in Telegram. Existing web order flows stay intact. Stars design needs approved XTR prices, signed purchase intent, pre_checkout_query and successful_payment validation, unique charge ledger, idempotent activation and refund/support policy before activation; no sendInvoice or real financial action.
 
 Existing orders remain readable; cardholder snapshot is immutable for newly created web orders, legacy NULL never inferred. The bot does not present card number as a checkout. Incoming pre-checkout always rejected, unexpected success never grants service; see TELEGRAM-STARS-GATE.md.
+
+Ticket and receipt notifications are rechecked against current recipient binding at delivery; old owner or re-linked customer does not receive private material. Existing order details distinguish recorded statuses and do not offer new in-chat checkout.
