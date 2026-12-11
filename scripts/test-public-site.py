@@ -133,7 +133,7 @@ def main():
                 ctx.close()
         if (folder/"miniapp.html").exists():
             data=json.loads((folder/"miniapp-data.json").read_text())
-            sdk="window.Telegram={WebApp:{initData:'synthetic-fixture-not-real',ready(){},close(){},BackButton:{onClick(fn){window.fixtureBack=fn},show(){},hide(){}}}};"
+            sdk="window.Telegram={WebApp:{initData:'synthetic-fixture-not-real',ready(){},close(){},safeAreaInset:{bottom:24},contentSafeAreaInset:{bottom:32},onEvent(){},BackButton:{onClick(fn){window.fixtureBack=fn},show(){},hide(){}}}};"
             for width in (320,390,768,1024,1440):
                 ctx=browser.new_context(viewport={"width":width,"height":844},reduced_motion="reduce")
                 pg=ctx.new_page()
@@ -146,6 +146,9 @@ def main():
                 pg.goto(origin+"/miniapp.html",wait_until="load")
                 pg.locator("#mini-overview").wait_for(state="visible")
                 assert pg.locator(".mini-islands>[data-view]").count()==5
+                assert pg.locator(".mini-islands").evaluate("(e)=>innerHeight-e.getBoundingClientRect().bottom")>=32
+                assert pg.locator(".mini-island-label").evaluate_all("(els)=>els.every(e=>e.scrollWidth<=e.clientWidth+1)")
+                assert pg.locator(".mini-island").evaluate_all("(els)=>els.every(e=>e.getBoundingClientRect().width>=44)")
                 assert pg.locator(".mini-island-circle").evaluate_all("(els)=>els.every(e=>Math.abs(e.clientWidth-e.clientHeight)<=1&&e.clientWidth>=42&&getComputedStyle(e).borderRadius==='50%')")
                 for view in ("home","plans","usage","orders","support"):
                     pg.locator('[data-view="'+view+'"]').click()
@@ -165,6 +168,9 @@ def main():
                         assert "ثبت شده؛ تأیید جداگانه است" in pg.locator("#mini-orders").inner_text()
                         assert "در انتظار بررسی" in pg.locator("#mini-orders").inner_text()
                     assert pg.evaluate("document.documentElement.scrollWidth-document.documentElement.clientWidth")<=1,(view,width)
+                    pg.evaluate("window.scrollTo(0,document.documentElement.scrollHeight)")
+                    assert pg.locator(".mini-footer").evaluate("(e)=>e.getBoundingClientRect().bottom <= document.querySelector('.mini-islands').getBoundingClientRect().top+1")
+                    pg.evaluate("window.scrollTo(0,0)")
                     if width in (390,1440):pg.screenshot(path=str(out/f"miniapp-{view}-{width}.png"),full_page=True,animations="disabled")
                 assert pg.locator(".mini-link").get_attribute("href")=="https://t.me/itsme_Darvish"
                 pg.evaluate("window.fixtureBack()")

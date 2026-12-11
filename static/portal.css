@@ -136,7 +136,7 @@ input.field-valid,select.field-valid,textarea.field-valid{border-color:var(--fie
 .auth-premium .auth-strength-bars i{height:4px;border-radius:10px;background:#30415c;transition:background .18s}
 .auth-premium .auth-strength[data-score="1"]{--strength:#ff899b}.auth-premium .auth-strength[data-score="2"]{--strength:#e6b968}.auth-premium .auth-strength[data-score="3"]{--strength:#7fbaff}.auth-premium .auth-strength[data-score="4"]{--strength:#60e5ac}
 .auth-premium .auth-strength[data-score="1"] i:nth-child(-n+1),.auth-premium .auth-strength[data-score="2"] i:nth-child(-n+2),.auth-premium .auth-strength[data-score="3"] i:nth-child(-n+3),.auth-premium .auth-strength[data-score="4"] i{background:var(--strength)}
-.auth-premium #password-strength-label{color:var(--strength,var(--muted));}
+.auth-premium #password-strength-label{color:var(--strength-text,var(--dr-muted));}
 .auth-premium .auth-consent-box{display:flex;align-items:flex-start;gap:9px;padding:12px;border:1px solid #ffffff17;background:#0d192c80;border-radius:13px}
 .auth-premium .auth-consent-box>.auth-icon{color:var(--auth-cyan);width:18px;height:18px;margin-top:2px}
 .auth-premium .auth-consent-box .legal{margin:0 0 4px;line-height:1.6}

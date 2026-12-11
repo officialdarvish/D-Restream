@@ -33,7 +33,22 @@ def main():
                             assert metrics["overflow"]<=1,(lang,mode,width,metrics)
                             if width>=851:assert abs(metrics["hero_top"]-metrics["form_top"])<=2,(lang,mode,width,metrics)
                         if width in (390,1440):pg.screenshot(path=str(out/f"{mode}-{lang}-{width}-{version}.png"),full_page=True,animations="disabled")
+                        if version=="after" and mode=="register":
+                            strength=pg.locator("#password-strength-label")
+                            assert strength.evaluate("(e)=>getComputedStyle(e).color")== "rgb(67, 86, 120)"
                         pg.close()
+                if version=="after":
+                    pg=browser.new_page(viewport={"width":390,"height":900})
+                    pg.route("**/*",lambda r:r.continue_() if r.request.url.startswith(origin+"/") else r.abort())
+                    pg.goto(origin+"/audit-plan-register-"+lang+".html")
+                    assert pg.locator(".auth-form").get_attribute("action").find("plan=gold")>=0
+                    pg.locator(".auth-tabs a:not(.active)").click()
+                    assert pg.locator(".auth-form").get_attribute("data-mode")=="login"
+                    assert "plan=gold" in pg.locator(".auth-form").get_attribute("action")
+                    pg.locator(".auth-tabs a:not(.active)").click()
+                    assert pg.locator(".auth-form").get_attribute("data-mode")=="register"
+                    assert "plan=gold" in pg.locator(".auth-form").get_attribute("action")
+                    pg.close()
             # Identical representative account data; no real OBS or Telegram.
             for width in (390,1440):
                 for name,file in (("dashboard","brand-user-home-fa.html"),("islands","miniapp.html")):
@@ -42,7 +57,9 @@ def main():
                         if r.request.url=="https://telegram.org/js/telegram-web-app.js":return r.fulfill(body="window.Telegram={WebApp:{initData:'fixture',ready(){},BackButton:{onClick(){},show(){},hide(){}}}}",content_type="application/javascript")
                         if not r.request.url.startswith(origin+"/"):return r.abort()
                         if "/api/telegram/miniapp/overview" in r.request.url:return r.fulfill(json=data)
-                        if "/api/my-stream/outputs" in r.request.url:return r.fulfill(json={"input_state":"offline","pending_order":None,"outputs_limit":4,"outputs_configured":3,"destinations":{},"quota":{"total":350000000000,"used":47000000000,"remaining":303000000000}})
+                        if "/api/my-stream/outputs" in r.request.url:return r.fulfill(json={"input_state":"offline","pending_order":None,"outputs_limit":5,"outputs_configured":5,"destinations":{str(i):{"state":"waiting","fps":None,"kbps":None} for i in range(1,6)},"quota":{"total":350000000000,"used":47000000000,"remaining":303000000000}})
+                        if "/api/nodes" in r.request.url:return r.fulfill(json={"nodes":[],"summary":{"tx":None,"free":None},"recommended":None,"can_allocate":False,"preferred":None})
+                        if "/api/media-usage" in r.request.url:return r.fulfill(json={"today":"2026-12-11","selected":"2026-12-11","coverage":"2026-12-02","updated":1796990400,"last_recorded_day":"2026-12-11","lifetime":{"ingress":47000000000,"egress":4000000000},"days":[{"day":"2026-12-11","ingress":47000000000,"egress":4000000000}]})
                         if "/api/" in r.request.url:return r.fulfill(status=503,json={})
                         return r.continue_()
                     pg.route("**/*",route);pg.goto(origin+"/"+file);pg.evaluate("document.fonts.ready")
