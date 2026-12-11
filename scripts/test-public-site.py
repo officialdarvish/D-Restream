@@ -71,8 +71,16 @@ def main():
                     assert 24<=gap<=32,(width,gap)
                     assert page.locator(".site-plan .dr-action").evaluate_all("(els)=>els.every(e=>e.getBoundingClientRect().height>=44)")
                     print("PLANS GAP",width,round(gap,2),flush=True)
-                if item["name"]=="guide":
-                    assert page.locator(".site-guide-shot img").evaluate_all("(els)=>els.every(e=>e.complete && e.naturalWidth>0 && e.getBoundingClientRect().width<=innerWidth && e.alt.length>0)")
+                if item["name"] in ("guide","features"):
+                    for img in page.locator(".site-guide-shot img").all():
+                        img.scroll_into_view_if_needed()
+                        img.evaluate("(e)=>e.decode()")
+                        assert img.evaluate("(e)=>e.complete && e.naturalWidth>0 && e.getBoundingClientRect().width<=innerWidth && e.alt.length>0")
+                if item["name"] in ("guide","features","trust") or item["name"].startswith("trust-"):
+                    assert page.locator(".site-reading h2").count()>=3
+                    assert page.locator(".site-reading p,.site-reading h2").evaluate_all("(els)=>els.every(e=>e.scrollWidth<=e.clientWidth+1)")
+                    assert page.locator("html").get_attribute("dir")=="rtl"
+                    print("EIGHT PAGE COPY",item["name"],width,"PASS",flush=True)
                 context.close()
         # Actual rendered panel crops; fixture-only inputs and no account header.
         for name,selector in (("obs",".restream-panel"),("destinations",".destination-add-surface"),("chat",".pc-add")):

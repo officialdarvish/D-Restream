@@ -70,11 +70,57 @@ class PublicSiteTests(unittest.TestCase):
             r=self.client.get("/legal/"+kind+"/",base_url=self.base)
             self.assertEqual(r.status_code,200)
             self.assertIn("noindex",r.headers["X-Robots-Tag"])
-            self.assertIn("هنوز فعال نیست",r.get_data(as_text=True))
+            self.assertIn("<h2>",r.get_data(as_text=True))
             self.assertNotIn("mailto:",r.get_data(as_text=True))
             self.assertNotIn("tel:",r.get_data(as_text=True))
         self.assertIn("plan=gold",self.client.get("/purchase/gold/",base_url=self.base).location)
         self.assertEqual(self.client.get("/purchase/bad/",base_url=self.base).status_code,404)
+    def test_eight_page_full_copy(self):
+        from html.parser import HTMLParser
+        from xml.etree import ElementTree as ET
+        class Page(HTMLParser):
+            def __init__(self):
+                super().__init__();self.h1=0;self.h2=0;self.title=False;self.titles=[];self.desc=[];self.canonical=[];self.links=[];self.robots=[]
+            def handle_starttag(self,tag,attrs):
+                a=dict(attrs)
+                if tag=="h1":self.h1+=1
+                if tag=="h2":self.h2+=1
+                if tag=="title":self.title=True
+                if tag=="meta" and a.get("name")=="description":self.desc.append(a.get("content",""))
+                if tag=="meta" and a.get("name")=="robots":self.robots.append(a.get("content",""))
+                if tag=="link" and a.get("rel")=="canonical":self.canonical.append(a.get("href",""))
+                if tag=="a":self.links.append(a.get("href",""))
+            def handle_endtag(self,tag):
+                if tag=="title":self.title=False
+            def handle_data(self,data):
+                if self.title:self.titles.append(data)
+        routes={"/guide/":("Server URL","Stream Key","Start Streaming","YouTube"),"/features/":("ورودی اختصاصی","مقصد تنظیم‌شده","سهمیه","داک خواندنی"),"/legal/about/":("فرایند کار","معرفی محصول"),"/legal/contact/":("مخاطب رسمی","کد ورود","ثبت درخواست محسوب نمی‌شود"),"/legal/terms/":("مبلغی نمی‌گیرد","تومان","تمدید","تنزل"),"/legal/privacy/":("Argon2","Fernet","کوکی","آمار","سرویس‌های ثالث"),"/legal/refund/":("در انتظار ارسال رسید","پرداخت ناموفق","بازپرداخت"),"/legal/complaints/":("پیگیری وضعیت","شماره شکایت مستقل","مرجع ارجاع")}
+        descriptions=set();titles=set()
+        for path,words in routes.items():
+            r=self.client.get(path,base_url=self.base)
+            self.assertEqual(r.status_code,200,path)
+            html=r.get_data(as_text=True);m=Page();m.feed(html)
+            self.assertEqual(m.h1,1,path)
+            self.assertGreaterEqual(m.h2,3,path)
+            self.assertEqual(len(m.desc),1,path)
+            self.assertGreater(len(m.desc[0]),50,path)
+            descriptions.add(m.desc[0]);titles.add("".join(m.titles))
+            for word in words:self.assertIn(word,html,(path,word))
+            self.assertTrue(any(l.startswith(("/guide/","/features/","/plans/","/legal/")) for l in m.links))
+            self.assertNotIn("TODO",html)
+            if path.startswith("/legal/"):
+                self.assertIn("noindex",r.headers["X-Robots-Tag"])
+                self.assertIn("noindex,nofollow",m.robots)
+                self.assertNotIn("mailto:",html);self.assertNotIn("tel:",html)
+            else:
+                self.assertNotIn("X-Robots-Tag",r.headers)
+                self.assertEqual(m.canonical,[self.base+path])
+        self.assertEqual(len(descriptions),8);self.assertEqual(len(titles),8)
+        sitemap=ET.fromstring(self.client.get("/sitemap.xml",base_url=self.base).data)
+        urls=[e.text for e in sitemap.iter("{http://www.sitemaps.org/schemas/sitemap/0.9}loc")]
+        self.assertTrue(all(not any(s in url for s in ("/legal/","/login","/register","/purchase/","/dashboard")) for url in urls))
+        self.assertIn(self.base+"/guide/",urls);self.assertIn(self.base+"/features/",urls)
+
     def test_selected_plan_login(self):
         import secrets,time
         from portal import PH

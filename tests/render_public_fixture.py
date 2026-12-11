@@ -23,6 +23,8 @@ def main():
         manifest.append(dict(name=name,file=file))
     for name,path in (("home","/"),("plans","/plans/"),("blog","/blog/"),("article","/blog/obs-multistream/"),("guide","/guide/"),("features","/features/"),("trust","/legal/terms/")):
         record(guest,name,path)
+    for kind in ("about","contact","privacy","refund","complaints"):
+        record(guest,"trust-"+kind,"/legal/"+kind+"/")
     username="publicqa"
     password="fixture-password-only"
     with connect() as db:
