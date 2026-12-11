@@ -78,12 +78,19 @@ def support_menu(token,tid,mid=None,linked=True,site=""):
 def ticket_flow(connect,box,token,tid,uid,owner,action,mid,m,st,msg):
     now=int(time.time())
     back="support"
-    if action=="ticket:new":
-        prompt=api(token,"sendMessage",{"chat_id":tid,"text":"در پاسخ به همین پیام، موضوع و توضیح کوتاه را بنویسید (حداکثر ۱۵۰۰ نویسه). کلید استریم، کد ورود و اطلاعات کارت را نفرستید. تا پیش از تأیید، تیکت برای پشتیبانی ثبت نمی‌شود. برای انصراف /cancel را بفرستید.","reply_markup":{"force_reply":True,"input_field_placeholder":"شرح درخواست"}})
-        with connect() as db:state(db,tid,"ticket_reply",str(prompt["message_id"])+":"+str(now+TICKET_TTL)+":"+str(uid))
+    reply=re.fullmatch(r"ticket:reply:([0-9]{1,15})",action)
+    if action=="ticket:new" or reply:
+        target_id=int(reply[1]) if reply else 0
+        if reply:
+            with connect() as db:
+                row=db.execute("SELECT user_id,status FROM tg_support_tickets WHERE id=?",(target_id,)).fetchone()
+            if not row or row["status"]!="open" or (not owner and row["user_id"]!=uid):
+                return render(token,tid,"این تیکت برای پاسخ در دسترس نیست.",message=mid,back=back)
+        prompt=api(token,"sendMessage",{"chat_id":tid,"text":"در پاسخ به همین پیام، موضوع و توضیح کوتاه را بنویسید (حداکثر ۱۵۰۰ نویسه). کلید استریم، کد ورود و اطلاعات کارت را نفرستید. تا پیش از تأیید، پیام در تیکت ثبت نمی‌شود. برای انصراف /cancel را بفرستید.","reply_markup":{"force_reply":True,"input_field_placeholder":"شرح درخواست"}})
+        with connect() as db:state(db,tid,"ticket_reply",str(prompt["message_id"])+":"+str(now+TICKET_TTL)+":"+str(uid)+":"+str(target_id))
         return
     if not action and not msg.startswith("/") and st and st["step"]=="ticket_reply":
-        prompt,expiry,draft_uid=st["value"].split(":")
+        prompt,expiry,draft_uid,target_id=st["value"].split(":")
         if draft_uid!=str(uid) or now>=int(expiry):
             with connect() as db:state(db,tid)
             return render(token,tid,"مهلت نوشتن تیکت تمام شد. دوباره تیکت جدید را انتخاب کنید.",[[btn("ثبت تیکت","ticket:new")]],back=back)
@@ -91,22 +98,39 @@ def ticket_flow(connect,box,token,tid,uid,owner,action,mid,m,st,msg):
         body=msg.strip()
         if not body or len(body)>TICKET_MAX:return render(token,tid,"فقط متن غیرخالی تا ۱۵۰۰ نویسه در پاسخ به پیام راهنما بفرستید.",back=back)
         ref=secrets.token_hex(16)
-        with connect() as db:state(db,tid,"ticket_confirm",ref+":"+expiry+":"+str(uid)+":"+box.encrypt(body.encode()).decode("ascii"))
-        return render(token,tid,"پیش‌نویس آماده است. با «ارسال تیکت»، متن ثبت می‌شود و مدیرکل می‌تواند آن را ببیند.",[[btn("ارسال تیکت","ticket:submit:"+ref)],[btn("انصراف","support")]],back=None)
+        with connect() as db:state(db,tid,"ticket_confirm",ref+":"+expiry+":"+str(uid)+":"+target_id+":"+box.encrypt(body.encode()).decode("ascii"))
+        label="ارسال پاسخ" if target_id!="0" else "ارسال تیکت"
+        return render(token,tid,"پیش‌نویس آماده است. پس از تأیید، متن در تیکت ذخیره می‌شود و صاحب تیکت و مدیرکل می‌توانند آن را ببینند.",[[btn(label,"ticket:submit:"+ref)],[btn("انصراف","support")]],back=None)
     matched=re.fullmatch(r"ticket:submit:([a-f0-9]{32})",action)
     if matched:
         ref=matched[1]
-        result="unavailable";ticket=None
+        result="unavailable";ticket=None;is_reply=False
         with connect() as db:
             db.execute("BEGIN IMMEDIATE")
             existing=db.execute("SELECT id FROM tg_support_tickets WHERE request_ref=? AND user_id=?",(ref,uid)).fetchone()
+            already_reply=db.execute("SELECT ticket_id FROM tg_support_replies WHERE request_ref=? AND user_id=?",(ref,uid)).fetchone()
             fresh=db.execute("SELECT step,value FROM tg_state WHERE telegram_id=?",(tid,)).fetchone()
             if existing:ticket=existing["id"]
+            elif already_reply:ticket=already_reply["ticket_id"];is_reply=True
             elif fresh and fresh["step"]=="ticket_confirm" and fresh["value"].startswith(ref+":"):
-                _,expiry,draft_uid,body=fresh["value"].split(":",3)
+                _,expiry,draft_uid,target_id,body=fresh["value"].split(":",4)
                 if draft_uid!=str(uid) or now>=int(expiry):
                     state(db,tid)
                     result="expired"
+                elif target_id!="0":
+                    origin=db.execute("SELECT user_id,status FROM tg_support_tickets WHERE id=?",(int(target_id),)).fetchone()
+                    if not origin or origin["status"]!="open" or (not owner and origin["user_id"]!=uid):
+                        state(db,tid)
+                    elif db.execute("SELECT 1 FROM tg_support_replies WHERE user_id=? AND created>?",(uid,now-15)).fetchone():
+                        result="rate_reply"
+                    else:
+                        ticket=int(target_id);is_reply=True
+                        reply_id=db.execute("INSERT INTO tg_support_replies(ticket_id,user_id,request_ref,body,created,staff) VALUES (?,?,?,?,?,?)",(ticket,uid,ref,body.encode("ascii"),now,int(owner))).lastrowid
+                        state(db,tid)
+                        recipient=(db.execute("SELECT telegram_id FROM tg_links WHERE user_id=?",(origin["user_id"],)).fetchone() if owner else None)
+                        target=(recipient[0] if recipient else None) if owner else owner_chat(db)
+                        if target and target!=tid:
+                            db.execute("INSERT OR IGNORE INTO tg_outbox(target,text,ref) VALUES (?,?,?)",(target,f"پاسخ جدید در تیکت SG-{ticket:06d}. متن را در ربات و از فهرست تیکت‌ها بخوانید.",f"ticket-reply:{reply_id}:{target}"))
                 elif db.execute("SELECT 1 FROM tg_support_tickets WHERE user_id=? AND created>?",(uid,now-60)).fetchone():
                     result="rate"
                 else:
@@ -117,9 +141,11 @@ def ticket_flow(connect,box,token,tid,uid,owner,action,mid,m,st,msg):
                         # Only the ticket ID is queued; ticket text never travels in notifications.
                         db.execute("INSERT OR IGNORE INTO tg_outbox(target,text,ref) VALUES (?,?,?)",(target,f"تیکت جدید SG-{ticket:06d}. برای مشاهده، «تیکت‌های پشتیبانی» را در منوی مدیر باز کنید.",f"ticket:{ticket}:{target}"))
         if ticket is None:
+            if result=="rate_reply":return render(token,tid,"بین دو پاسخ دست‌کم ۱۵ ثانیه فاصله بگذارید.",[[btn("ارسال دوباره","ticket:submit:"+ref)]],back=back)
             if result=="rate":return render(token,tid,"بین دو ثبت تیکت دست‌کم یک دقیقه فاصله بگذارید.",[[btn("ارسال دوباره","ticket:submit:"+ref)]],back=back)
             if result=="expired":return render(token,tid,"مهلت تأیید گذشته است. تیکت جدید بسازید.",back=back)
             return render(token,tid,"پیش‌نویس این تیکت دیگر فعال نیست.",back=back)
+        if is_reply:return render(token,tid,f"پاسخ تیکت SG-{ticket:06d} ثبت شد.",[[btn("مشاهدهٔ تیکت",("ticket:staff:" if owner else "ticket:read:")+str(ticket))]],mid,back=back)
         return render(token,tid,f"تیکت SG-{ticket:06d} ثبت شد.",[[btn("تیکت‌های من","ticket:list")]],mid,back=back)
     if action=="ticket:list" or (action=="ticket:admin" and owner):
         staff=action=="ticket:admin"
@@ -128,6 +154,13 @@ def ticket_flow(connect,box,token,tid,uid,owner,action,mid,m,st,msg):
                   db.execute("SELECT id,status FROM tg_support_tickets WHERE user_id=? ORDER BY id DESC LIMIT 10",(uid,))).fetchall()
         label="آخرین ۱۰ تیکت پشتیبانی (بازها در اولویت)" if staff else "آخرین ۱۰ تیکت من"
         return render(token,tid,label if rows else "تیکتی ثبت نشده است.",[[btn(f"SG-{r['id']:06d} · "+("باز" if r["status"]=="open" else "بسته"),("ticket:staff:" if staff else "ticket:read:")+str(r["id"]))] for r in rows],mid,back=back)
+    message=re.fullmatch(r"ticket:message:([0-9]{1,15})",action)
+    if message:
+        with connect() as db:
+            row=db.execute("SELECT t.id AS ticket_id,t.user_id,r.body,r.staff FROM tg_support_replies r JOIN tg_support_tickets t ON t.id=r.ticket_id WHERE r.id=?",(int(message[1]),)).fetchone()
+        if not row or (not owner and row["user_id"]!=uid):
+            return render(token,tid,"پاسخ پیدا نشد.",message=mid,back=back)
+        return render(token,tid,("پاسخ پشتیبانی" if row["staff"] else "پاسخ مشتری")+"\n\n"+box.decrypt(row["body"]).decode("utf-8"),message=mid,back=("ticket:staff:" if owner else "ticket:read:")+str(row["ticket_id"]))
     found=re.fullmatch(r"ticket:(read|staff|close):([0-9]{1,15})",action)
     if found:
         mode,n=found[1],int(found[2]);staff=mode!="read"
@@ -137,9 +170,12 @@ def ticket_flow(connect,box,token,tid,uid,owner,action,mid,m,st,msg):
                 db.execute("UPDATE tg_support_tickets SET status='closed',closed=? WHERE id=? AND status='open'",(now,n))
             row=(db.execute("SELECT id,status,body FROM tg_support_tickets WHERE id=?",(n,)) if staff else
                  db.execute("SELECT id,status,body FROM tg_support_tickets WHERE id=? AND user_id=?",(n,uid))).fetchone()
+            replies=db.execute("SELECT id,staff FROM tg_support_replies WHERE ticket_id=? ORDER BY id DESC LIMIT 10",(n,)).fetchall() if row else ()
         if not row:return render(token,tid,"تیکت پیدا نشد.",message=mid,back=back)
         text=f"تیکت SG-{n:06d} · "+("باز" if row["status"]=="open" else "بسته")+"\n\n"+box.decrypt(row["body"]).decode("utf-8")
-        rows=[[btn("بستن تیکت","ticket:close:"+str(n))]] if staff and row["status"]=="open" else []
+        rows=[[btn("پاسخ به تیکت","ticket:reply:"+str(n))]] if row["status"]=="open" else []
+        if staff and row["status"]=="open":rows.append([btn("بستن تیکت","ticket:close:"+str(n))])
+        rows.extend([[btn(("پاسخ پشتیبانی" if r["staff"] else "پاسخ مشتری")+" · "+str(r["id"]),"ticket:message:"+str(r["id"]))] for r in replies])
         return render(token,tid,text,rows,mid,back="ticket:admin" if staff else "ticket:list")
     return render(token,tid,"این گزینه در دسترس نیست.",message=mid,back=back)
 
