@@ -52,6 +52,9 @@ def proposal(db,web,changes=None,*,rollback=False):
             after["aliases"]={k:{**topology[k],"host":v} for k,v in changes.items() if v!=topology[k]["source"]}
     for k,a in after["aliases"].items():
         if k not in topology or any(a[x]!=topology[k][x] for x in ("source","port")):raise ValueError("Node topology changed")
+    for k,a in after["aliases"].items():
+        if any(other!=k and a["host"]==v["source"] for other,v in topology.items()):
+            raise ValueError("Alias collides with another physical node")
     effective=[after["aliases"].get(k,{}).get("host",v["source"]) for k,v in topology.items()]
     if len(set(effective))!=len(effective):raise ValueError("Duplicate node address")
     data={"revision":revision,"before":before,"after":after,"topology":topology,"kind":"rollback" if rollback else "apply"}
@@ -75,7 +78,8 @@ def readiness(p,now=None):
 def apply(db,p,actor,expected_digest):
     if p["digest"]!=expected_digest or not readiness(p):raise PermissionError("Not ready or stale preview")
     revision,before=snapshot(db)
-    if revision!=p["revision"] or before!=p["before"]:raise ValueError("Stale revision")
+    topology={str(r[0]):{"source":r[1],"port":r[2]} for r in db.execute("SELECT id,domain,ingest_port FROM nodes WHERE domain IS NOT NULL ORDER BY id")}
+    if revision!=p["revision"] or before!=p["before"] or topology!=p["topology"]:raise ValueError("Stale revision")
     if p["before"]==p["after"]:raise ValueError("No change")
     next_rev=revision+1
     if revision:

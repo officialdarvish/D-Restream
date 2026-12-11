@@ -49,3 +49,4 @@ class DomainStateTests(unittest.TestCase):
         q=proposal(db,"https://next.example.com",{"1":"alias.example.com"})
         self.assertNotEqual(p["digest"],q["digest"])
         self.assertFalse(readiness(q))
+        with self.assertRaises(ValueError):apply(db,p,1,p["digest"])

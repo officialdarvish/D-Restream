@@ -53,8 +53,8 @@ def landing(connect):
     other=canonical_host()
     if other:return other
     with connect() as db:plans,_=catalog(db)
-    return page("home","پخش هم‌زمان روی چند پلتفرم | Service Gaming",
-                "سرویس پخش هم‌زمان با OBS، مدیریت مقصدها و مشاهده پلن‌های اشتراک سرویس گیمینگ.",
+    return page("home","سرویس پخش هم‌زمان استریم با OBS | Service Gaming",
+                "با یک ورودی OBS مقصدهای پخش خود را تنظیم کنید و وضعیت ارسال، ظرفیت سرور و سهمیه اشتراک را در Service Gaming ببینید.",
                 plans=plans,days=PERIOD//86400,platforms=PLATFORMS)
 
 def install_site(app,connect):
@@ -63,14 +63,14 @@ def install_site(app,connect):
     def site_features():
         other=canonical_host()
         if other:return other
-        return page("features","امکانات پخش هم‌زمان | Service Gaming",
+        return page("features","مدیریت مقصدهای استریم، ترافیک و داک چت | Service Gaming",
                     "امکانات مدیریت مقصدهای استریم، بررسی سهمیه ورودی و داک خواندنی چت Kick و Twitch را بشناسید.",platforms=PLATFORMS)
 
     @app.get("/guide/")
     def site_guide():
         other=canonical_host()
         if other:return other
-        return page("guide","راهنمای راه‌اندازی OBS | Service Gaming",
+        return page("guide","آموزش تنظیم Server URL و Stream Key در OBS | Service Gaming",
                     "مراحل انتخاب سرور، وارد کردن جداگانه Server URL و Stream Key در OBS، افزودن مقصد و بررسی وضعیت ارسال را دنبال کنید.")
 
     @app.get("/plans/")
@@ -107,7 +107,7 @@ def install_site(app,connect):
         if other:return other
         with content_db() as db:
             articles=db.execute("SELECT slug,title,description,author,published,updated,image,alt FROM articles WHERE state='published' ORDER BY published DESC,id DESC").fetchall()
-        return page("blog","مقاله‌های پخش هم‌زمان | Service Gaming","راهنماهای منتشرشده درباره تنظیم OBS، پخش روی چند پلتفرم و عیب‌یابی کیفیت استریم را مطالعه کنید.",articles=articles,dates=dates,images=IMAGES)
+        return page("blog","مقاله‌های OBS و مدیریت استریم چندمقصدی | Service Gaming","راهنماهای منتشرشده درباره تنظیم OBS، پخش روی چند پلتفرم و عیب‌یابی کیفیت استریم را مطالعه کنید.",articles=articles,dates=dates,images=IMAGES)
 
     def article_page(row,preview=False):
         stamp=dates(row["published"]) if row["published"] else None
