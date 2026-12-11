@@ -67,6 +67,9 @@ class PublicSiteTests(unittest.TestCase):
             r=self.client.get("/legal/"+kind+"/",base_url=self.base)
             self.assertEqual(r.status_code,200)
             self.assertIn("noindex",r.headers["X-Robots-Tag"])
+            self.assertIn("هنوز فعال نیست",r.get_data(as_text=True))
+            self.assertNotIn("mailto:",r.get_data(as_text=True))
+            self.assertNotIn("tel:",r.get_data(as_text=True))
         self.assertIn("plan=gold",self.client.get("/purchase/gold/",base_url=self.base).location)
         self.assertEqual(self.client.get("/purchase/bad/",base_url=self.base).status_code,404)
     def test_selected_plan_login(self):
