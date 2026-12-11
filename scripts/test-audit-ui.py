@@ -38,6 +38,8 @@ def main():
         for lang in ("fa","en"):
             page.set_viewport_size({"width":390,"height":900})
             page.goto(origin+"/"+find("user",lang,"/profile"))
+            if page.locator(".dr-mobile-shortcuts").is_visible():
+                assert page.evaluate("parseFloat(getComputedStyle(document.documentElement).scrollPaddingBlockEnd)")>=96
             assert page.locator("#panel-sidebar [aria-current=page]").count()==1
             page.locator(".skip-main").focus()
             page.keyboard.press("Enter")
@@ -94,6 +96,9 @@ def main():
                         tab.hover();page.wait_for_timeout(200)
                         assert tab.evaluate(contrast)>=4.5
                         page.keyboard.press("Tab");tab.focus();assert tab.evaluate("(e)=>getComputedStyle(e).outlineStyle!=='none'")
+                    for control in page.locator(".auth-card .auth-control>input,.auth-card .date-grid select,.auth-card .reveal,.auth-card .auth-submit").all():
+                        page.keyboard.press("Tab");control.focus()
+                        assert control.evaluate("(e)=>getComputedStyle(e).outlineColor === 'rgb(33, 73, 166)' && parseFloat(getComputedStyle(e).outlineWidth)>=2"),(auth_path,lang,width,control.get_attribute("class"))
                     if width>=851:
                         assert page.locator(".auth-layout").evaluate("(e)=>Math.abs(e.querySelector('.auth-card').getBoundingClientRect().top-e.querySelector('.auth-hero').getBoundingClientRect().top)<=2")
             page.set_viewport_size({"width":390,"height":900})

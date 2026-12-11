@@ -160,6 +160,7 @@ def main():
                 pg.goto(origin+"/miniapp.html",wait_until="load")
                 pg.locator("#mini-overview").wait_for(state="visible")
                 assert pg.locator(".mini-islands>[data-view]").count()==5
+                assert pg.evaluate("parseFloat(getComputedStyle(document.documentElement).scrollPaddingBlockEnd)")>=106
                 assert pg.locator(".mini-island-circle").evaluate_all("(els)=>els.every(e=>Math.abs(e.clientWidth-e.clientHeight)<=1&&e.clientWidth>=42&&getComputedStyle(e).borderRadius==='50%')")
                 for view in ("home","plans","usage","orders","support"):
                     pg.locator('[data-view="'+view+'"]').click()
