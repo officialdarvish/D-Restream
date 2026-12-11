@@ -105,12 +105,12 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('id="auth-login-template"',full)
                     self.assertIn('id="auth-register-template"',full)
                     html=full.split('<template id="auth-login-template">',1)[0]+full.split("</template>",2)[-1]
-                    self.assertIn('class="auth-motion-art"',html)
-                    self.assertIn('class="auth-motion-art auth-motion-compact"',html)
-                    self.assertIn('viewBox="0 0 360 374"',html)
+                    self.assertIn('class="signal-art"',html)
+                    self.assertIn('viewBox="0 0 642 405"',html)
+                    self.assertIn('/legal/contact/',html)
                     self.assertIn('portal.css?v=sg1',html)
                     self.assertIn('v'+app.jinja_env.globals['project_version'],html)
-                    self.assertIn('auth.js?v=audit1',html)
+                    self.assertIn('auth.js?v=signal1',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
                     self.assertIn('aria-current="page"',html)
@@ -127,10 +127,9 @@ class PortalTest(unittest.TestCase):
                     else:
                         self.assertNotIn('id="password-strength"',html)
                         self.assertNotIn('name="birth_year"',html)
-                    self.assertEqual(html.count('class="packet out"'),6)
-                    for label in ("OBS Studio","Service Gaming","YouTube","Kick","Twitch"):
+                    for label in ("OBS","Service Gaming","YouTube","Kick","Aparat"):
                         self.assertIn(label,html)
-                    self.assertIn('letter-spacing="'+spacing+'"',html)
+                    self.assertNotIn('class="packet out"',html)
                     self.assertIsNotNone(self.client.get_cookie("dr_guest"))
     def test_media_usage_isolation_and_dashboard(self):
         import time
@@ -155,7 +154,7 @@ class PortalTest(unittest.TestCase):
         for lang in ("fa","en"):
             html=self.client.get("/?lang="+lang,base_url=self.base).get_data(as_text=True)
             self.assertIn('id="media-usage"',html)
-            self.assertIn("/static/media-usage.js?v=audit1",html)
+            self.assertIn("/static/media-usage.js?v=signal1",html)
         self.client=app.test_client()
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         self.assertEqual(self.client.get("/api/media-usage",base_url=self.base).get_json()["scope"],"shared_admin")
@@ -414,7 +413,7 @@ class PortalTest(unittest.TestCase):
             self.assertNotIn("Precision other destination",html)
             self.assertNotIn("hidden-test-key",html)
             self.assertNotIn('id="overview-preview"',html)
-            self.assertIn('/static/overview.js?v=sg3',html)
+            self.assertIn('/static/overview.js?v=signal2',html)
         self.client=app.test_client()
         self.assertEqual(self.sign_in("Darvish","test-admin-secret").status_code,303)
         html=self.client.get("/",base_url=self.base).get_data(as_text=True)

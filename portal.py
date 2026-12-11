@@ -389,7 +389,9 @@ def install_portal(app, connect, box, password, csrf_secret):
         from traffic_stats import report, ADMIN_SCOPE
         with connect() as db:
             try:
-                data=report(db,ADMIN_SCOPE if g.admin else g.user["id"],request.args.get("day"))
+                window=request.args.get("range")
+                if window is not None and window not in ("7","30"):raise ValueError("invalid range")
+                data=report(db,ADMIN_SCOPE if g.admin else g.user["id"],request.args.get("day"),days_count=int(window) if window else None)
             except ValueError:
                 abort(400)
         return jsonify(data)

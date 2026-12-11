@@ -17,7 +17,7 @@
   };
   const sum=(a,b)=>a===null||b===null?null:a+b;
   const input=by("usage-day");
-  let followToday=true, seq=0, lastFetch=0, hadData=false, controller=null;
+  let followToday=true, seq=0, lastFetch=0, hadData=false, controller=null, range=7;
   function text(id,value){by(id).textContent=value}
   function make(tag,cls,value){const el=document.createElement(tag);if(cls)el.className=cls;if(value!==undefined)el.textContent=value;return el}
   function render(d){
@@ -28,6 +28,8 @@
     text("usage-selected",fmtDay(d.selected,true));
     text("usage-range",fmtDay(d.days[0].day,true)+" – "+fmtDay(d.selected,true));
     text("usage-coverage",tr("شروع ثبت روزانه: ","Daily recording since: ")+fmtDay(d.coverage,true));
+    const measured=d.days.filter(x=>Number.isFinite(x.ingress));
+    text("usage-range-in",measured.length?fmt(measured.reduce((n,x)=>n+x.ingress,0)):tr("داده موجود نیست","No data available"));
     const max=Math.max(1,...d.days.flatMap(x=>[x.ingress||0,x.egress||0]));
     const mag=10**Math.floor(Math.log10(max));
     const scale=Math.ceil(max/mag)*mag;
@@ -37,7 +39,7 @@
     const ns="http://www.w3.org/2000/svg";
     function svg(tag,attrs){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));return node}
     const chart=svg("svg",{viewBox:"0 0 600 184",preserveAspectRatio:"none",class:"usage-line-chart","aria-hidden":"true"});
-    const colors={ingress:"#55c7ff",egress:"#b18bff"};
+    const colors={ingress:"var(--dr-chart-in)",egress:"var(--dr-chart-out)"};
     // Separate contiguous segments: never connect across unrecorded dates.
     for(const key of ["egress","ingress"]){
       let segment=[];
@@ -54,30 +56,34 @@
       };
       d.days.forEach((day,i)=>{
         if(day[key]===null||!Number.isFinite(day[key])){draw();return;}
-        segment.push([30+i*60,184- Math.max(0,Math.min(1,day[key]/scale))*184]);
+        segment.push([(i+.5)*600/d.days.length,184- Math.max(0,Math.min(1,day[key]/scale))*184]);
       });
       draw();
     }
     bars.append(chart);
-    for(const x of d.days){
+    bars.style.gridTemplateColumns="repeat("+d.days.length+",minmax(0,1fr))";
+    bars.dataset.range=String(d.days.length);
+    for(const [index,x] of d.days.entries()){
       const group=make("div","usage-group"+(x.day===d.selected?" is-selected":""));
       const pair=make("div","usage-pair");
       const desc=fmtDay(x.day,true)+" · "+tr("ورودی: ","Ingress: ")+fmt(x.ingress)+" · "+tr("خروجی: ","Egress: ")+fmt(x.egress);
       group.title=desc;group.setAttribute("aria-label",desc);
       if(x.ingress===null&&x.egress===null)pair.append(make("span","usage-missing","—"));
-      group.append(pair,make("small","",fmtDay(x.day)));bars.append(group);
+      group.append(pair,make("small","",d.days.length<=7||index===0||index===d.days.length-1||index%7===0?fmtDay(x.day):""));bars.append(group);
       const row=make("tr");for(const value of [fmtDay(x.day,true),fmt(x.ingress),fmt(x.egress)])row.append(make("td","",value));table.append(row);
     }
     const stamp=new Intl.DateTimeFormat(fa?"fa-IR-u-nu-latn":"en-GB",{timeStyle:"short",timeZone:"Asia/Tehran"}).format(new Date(d.updated*1000));
     text("usage-status",tr("آخرین دریافت: ","Last refresh: ")+stamp);
+    text("usage-sample",tr("آخرین روز ثبت داده: ","Last recorded day: ")+(d.last_recorded_day?fmtDay(d.last_recorded_day,true):tr("داده موجود نیست","No data available")));
   }
   async function refresh(){
     if(document.hidden)return;controller?.abort();controller=new AbortController();const token=++seq;lastFetch=Date.now();
     try{
-      const url="/api/media-usage"+(!followToday&&input.value?"?day="+encodeURIComponent(input.value):"");
+      const url="/api/media-usage?range="+range+(!followToday&&input.value?"&day="+encodeURIComponent(input.value):"");
       const data=await window.DRestreamPoll.json(url,10000,controller.signal);if(token===seq){render(data);hadData=true;window.DRestreamRecovered?.("media_usage");}
     }catch(error){if(token===seq&&!document.hidden){const message=window.DRestreamPoll.message(error,hadData);text("usage-status",message);window.DRestreamIncident?.("media_usage",message);}}
   }
+  document.querySelectorAll("[data-usage-range]").forEach(b=>b.addEventListener("click",()=>{range=Number(b.dataset.usageRange);for(const x of document.querySelectorAll("[data-usage-range]"))x.setAttribute("aria-pressed",String(x===b));refresh()}));
   input.addEventListener("change",()=>{followToday=!input.value||input.value===input.max;refresh()});
   by("usage-today").addEventListener("click",()=>{followToday=true;refresh()});
   document.addEventListener("visibilitychange",()=>{if(document.hidden){seq++;controller?.abort()}else if(Date.now()-lastFetch>=600000||!hadData)refresh()});

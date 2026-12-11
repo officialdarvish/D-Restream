@@ -86,7 +86,10 @@ def record_egress(db,nid,items,now):
             continue
         counter(db,uid,source,session,count,now)
 
-def report(db,scope,selected=None,now=None):
+def report(db,scope,selected=None,now=None,days_count=None):
+    if days_count is not None and (type(days_count) is not int or days_count not in (7,30)):
+        raise ValueError("invalid range")
+    count=days_count or 10
     now=time.time() if now is None else now
     today=date.fromisoformat(day_of(now))
     if selected is None:
@@ -97,7 +100,7 @@ def report(db,scope,selected=None,now=None):
         end=date.fromisoformat(selected)
         if end>today or end<date(1970,1,11):
             raise ValueError("invalid day")
-    start=end-timedelta(days=9)
+    start=end-timedelta(days=count-1)
     coverage=db.execute("SELECT value FROM media_usage_meta WHERE key='started'").fetchone()[0]
     totals=db.execute("SELECT COALESCE(sum(ingress),0),COALESCE(sum(egress),0) FROM media_usage_daily WHERE scope=?",(scope,)).fetchone()
     ingress=totals[0]
@@ -108,11 +111,21 @@ def report(db,scope,selected=None,now=None):
         "SELECT day,ingress,egress FROM media_usage_daily WHERE scope=? AND day BETWEEN ? AND ?",
         (scope,start.isoformat(),end.isoformat()))}
     days=[]
-    for i in range(10):
+    for i in range(count):
         day=(start+timedelta(days=i)).isoformat()
         pair=rows.get(day,(0,0)) if day>=coverage else (None,None)
+        # The new explicit chart ranges distinguish unmeasured directions
+        # from recorded values. Legacy 10-day API stays compatible.
+        if days_count is not None:
+            pair=tuple(v if v is not None and v>0 else None for v in rows.get(day,(None,None)))
         days.append(dict(day=day,ingress=pair[0],egress=pair[1]))
-    return dict(today=today.isoformat(),selected=end.isoformat(),coverage=coverage,
+    last_day=db.execute("SELECT max(day) FROM media_usage_daily WHERE scope=? AND (ingress>0 OR egress>0)",(scope,)).fetchone()[0]
+    if days_count is not None:
+        if not ingress:ingress=None
+        if not totals[1]:egress=None
+        else:egress=totals[1]
+    else:egress=totals[1]
+    return dict(last_recorded_day=last_day,range_days=count,today=today.isoformat(),selected=end.isoformat(),coverage=coverage,
                 timezone="Asia/Tehran",scope="shared_admin" if scope==ADMIN_SCOPE else "account",
-                lifetime=dict(ingress=ingress,egress=totals[1]),days=days,
+                lifetime=dict(ingress=ingress,egress=egress),days=days,
                 updated=int(now))

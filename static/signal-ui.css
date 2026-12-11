@@ -1,0 +1,75 @@
+/* Shared controls and surfaces; layout-specific rules below use the same tokens. */
+:where(.public-site,.panel-ui,.auth-page,.sg-mini) :is(a,button,input,textarea,select,summary):focus-visible{outline:var(--dr-focus);outline-offset:3px}
+:where(.public-site,.panel-ui,.auth-page,.sg-mini) :is(button,.button,.dr-action){min-height:var(--dr-target);border-radius:var(--dr-control)}
+:where(.public-site,.panel-ui,.auth-page,.sg-mini) :is(button,.button,.dr-action):disabled{opacity:.55;cursor:not-allowed}
+:where(.public-site,.panel-ui,.auth-page,.sg-mini) :is(.dr-card,.mini-card){border-radius:var(--dr-radius)}
+:where(.public-site,.panel-ui,.auth-page,.sg-mini) :is(bdi,[dir=ltr]){font-variant-numeric:tabular-nums;unicode-bidi:isolate}
+.signal-art{display:block;width:100%;height:auto;max-width:640px;margin-inline:auto;direction:ltr}
+.public-site a:not(.button){color:var(--dr-link)}
+.public-site .site-header .dr-action{background:var(--dr-light);color:var(--dr-light-text);border-color:var(--dr-light-border)}
+.public-site .site-hero{grid-template-columns:minmax(0,1fr) minmax(0,1.14fr);gap:var(--dr-section);align-items:center;padding-block:48px 32px}
+.public-site .site-hero h1{font-size:clamp(35px,5vw,68px);font-weight:850;line-height:1.35;letter-spacing:-.035em}
+.signal-blue{color:var(--dr-link)}.signal-kicker{display:flex;align-items:center;gap:8px;color:var(--dr-link);font-weight:750}.signal-kicker:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--dr-cyan);flex:none}
+.signal-platformbar{display:flex;justify-content:space-between;align-items:center;gap:var(--dr-space);flex-wrap:wrap;border-block-start:1px solid var(--dr-border);padding-block:var(--dr-space)}
+.signal-platformbar .site-platforms{margin:0}.signal-platformbar .site-platforms li{background:none;border:0}
+.public-site .signal-steps{background:var(--dr-light);color:var(--dr-light-text);box-shadow:0 0 0 100vmax var(--dr-light);clip-path:inset(0 -100vmax);padding-block:var(--dr-section);display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,2fr);gap:var(--dr-section);align-items:center;border:0}
+.signal-steps .site-step-grid{margin:0;gap:var(--dr-space);grid-template-columns:repeat(3,minmax(0,1fr))}.signal-steps .site-step-grid .dr-card{background:none;border:0;border-inline-start:1px solid var(--dr-light-border);border-radius:0;padding:0 12px;color:var(--dr-light-text)}
+.signal-steps .site-step-grid p{color:var(--dr-light-muted);margin:0}.signal-steps .site-step-no,.public-site .signal-steps a{color:var(--dr-light-link)}
+@media(max-width:850px){.public-site .site-hero{grid-template-columns:1fr;padding-block:32px 16px}.public-site .signal-steps{grid-template-columns:1fr;gap:12px}}
+@media(max-width:480px){.signal-steps .site-step-grid{grid-template-columns:1fr;gap:12px}.signal-platformbar .site-platforms{gap:4px}.signal-platformbar .site-platforms li{padding:4px}.public-site .site-hero h1{font-size:clamp(32px,9vw,42px)}}
+/* Real authentication form on the light side, artwork on a separate dark surface. */
+.auth-page.auth-spectrum{background:var(--dr-light);color:var(--dr-light-text);color-scheme:light}
+.auth-spectrum .ambient{display:none}.auth-spectrum .auth-shell{max-width:none;width:100%;min-height:100vh;padding:24px clamp(16px,4vw,48px)}
+.auth-spectrum .auth-top{max-width:1280px;width:100%;margin-inline:auto;color:var(--dr-light-text);flex-wrap:wrap;gap:12px}
+.auth-spectrum .auth-top .sg-wordmark,.auth-spectrum .auth-top a{color:var(--dr-light-text)}
+.auth-spectrum .auth-layout{max-width:1280px;width:100%;margin:16px auto;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"form motion";gap:24px;align-items:stretch}
+.auth-spectrum .auth-hero{position:relative;top:auto;background:radial-gradient(ellipse at 42% 42%,#2348b1 0%,#101e52 56%,#09162f 100%);border-radius:var(--dr-radius);padding:24px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;color:var(--dr-text);min-width:0}
+.auth-spectrum .auth-hero p,.auth-spectrum .auth-hero .eyebrow{color:var(--dr-muted)}.auth-spectrum .auth-hero .hero-title{color:var(--dr-text);font-size:clamp(24px,3vw,34px)}.auth-spectrum .auth-hero .hero-title span{color:var(--dr-link)}
+.auth-spectrum .auth-card,.auth-spectrum .auth-card--login,.auth-spectrum .auth-card--register{--dr-bg:var(--dr-light);--dr-surface:var(--dr-light-surface);--dr-raised:var(--dr-light);--dr-border:var(--dr-light-border);--dr-text:var(--dr-light-text);--dr-muted:var(--dr-light-muted);--dr-link:var(--dr-light-link);--field-valid:#16704f;--field-invalid:#b02543;background:transparent;border:0;box-shadow:none;padding:clamp(12px,3vw,32px);max-width:520px;align-self:center;color:var(--dr-text);animation:none}
+.auth-spectrum .auth-card a{color:var(--dr-link)}.auth-spectrum .auth-card :is(.muted,small,.auth-field-label,.auth-kicker,.auth-secure-note,.auth-group-heading,.birth-field legend,.legal){color:var(--dr-muted)}
+.auth-spectrum .auth-card-intro{background:none;border:0;padding:0;box-shadow:none}.auth-spectrum .auth-intro-orbit,.auth-spectrum .auth-emblem{display:none}
+.auth-spectrum .auth-card-intro h1{color:var(--dr-text);font-size:clamp(30px,4vw,48px)}.auth-spectrum .auth-card-intro .auth-intro-copy{width:100%}
+.auth-spectrum .auth-tabs,.auth-spectrum .language-switch{background:var(--dr-light-surface);border-color:var(--dr-light-border)}.auth-spectrum :is(.auth-tabs,.language-switch) a.active{background:var(--dr-primary);color:var(--dr-on-primary);border-color:var(--dr-primary)}
+.auth-spectrum .auth-control>input,.auth-spectrum .date-grid select{background:var(--dr-light-surface);color:var(--dr-light-text);border:1px solid var(--dr-light-border);border-radius:var(--dr-control);min-height:var(--dr-target)}.auth-spectrum .auth-control>input::placeholder{color:var(--dr-light-muted)}
+.auth-spectrum .auth-field{--field-accent:var(--dr-light-link)}.auth-spectrum .auth-control>.auth-icon,.auth-spectrum .reveal{color:var(--dr-light-link)}.auth-spectrum .reveal{min-width:44px;min-height:44px}
+.auth-spectrum .auth-strength,.auth-spectrum .auth-consent-box,.auth-spectrum .birth-field{background:var(--dr-light-surface);border-color:var(--dr-light-border)}
+.auth-spectrum .auth-submit,.auth-spectrum .auth-card--register .auth-submit{background:var(--dr-primary);color:var(--dr-on-primary);border-radius:var(--dr-control);min-height:var(--dr-target);border-color:var(--dr-primary)}
+.auth-spectrum .auth-submit:hover{background:var(--dr-primary-hover)}.auth-spectrum .auth-footer{color:var(--dr-light-muted)}.auth-spectrum .dr-field-error{color:#a51e37}.auth-spectrum .auth-alert-error{background:#ffedf1;color:#992139;border-color:#e4a3b0}.auth-spectrum .auth-alert-success{background:#e2f5e9;color:#195b3d;border-color:#a1d5b9}
+.auth-support-links{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}.auth-support-links a{min-height:44px;display:inline-flex;align-items:center;text-decoration:underline}
+@media(max-width:850px){.auth-spectrum .auth-layout{grid-template-columns:1fr;grid-template-areas:"form";gap:16px}.auth-spectrum .auth-hero{display:none}.auth-spectrum .auth-shell{padding:16px}.auth-spectrum .auth-card{padding:16px 0;align-self:start}}
+/* Panel uses the same primary, linked-text color and surfaces. */
+.panel-ui a:not(.button):not(.dr-action){color:var(--dr-link)}.panel-ui .sidebar-modern nav a.active{background:#1b3d77;border-color:#4570b2;color:var(--dr-text)}.panel-ui .sidebar-modern{background:#0d182d}
+.panel-ui main :is(button,.button):not(.secondary):not(.delete):not(.stop):not(.copy-control):not(.node-select):not(.plan-buy):hover:not(:disabled){background:var(--dr-primary-hover)}
+.panel-ui main :is(.dr-card,.metric,.dash-kpi,.precision-output-card,.usage-stat,.node-compact,.settings-card){border-radius:var(--dr-radius)}
+.panel-ui .dr-mobile-shortcuts a[data-current=true]{color:var(--dr-link)}
+
+/* Signal Control layout and measured flow, using existing API/state and card components. */
+.panel-ui main .precision-live[data-admin="0"]{background:transparent;border:0;padding:0;gap:12px}
+.signal-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--dr-12)}
+.panel-ui main .signal-summary>.dr-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-content:start;margin:0;padding:var(--dr-12);min-width:0}
+.signal-summary strong,.signal-summary article>small:last-child{grid-column:1/-1}.signal-summary strong{font-size:clamp(16px,2vw,24px);overflow-wrap:anywhere;line-height:1.55}.signal-summary small{color:var(--dr-muted)}.signal-summary .ui-emblem{width:32px;height:32px;color:var(--dr-link);background:var(--dr-raised)}
+.signal-dashboard-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:var(--dr-space);align-items:start}.panel-ui main .signal-dashboard-grid>section{min-width:0;margin:0}
+.signal-route-map{background:linear-gradient(90deg,transparent 95%,#6483b21b 95%),linear-gradient(transparent 95%,#6483b21b 95%),var(--dr-bg);background-size:24px 24px;border:1px solid var(--dr-border);border-radius:var(--dr-control);padding:12px}.signal-route-map svg{display:block;width:100%;height:auto}.signal-route-lines{stroke:var(--dr-muted)}.signal-route-map[data-input=online] .signal-route-lines{stroke:var(--dr-cyan)}.signal-engine{fill:#214aab!important}.signal-targets{display:grid;gap:8px}.signal-target{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-block-start:1px solid var(--dr-border);padding:8px 0}.signal-target bdi{overflow-wrap:anywhere}
+.panel-ui main .signal-dashboard-grid .usage-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:12px 0;gap:8px}.signal-dashboard-grid .usage-stat{padding:8px 12px}.signal-dashboard-grid .usage-stat strong{font-size:clamp(15px,1.4vw,20px);overflow-wrap:anywhere}.panel-ui .usage-plot{min-width:0;grid-template-columns:48px minmax(0,1fr)}.usage-range-controls{display:flex;gap:8px;flex-wrap:wrap}.panel-ui main .usage-range-controls button[aria-pressed=true]{background:var(--dr-primary);color:var(--dr-on-primary)}.panel-ui .usage-dot.in{background:var(--dr-chart-in)}.panel-ui .usage-dot.out{background:var(--dr-chart-out)}
+@media(max-width:1100px){.signal-dashboard-grid{grid-template-columns:1fr}.signal-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){.signal-summary strong{font-size:16px}.signal-summary .ui-emblem{width:26px;height:26px}.signal-summary article{padding:8px!important}.signal-summary small{font-size:12px}.signal-route-map{padding:8px}.panel-ui main .precision-live[data-admin="0"] .dr-action{width:100%}}
+
+.public-site .site-kicker,.public-site .site-header nav a[aria-current=page]{color:var(--dr-link)}.public-site .site-header .dr-action.secondary{background:var(--dr-light);color:var(--dr-light-text)}.public-site .site-hero .site-muted{margin-block-start:12px}.public-site .signal-steps .signal-kicker{color:var(--dr-light-link)}.public-site .signal-steps .signal-kicker:before{background:var(--dr-primary)}
+.auth-spectrum .auth-card .auth-control>input,.auth-spectrum .auth-card .date-grid select{min-height:44px;border-radius:var(--dr-control)}.auth-spectrum .auth-card .auth-submit{min-height:44px}.auth-spectrum .auth-top .language-switch a:not(.active){color:var(--dr-light-link)}.auth-spectrum .auth-card .auth-tabs a:not(.active){color:var(--dr-light-link)}.auth-spectrum .auth-card .auth-consent-box .legal{color:var(--dr-light-muted)}
+.panel-ui .signal-chart-total{margin:8px 0}.signal-chart-total strong{font-size:clamp(22px,3vw,30px);color:var(--dr-text);font-weight:750}.panel-ui main .signal-dashboard-grid .usage-stat{border-radius:var(--dr-radius)}
+.panel-ui .signal-summary article .ui-emblem .ui-icon{width:18px;height:18px}.panel-ui .signal-route-map .signal-target .dr-status{min-width:0;max-width:100%}.panel-ui .signal-target bdi{min-width:0}
+
+/* Signal reference: form at reading start, artwork at the opposite side. */
+@media(min-width:851px){.auth-spectrum .auth-layout>.auth-card{grid-area:form}.auth-spectrum .auth-layout>.auth-hero{grid-area:motion}}
+.auth-spectrum .auth-top .brand span,.auth-spectrum .auth-card .auth-alt,.auth-spectrum .auth-card .auth-field-help,.auth-spectrum .auth-card .reveal{color:var(--dr-light-link)}
+.auth-spectrum .auth-card .auth-alt{color:var(--dr-light-muted)}
+.auth-spectrum .auth-tabs a.active{box-shadow:none}
+.public-site .site-hero .dr-action:not(.secondary):hover{background:var(--dr-primary-hover)}
+.panel-ui main .signal-dashboard-grid .media-usage{display:flex;flex-direction:column;gap:12px}
+.panel-ui main .signal-dashboard-grid .usage-head{order:0}
+.panel-ui main .signal-dashboard-grid .usage-chart-card{order:1}
+.panel-ui main .signal-dashboard-grid .usage-cards{order:2}
+.panel-ui main .signal-dashboard-grid .usage-footer{order:3}
+.panel-ui main .signal-dashboard-grid .usage-note{order:4}
+.panel-ui main .signal-dashboard-grid .usage-stat{min-width:0}
+@media(max-width:480px){.panel-ui main .signal-dashboard-grid .usage-cards{grid-template-columns:1fr}}

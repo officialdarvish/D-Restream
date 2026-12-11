@@ -10,7 +10,8 @@ class PublicSiteTests(unittest.TestCase):
         r=self.client.get("/",base_url=self.base)
         self.assertEqual(r.status_code,200)
         html=r.get_data(as_text=True)
-        self.assertIn("پخش هم‌زمان روی چند پلتفرم",html)
+        self.assertIn("یک بار پخش کن.",html)
+        self.assertIn("چند جا دیده شو.",html)
         self.assertIn('rel="canonical" href="https://servicegaming.ir/"',html)
         self.assertNotIn("X-Robots-Tag",r.headers)
         for script in ("dashboard.js","overview.js","hls.min.js","notices.js","portal.css"):

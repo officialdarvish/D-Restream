@@ -16,7 +16,9 @@
   function list(id,rows,empty){const root=el(id);root.replaceChildren();for(const value of rows.length?rows:[empty])root.append(text("li",value));}
   function cards(id,rows,empty){const root=el(id);root.replaceChildren();if(!rows.length){root.append(text("p",empty,"mini-muted"));return;}for(const row of rows){const item=document.createElement("section");item.className="mini-item";item.append(text("h3",row.title));for(const line of row.lines)item.append(text("p",line,"mini-muted"));if(row.support){const a=text("a","پیگیری این سفارش","mini-order-support");a.href="https://t.me/itsme_Darvish";item.append(a);}root.append(item);}}
   let current="home",generation=0;
-  function show(view){if(!document.querySelector('[data-panel="'+view+'"]'))return;current=view;document.querySelectorAll("[data-panel]").forEach(n=>n.hidden=n.dataset.panel!==view);document.querySelectorAll("[data-view]").forEach(n=>{if(n.dataset.view===view)n.setAttribute("aria-current","page");else n.removeAttribute("aria-current");});if(view==="home")tg?.BackButton?.hide();else tg?.BackButton?.show();}
+  function volume(view){document.querySelectorAll("[data-volume-panel]").forEach(n=>n.hidden=n.dataset.volumePanel!==view);document.querySelectorAll("[data-volume]").forEach(n=>n.setAttribute("aria-pressed",String(n.dataset.volume===view)));}
+  function show(view){if(!document.querySelector('[data-panel="'+view+'"]'))return;current=view;document.querySelectorAll("[data-panel]").forEach(n=>n.hidden=n.dataset.panel!==view);document.querySelectorAll("[data-view]").forEach(n=>{if(n.dataset.view===view)n.setAttribute("aria-current","page");else n.removeAttribute("aria-current");});if(view==="home")tg?.BackButton?.hide();else tg?.BackButton?.show();window.scrollTo(0,0);}
+  document.querySelectorAll("[data-volume]").forEach(b=>b.addEventListener("click",()=>volume(b.dataset.volume)));
   document.querySelectorAll("[data-view],[data-go]").forEach(b=>b.addEventListener("click",()=>show(b.dataset.view||b.dataset.go)));
   tg?.BackButton?.onClick(()=>show("home"));
   el("mini-close").addEventListener("click",()=>tg?.close());
@@ -24,8 +26,16 @@
   function populate(v){
     el("mini-balance").textContent=bytes(v.quota.remaining);
     el("mini-progress").value=v.quota.total?Math.min(100,Math.max(0,100*v.quota.used/v.quota.total)):0;
-    el("mini-progress").hidden=!v.quota.total;
-    facts("mini-plan",[["پلن فعال",v.subscription.plan||"بدون اشتراک فعال"],["پایان اعتبار",when(v.subscription.expires)],["مقصد روشن / مجاز",number.format(v.subscription.outputs_used)+" / "+number.format(v.subscription.outputs_limit)]]);
+    el("mini-progress").hidden=true;
+    const valid=Number.isFinite(v.quota.total)&&v.quota.total>0&&Number.isFinite(v.quota.remaining);
+    const remaining=valid?Math.max(0,Math.min(100,100*v.quota.remaining/v.quota.total)):0;
+    el("mini-gauge-value").setAttribute("stroke-dasharray",remaining+" 100");
+    el("mini-gauge-total").textContent=valid?"از "+bytes(v.quota.total):"سهمیه فعال موجود نیست";
+    el("mini-gauge").setAttribute("aria-label",valid?"مانده سهمیه: "+bytes(v.quota.remaining)+" از "+bytes(v.quota.total):"سهمیه فعال موجود نیست");
+    if(!valid)el("mini-balance").textContent="—";
+    const today=v.traffic.days.find(d=>d.day===v.traffic.today);
+    facts("mini-today",[["ورودی",bytes(today?.ingress)],["خروجی",bytes(today?.egress)]]);
+    facts("mini-plan",[["پلن فعال",labels[v.subscription.plan]||v.subscription.plan||"بدون اشتراک فعال"],["پایان اعتبار",when(v.subscription.expires)],["مقصد روشن / مجاز",number.format(v.subscription.outputs_used)+" / "+number.format(v.subscription.outputs_limit)]]);
     facts("mini-quota",[["مانده سهمیه ورودی",bytes(v.quota.remaining)],["حجم مصرف‌شده سهمیه پایه",bytes(v.quota.used)],["کل سهمیه ورودی",bytes(v.quota.total)],["حجم قدیمی ایران",bytes(v.legacy_iran_bytes)]]);
     list("mini-grants",v.scoped.map(x=>bytes(x.remaining)+" مانده از "+bytes(x.total)+" · "+(x.nodes.join("، ")||"بدون سرور در دسترس")),"بسته اختصاصی با مانده مثبت ثبت نشده است.");
     cards("mini-plans",v.plans.map(p=>({title:p.name,lines:[number.format(p.outputs)+" مقصد · "+number.format(p.ingress_gb)+" GB سهمیه پایه","تعرفه وب: "+money(p.web_price),"محاسبه برای همین حساب: "+(actions[p.action]||"نامشخص")+" · "+money(p.amount),p.action==="upgrade"?"حفظ اعتبار باقی‌مانده + "+number.format(p.gift)+" روز هدیه پس از تأیید":number.format(p.days)+" روز دوره پایه","خرید تلگرامی غیرفعال"]})),"پلنی برای نمایش موجود نیست.");
@@ -46,5 +56,7 @@
       populate(v);el("mini-status").textContent="اطلاعات حساب دریافت شد؛ فقط مشاهده.";el("mini-overview").hidden=false;el("mini-retry").hidden=false;el("mini-retry").textContent="به‌روزرسانی";show(current);
     }catch(error){if(seq===generation){el("mini-status").textContent="گرفتن اطلاعات ممکن نشد. اینترنت را بررسی و دوباره تلاش کنید.";el("mini-retry").hidden=false;el("mini-retry").textContent="تلاش دوباره";}}finally{clearTimeout(timeout);}
   }
+  function safeInsets(){const content=tg?.contentSafeAreaInset;const safe=tg?.safeAreaInset;document.documentElement.style.setProperty("--tg-bottom",Math.max(0,Number(content?.bottom)||0,Number(safe?.bottom)||0)+"px");}
+  safeInsets();tg?.onEvent?.("safeAreaChanged",safeInsets);tg?.onEvent?.("contentSafeAreaChanged",safeInsets);
   el("mini-retry").addEventListener("click",load);tg?.ready();load();
 })();

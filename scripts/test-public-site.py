@@ -43,7 +43,7 @@ def main():
                 assert measured["js_requests"]==0,(item,width,measured)
                 assert measured["lcp_ms"] is not None,(item,width,measured)
                 assert measured["cls"]<=0.1,(item,width,measured,page.evaluate("window.qaMetrics.shifts"))
-                assert page.evaluate("""()=>{const lum=s=>{const x=s.trim().replace('#','');const v=[0,2,4].map(i=>parseInt(x.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return v[0]*.2126+v[1]*.7152+v[2]*.0722};const c=getComputedStyle(document.documentElement);return [['--dr-text','--dr-bg'],['--dr-muted','--dr-surface'],['--dr-on-primary','--dr-primary'],['--dr-primary','--dr-raised']].every(([a,b])=>{const x=lum(c.getPropertyValue(a)),y=lum(c.getPropertyValue(b));return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)>=4.5})}"""),"token contrast"
+                assert page.evaluate("""()=>{const lum=s=>{const x=s.trim().replace('#','');const v=[0,2,4].map(i=>parseInt(x.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return v[0]*.2126+v[1]*.7152+v[2]*.0722};const c=getComputedStyle(document.documentElement);return [['--dr-text','--dr-bg'],['--dr-muted','--dr-surface'],['--dr-on-primary','--dr-primary'],['--dr-link','--dr-raised']].every(([a,b])=>{const x=lum(c.getPropertyValue(a)),y=lum(c.getPropertyValue(b));return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)>=4.5})}"""),"token contrast"
                 rows.append(dict(page=item["name"],width=width,**measured))
                 if width in (390,1440):
                     page.screenshot(path=str(out/f'{item["name"]}-{width}.png'),full_page=True,animations="disabled")
@@ -128,7 +128,7 @@ def main():
         if (folder/"miniapp.html").exists():
             data=json.loads((folder/"miniapp-data.json").read_text())
             sdk="window.Telegram={WebApp:{initData:'synthetic-fixture-not-real',ready(){},close(){},BackButton:{onClick(fn){window.fixtureBack=fn},show(){},hide(){}}}};"
-            for width in (320,390,768,1440):
+            for width in (320,390,768,1024,1440):
                 ctx=browser.new_context(viewport={"width":width,"height":844},reduced_motion="reduce")
                 pg=ctx.new_page()
                 def route(r):
@@ -139,14 +139,22 @@ def main():
                 pg.route("**/*",route)
                 pg.goto(origin+"/miniapp.html",wait_until="load")
                 pg.locator("#mini-overview").wait_for(state="visible")
-                for view in ("home","plans","packages","usage","orders","support"):
+                assert pg.locator(".mini-islands>[data-view]").count()==5
+                assert pg.locator(".mini-island-circle").evaluate_all("(els)=>els.every(e=>Math.abs(e.clientWidth-e.clientHeight)<=1&&e.clientWidth>=42&&getComputedStyle(e).borderRadius==='50%')")
+                for view in ("home","plans","usage","orders","support"):
                     pg.locator('[data-view="'+view+'"]').click()
                     assert pg.locator('[data-panel="'+view+'"]').is_visible()
+                    assert pg.locator(".mini-island[aria-current=page]").count()==1
                     assert pg.locator("[data-panel]:visible").count()==1
                     if view=="usage":
                         assert "حجم مصرف‌شده سهمیه پایه" in pg.locator("#mini-quota").inner_text()
                         assert "47 GB" in pg.locator("#mini-quota").inner_text()
                         assert "داده موجود نیست" in pg.locator("#mini-days").inner_text()
+                        pg.locator('[data-volume="packages"]').click()
+                        assert pg.locator('[data-volume-panel="packages"]').is_visible()
+                        assert pg.locator('[data-volume-panel="usage"]').is_hidden()
+                        if width in (390,1440):pg.screenshot(path=str(out/f"miniapp-packages-{width}.png"),full_page=True,animations="disabled")
+                        pg.locator('[data-volume="usage"]').click()
                     if view=="orders":
                         assert "ثبت شده؛ تأیید جداگانه است" in pg.locator("#mini-orders").inner_text()
                         assert "در انتظار بررسی" in pg.locator("#mini-orders").inner_text()
@@ -168,12 +176,17 @@ def main():
                 assert "سفارشی ثبت نشده" in pg.locator("#mini-orders").inner_text()
                 pg.locator('[data-view="support"]').click()
                 assert "تیکتی ثبت نشده" in pg.locator("#mini-tickets").inner_text()
-                pg.route("**/api/telegram/miniapp/overview",lambda r:r.fulfill(status=401,json={"error":"invalid_session"}))
+                pg.route("**/api/telegram/miniapp/overview",lambda r:r.fulfill(status=403,json={"error":"account_not_linked"}))
                 pg.locator("#mini-retry").click()
+                pg.wait_for_function("document.querySelector('#mini-status').textContent.includes('متصل نیست')")
+                assert pg.locator("#mini-overview").is_hidden()
+                pg.route("**/api/telegram/miniapp/overview",lambda r:r.fulfill(status=401,json={"error":"invalid_session"}))
+                pg.reload()
                 pg.wait_for_function("document.querySelector('#mini-status').textContent.includes('منقضی')")
                 assert pg.locator("#mini-overview").is_hidden()
                 ctx.close()
-            print("PASS Mini App six views, four widths, synthetic SDK and real fixture snapshot; not native Telegram",flush=True)
+ 
+            print("PASS Mini App five Islands tabs and nested packages, five widths, synthetic SDK and real fixture snapshot; not native Telegram",flush=True)
         browser.close()
     with (out/"lab-metrics.csv").open("w",newline="",encoding="utf-8") as file:
         w=csv.DictWriter(file,fieldnames=list(rows[0]));w.writeheader();w.writerows(rows)

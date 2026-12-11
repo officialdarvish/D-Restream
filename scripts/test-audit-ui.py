@@ -118,6 +118,8 @@ def main():
                 page.wait_for_function("document.querySelector('#overview-state').dataset.state === "+json.dumps(input_state))
                 assert page.locator("#dr-next-action").evaluate("(e)=>e.getBoundingClientRect().bottom<=window.innerHeight-64"),(lang,input_state,"CTA below fold")
                 assert page.locator("#overview-state").evaluate("(e)=>e.getBoundingClientRect().bottom<=window.innerHeight")
+                assert page.locator(".signal-summary>article").count()==4
+                assert page.locator("#signal-route-map").get_attribute("data-input")==input_state
                 assert page.locator(".dr-mobile-shortcuts").evaluate("(e)=>e.getBoundingClientRect().bottom<=window.innerHeight+1")
                 page.unroute("**/api/my-stream/outputs")
             for online,expected in ((False,"offline"),(True,"online"),(None,"unknown")):

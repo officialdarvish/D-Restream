@@ -74,7 +74,7 @@ function switchMode(mode,href,push){
  currentCard.querySelectorAll("input[type=password],input[name=password],input[name=confirm]").forEach(input=>{input.value="";});
  currentCard.replaceWith(fresh);currentCard=fresh;unbind=bindAuth(currentCard);
  if(push)history.pushState({authMode:mode},"",href);
- document.title="D Restream · "+tr(mode==="login"?"ورود":"ثبت‌نام",mode==="login"?"Sign in":"Register");
+ document.title="Service Gaming · "+tr(mode==="login"?"ورود":"ثبت‌نام",mode==="login"?"Sign in":"Register");
  const selected=currentCard.querySelector(".auth-tabs a.active");if(selected)selected.focus({preventScroll:true});
 }
 document.addEventListener("click",event=>{
