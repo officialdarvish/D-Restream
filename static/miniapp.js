@@ -12,7 +12,7 @@
   const topics={stream:"اتصال OBS و پخش",account:"حساب",subscription:"اشتراک و حجم",payment:"سفارش و پرداخت",other:"سایر موارد"};
   const errors={unavailable:"مینی‌اپ موقتاً در دسترس نیست؛ دوباره تلاش کنید.",account_not_linked:"حساب مشتری متصل نیست. از پنل، اتصال تلگرام را انجام دهید و از ربات دوباره باز کنید.",invalid_session:"اتصال نامعتبر یا منقضی است؛ مینی‌اپ را ببندید و از ربات باز کنید.",invalid_request:"درخواست اتصال معتبر نیست."};
   const text=(tag,value,cls)=>{const n=document.createElement(tag);n.textContent=value;if(cls)n.className=cls;return n;};
-  function facts(id,rows){const root=el(id);root.replaceChildren();for(const [k,v] of rows){const row=document.createElement("div");row.append(text("dt",k),text("dd",v));root.append(row);}}
+  function facts(id,rows){const root=el(id);root.replaceChildren();for(const [k,v] of rows){const row=document.createElement("div");const dd=text("dd",v);if(/^[-0-9., /]+(?: GB)?$/.test(v)){dd.textContent="";const isolated=text("bdi",v);isolated.dir="ltr";dd.append(isolated);}row.append(text("dt",k),dd);root.append(row);}}
   function list(id,rows,empty){const root=el(id);root.replaceChildren();for(const value of rows.length?rows:[empty])root.append(text("li",value));}
   function cards(id,rows,empty){const root=el(id);root.replaceChildren();if(!rows.length){root.append(text("p",empty,"mini-muted"));return;}for(const row of rows){const item=document.createElement("section");item.className="mini-item";item.append(text("h3",row.title));for(const line of row.lines)item.append(text("p",line,"mini-muted"));if(row.support){const a=text("a","پیگیری این سفارش","mini-order-support");a.href="https://t.me/itsme_Darvish";item.append(a);}root.append(item);}}
   let current="home",generation=0;
@@ -20,6 +20,7 @@
   document.querySelectorAll("[data-view],[data-go]").forEach(b=>b.addEventListener("click",()=>show(b.dataset.view||b.dataset.go)));
   tg?.BackButton?.onClick(()=>show("home"));
   el("mini-close").addEventListener("click",()=>tg?.close());
+  document.addEventListener("click",event=>{const anchor=event.target.closest?.('a[href="https://t.me/itsme_Darvish"]');if(anchor&&typeof tg?.openTelegramLink==="function"){event.preventDefault();tg.openTelegramLink(anchor.href);}});
   function populate(v){
     el("mini-balance").textContent=bytes(v.quota.remaining);
     el("mini-progress").value=v.quota.total?Math.min(100,Math.max(0,100*v.quota.used/v.quota.total)):0;

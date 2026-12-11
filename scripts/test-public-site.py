@@ -119,7 +119,7 @@ def main():
                 ctx.close()
         if (folder/"miniapp.html").exists():
             data=json.loads((folder/"miniapp-data.json").read_text())
-            sdk="window.Telegram={WebApp:{initData:'synthetic-fixture-not-real',ready(){},close(){},BackButton:{onClick(){},show(){},hide(){}}}};"
+            sdk="window.Telegram={WebApp:{initData:'synthetic-fixture-not-real',ready(){},close(){},BackButton:{onClick(fn){window.fixtureBack=fn},show(){},hide(){}}}};"
             for width in (320,390,768,1440):
                 ctx=browser.new_context(viewport={"width":width,"height":844},reduced_motion="reduce")
                 pg=ctx.new_page()
@@ -138,6 +138,21 @@ def main():
                     assert pg.evaluate("document.documentElement.scrollWidth-document.documentElement.clientWidth")<=1,(view,width)
                     if width in (390,1440):pg.screenshot(path=str(out/f"miniapp-{view}-{width}.png"),full_page=True,animations="disabled")
                 assert pg.locator(".mini-link").get_attribute("href")=="https://t.me/itsme_Darvish"
+                pg.evaluate("window.fixtureBack()")
+                assert pg.locator('[data-panel="home"]').is_visible()
+                assert pg.locator("#mini-plan dd bdi").last.inner_text()=="0 / 2"
+                pg.route("**/api/telegram/miniapp/overview",lambda r:r.fulfill(status=503,json={"error":"unavailable"}))
+                pg.locator("#mini-retry").click()
+                pg.wait_for_function("document.querySelector('#mini-status').textContent.includes('موقتاً')")
+                assert pg.locator("#mini-overview").is_hidden()
+                empty=dict(data,orders=[],tickets=[],packages=[],scoped=[])
+                pg.route("**/api/telegram/miniapp/overview",lambda r:r.fulfill(json=empty))
+                pg.locator("#mini-retry").click()
+                pg.locator("#mini-overview").wait_for(state="visible")
+                pg.locator('[data-view="orders"]').click()
+                assert "سفارشی ثبت نشده" in pg.locator("#mini-orders").inner_text()
+                pg.locator('[data-view="support"]').click()
+                assert "تیکتی ثبت نشده" in pg.locator("#mini-tickets").inner_text()
                 pg.route("**/api/telegram/miniapp/overview",lambda r:r.fulfill(status=401,json={"error":"invalid_session"}))
                 pg.locator("#mini-retry").click()
                 pg.wait_for_function("document.querySelector('#mini-status').textContent.includes('منقضی')")

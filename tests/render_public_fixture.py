@@ -48,13 +48,20 @@ def main():
         db.execute("INSERT INTO cluster_streams(user_id,node_id,secret,expires) VALUES (?,?,?,?)",(uid,nid,BOX.encrypt(b"fixture-only-not-a-real-key"),now+86400))
     # Read-only Mini App screenshot data, from this disposable account only.
     from miniapp import account_snapshot
-    from billing import save_quota,GB
+    from billing import save_quota,GB,add_traffic_package
     from traffic_stats import add_daily
     with connect() as db:
         save_quota(db,uid,now-60,"bronze",200*GB,47*GB)
         add_daily(db,uid,now,ingress=2*GB,egress=4*GB)
         db.execute("INSERT INTO usage_totals(user_id,ingress_bytes,updated) VALUES(?,?,?)",(uid,47*GB,now))
         db.execute("INSERT INTO tg_support_tickets(user_id,request_ref,body,created,topic) VALUES(?,?,?,?,?)",(uid,"fixture-ticket",BOX.encrypt(b"fixture only"),now,"stream"))
+        # No payment calls. Synthetic historical rows, not financial activity.
+        db.execute("UPDATE nodes SET meter_version=1,name=? WHERE id=?",("سرور آزمایشی برای بررسی نمایش نام طولانی در موبایل",nid))
+        pid=add_traffic_package(db,25,120000,[nid])
+        oid=db.execute("INSERT INTO payment_orders(user_id,kind,product,amount,card,status,created,nonce,traffic_gb_snapshot) VALUES(?,?,?,?,?,'approved',?,?,?)",(uid,"traffic","pkg:"+str(pid),120000,"fixture-no-real-card",now-3600,"fixture-grant",25)).lastrowid
+        db.execute("INSERT INTO traffic_order_nodes VALUES (?,?)",(oid,nid))
+        db.execute("INSERT INTO traffic_grants VALUES(?,?,?,?)",(oid,uid,25*GB,15*GB))
+        db.execute("INSERT INTO payment_orders(user_id,kind,product,amount,card,status,created,nonce,receipt) VALUES(?,?,?,?,?,'pending',?,?,?)",(uid,"plan","silver",100000,"fixture-no-real-card",now,"fixture-pending",BOX.encrypt(b"fixture-not-real-receipt")))
         data=account_snapshot(db,uid,now)
     app.config["TELEGRAM_MINIAPP_ENABLED"]=True
     shell=guest.get("/telegram/miniapp",base_url=base)
