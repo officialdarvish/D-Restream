@@ -53,7 +53,10 @@ class PublicSiteTests(unittest.TestCase):
         for path in ("/api/status","/admin/unknown","/purchase/bad/","/login/"):
             r=self.client.get(path,base_url=self.base)
             self.assertNotIn("بازگشت به صفحهٔ اصلی",r.get_data(as_text=True))
-        self.assertEqual(self.client.post("/plans",base_url=self.base).status_code,405)
+        # Public GET/HEAD normalization must never redirect or execute a POST.
+        r=self.client.post("/plans",base_url=self.base)
+        self.assertIn(r.status_code,(404,405))
+        self.assertNotIn("Location",r.headers)
 
     def test_plans_and_unapproved_trust(self):
         r=self.client.get("/plans/",base_url=self.base)
