@@ -139,3 +139,61 @@ def save_article(db,aid,form,upload=None):
         db.execute("UPDATE articles SET slug=?,title=?,seo_title=?,description=?,body=?,author=?,image=?,alt=?,state=?,published=?,updated=?,revision=revision+1 WHERE id=?",args+(aid,))
         return aid
     return db.execute("INSERT INTO articles(slug,title,seo_title,description,body,author,image,alt,state,published,updated) VALUES (?,?,?,?,?,?,?,?,?,?,?)",args).lastrowid
+
+
+# Owner approved this editorial publication in the live-fix checklist. No invented byline.
+APPROVED_OBS_TITLE="راه‌اندازی پخش هم‌زمان با OBS در Service Gaming"
+APPROVED_OBS_SEO="آموزش راه‌اندازی پخش هم‌زمان با OBS در Service Gaming"
+APPROVED_OBS_DESCRIPTION="از انتخاب اشتراک و سرور تا افزودن مقصد، تنظیم OBS و آزمون اولیه؛ راهنمای عملی پخش هم‌زمان و رفع خطاهای رایج."
+APPROVED_OBS_BODY="""این راهنما برای کاربری است که می‌خواهد با یک ورودی OBS به چند مقصد پخش کند. Service Gaming ورودی را دریافت و به مقصدهایی که در پنل تنظیم کرده‌اید ارسال می‌کند. ظرفیت اشتراک، سرور و مجوز پخش در هر پلتفرم همچنان اهمیت دارند؛ برقرار بودن یک مقصد تضمین‌کننده ارسال به بقیه نیست.
+
+## 1. پیش‌نیازها را آماده کنید
+
+اشتراک فعال، نسخه به‌روز OBS Studio، اینترنت با آپلود پایدار و حساب دارای مجوز پخش زنده در هر مقصد را بررسی کنید. در صفحه پلن‌ها تعداد مقصدهای هم‌زمان و سهمیه ورودی را مقایسه کنید. فروش مستقیم عمومی و درگاه ملت در این نسخه فعال نیستند. اگر اشتراک ندارید، صفحه مرور پلن به‌تنهایی اشتراک را فعال نمی‌کند.
+
+## 2. سرور را انتخاب کنید
+
+پس از ورود به پنل، در بخش سرورها وضعیت دسترسی، ظرفیت و ترافیک را بررسی کنید. در بخش اطلاعات ری‌استریم، سرور واجد شرایط را انتخاب کنید. اگر از قبل سرور اختصاص یافته است و پخش برقرار است، برای تغییر سرور ابتدا پخش را متوقف کنید. کلید و نشانی اتصال را از همان حساب خود دریافت کنید.
+
+## 3. مقصدها را اضافه کنید
+
+در مدیریت مقصدها پلتفرم را انتخاب کنید. Server URL و Stream Key مقصد را از داشبورد رسمی همان پلتفرم دریافت و در فیلدهای مربوط وارد کنید. ابتدا یک مقصد را فعال کنید. آپارات، Kick، YouTube، Twitch و TeleLive در فهرست مقصدهای پنل قرار دارند؛ دسترسی واقعی به شرایط حساب و پلتفرم وابسته است. کلید مقصد را با کلید ورودی Service Gaming اشتباه نگیرید.
+
+## 4. OBS را به ورودی پنل وصل کنید
+
+در OBS یک صحنه و منبع تصویر/صدا آماده کنید. به Settings سپس Stream بروید؛ در Service گزینه Custom را انتخاب کنید. نشانی Server URL حساب خود را از صفحه اطلاعات ری‌استریم در فیلد Server وارد کنید و Stream Key اختصاصی را جداگانه در فیلد Stream Key بگذارید. تغییرات را با Apply و OK ذخیره کنید. مقادیر اتصال را در اسکرین‌شات، ویدئو یا پیام عمومی نشان ندهید.
+
+## 5. کیفیت و مصرف داده را برآورد کنید
+
+وضوح، نرخ فریم و بیت‌ریت را مطابق توان رمزگذار و محدودیت مقصدهای خود انتخاب کنید. مثال محاسباتی، نه تنظیم پیشنهادی همگانی: اگر تصویر 6000 kbps و صدا 160 kbps باشد، مصرف داده خام ورودی در یک ساعت تقریباً 2.77 گیگابایت ده‌دهی است. سربار پروتکل و نوسان نرخ در این عدد لحاظ نشده و ملاک نهایی، شمارنده واقعی پنل است. پیش از پخش طولانی سهمیه و ظرفیت سرور را بررسی کنید.
+
+## 6. یک پخش کوتاه آزمایشی انجام دهید
+
+در مقصدی که اجازه آزمون دارید، Start Streaming را بزنید. ابتدا وضعیت اتصال OBS را در پنل و سپس ارسال مقصد اول را بررسی کنید؛ در داشبورد رسمی مقصد نیز دریافت تصویر و صدا را کنترل کنید. اگر آزمون موفق بود، مقصد دوم را با توجه به ظرفیت اشتراک اضافه و مستقل بررسی کنید. برای پایان آزمون از Stop Streaming استفاده کنید.
+
+## 7. اگر اتصال برقرار نشد
+
+اگر ورودی OBS قطع است، وضعیت اینترنت، نشانی سرور، کلید اختصاصی و وضعیت نود را بررسی کنید. در OBS پنجره Stats را باز کنید؛ dropped frames ناشی از شبکه را از encoding lag و rendering lag تفکیک کنید. اگر ورودی برقرار اما فقط یک مقصد قطع است، اعتبار کلید و وضعیت همان حساب مقصد را بررسی کنید. قطع و وصل کل ورودی می‌تواند سایر مقصدها را هم متوقف کند. هر بار یک تنظیم را تغییر دهید تا علت مشخص شود.
+
+## 8. چت و پایان پخش
+
+در صورت نیاز، برای لینک‌های معتبر چت Kick یا Twitch از بخش چت پلتفرم لینک خصوصی Dock بگیرید و آن را در Docks سپس Custom Browser Docks وارد کنید. این قابلیت خواندنی است؛ ارسال پیام از Dock ارائه نمی‌شود. لینک خصوصی را به دیگران ندهید. پس از پایان پخش، قطع ورودی و وضعیت مقصدها و سهمیه باقیمانده را بررسی کنید.
+
+برای مرور تصویری فیلدهای اتصال، راهنمای OBS سایت را بخوانید؛ صفحه امکانات نیز تفاوت مدیریت مقصدها، سهمیه و Dock را توضیح می‌دهد."""
+def publish_approved_obs(path):
+    """Explicit, idempotent operator action. Never overwrite edited drafts or live articles."""
+    with open_content(path) as db:
+        db.execute("BEGIN IMMEDIATE")
+        row,alias=read_article(db,"obs-multistream")
+        if not row or alias:raise ValueError("Original OBS draft not found; inspect editorial store")
+        if row["state"]=="published":
+            if row["title"]==APPROVED_OBS_TITLE and row["body"]==APPROVED_OBS_BODY:return "already published"
+            raise ValueError("Existing published article differs; no change")
+        slug,title,desc,body=SEEDS[0]
+        if (row["revision"],row["title"],row["seo_title"],row["description"],row["body"],row["author"],row["image"],row["alt"],row["published"])!=(1,title,title,desc,body,"","","",None):
+            raise ValueError("Existing draft was edited; review before publishing")
+        # No new slug or author. Preserve editorial identity and record real publication time.
+        now=int(time.time())
+        changed=db.execute("UPDATE articles SET title=?,seo_title=?,description=?,body=?,state='published',published=?,updated=?,revision=revision+1 WHERE id=? AND revision=1 AND state='draft'",(APPROVED_OBS_TITLE,APPROVED_OBS_SEO,APPROVED_OBS_DESCRIPTION,APPROVED_OBS_BODY,now,now,row["id"])).rowcount
+        if changed!=1:raise ValueError("Draft changed concurrently")
+        return "published"

@@ -1,0 +1,7 @@
+# Owner-approved OBS article — deployment operation
+This is an explicit content-store operation, not a startup migration. It reuses obs-multistream and refuses to overwrite an edited draft, alias, missing row, or different published article. No new author identity is claimed. The article displays actual publication date, publisher brand, no fabricated author. No production data was inspected from this environment.
+Before publication: verify deployed revision, inspect editorial archive for duplicate topics or changes to existing draft, back up site-content.db using SQLite online backup (not a raw copy of a live WAL database), retain backup securely. After deployment, execute from the existing project directory:
+```sh
+docker compose -p d-restream exec -T panel python -c 'from app import app; from site_content import publish_approved_obs; print(publish_approved_obs(app.config["PUBLIC_CONTENT_DB"]))'
+```
+If the command reports a changed draft, inspect it in owner editor and publish the approved content only after reconciling; do not overwrite blindly. If already published exactly, no operation. Check /blog/, /blog/obs-multistream/, /guide/, /sitemap.xml; all sitemap URLs must return 200 and be indexable. Other drafts remain private; legal pages noindex. No payments, account or streaming changes. Search Console access not available. Rollback article only using owner editor (unpublish, don't delete unrelated content); preserve real history. No server command executed in this review environment.

@@ -161,6 +161,46 @@ class PublicSiteTests(unittest.TestCase):
         self.assertEqual(self.client.post(response.location,base_url=self.base,data={**payload,"revision":"3","state":"draft","slug":slug+"-new"}).status_code,303)
         self.assertEqual(guest.get("/blog/"+slug+"-new/",base_url=self.base).status_code,404)
         self.assertEqual(guest.get(media,base_url=self.base).status_code,404)
+    def test_approved_obs_publication_isolated(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from site_content import init_content,open_content,publish_approved_obs,APPROVED_OBS_TITLE
+        from xml.etree import ElementTree as ET
+        with tempfile.TemporaryDirectory() as tmp:
+            path=str(Path(tmp)/"content.db")
+            init_content(path)
+            with patch.dict(app.config,{"PUBLIC_CONTENT_DB":path}):
+                self.assertEqual(self.client.get("/blog/obs-multistream/",base_url=self.base).status_code,404)
+                self.assertEqual(publish_approved_obs(path),"published")
+                self.assertEqual(publish_approved_obs(path),"already published")
+                with open_content(path) as db:
+                    self.assertEqual(db.execute("SELECT count(*) FROM articles").fetchone()[0],3)
+                    self.assertEqual(db.execute("SELECT count(*) FROM articles WHERE state='published'").fetchone()[0],1)
+                    self.assertEqual(db.execute("SELECT author FROM articles WHERE slug='obs-multistream'").fetchone()[0],"")
+                for route in ("/blog/","/blog/obs-multistream/","/guide/"):
+                    r=self.client.get(route,base_url=self.base)
+                    self.assertEqual(r.status_code,200)
+                    self.assertIn(APPROVED_OBS_TITLE,r.get_data(as_text=True))
+                html=self.client.get("/blog/obs-multistream/",base_url=self.base).get_data(as_text=True)
+                self.assertEqual(html.count("<h1>"),1)
+                self.assertIn('rel="canonical" href="'+self.base+'/blog/obs-multistream/"',html)
+                self.assertIn('application/ld+json',html)
+                self.assertNotIn('"author":',html)
+                self.assertIn('href="/guide/"',html)
+                self.assertIn('href="/features/"',html)
+                self.assertEqual(self.client.get("/blog/obs-multistream?ref=guide",base_url=self.base).location,self.base+"/blog/obs-multistream/?ref=guide")
+                sitemap=self.client.get("/sitemap.xml",base_url=self.base)
+                urls=[e.text for e in ET.fromstring(sitemap.data).iter("{http://www.sitemaps.org/schemas/sitemap/0.9}loc")]
+                self.assertEqual(set(urls),{self.base+p for p in ("/","/features/","/guide/","/plans/","/blog/","/blog/obs-multistream/")})
+                for url in urls:
+                    r=self.client.get(url)
+                    self.assertEqual(r.status_code,200)
+                    self.assertNotIn("X-Robots-Tag",r.headers)
+                with open_content(path) as db:
+                    db.execute("UPDATE articles SET state='draft',revision=3 WHERE slug='obs-multistream'")
+                with self.assertRaises(ValueError):publish_approved_obs(path)
+
     def test_guide_assets_and_content_failure_isolation(self):
         import sqlite3
         from unittest.mock import patch
