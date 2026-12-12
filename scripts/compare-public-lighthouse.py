@@ -13,11 +13,12 @@ def main():
     reports=out/"lighthouse";reports.mkdir(exist_ok=True)
     exe=sys.argv[4]
     rows=[]
+    names=tuple(sys.argv[5:]) or ("home","plans","blog","article","guide","features","trust")
     for label,folder in (("before",before),("after",after)):
         server=ThreadingHTTPServer(("127.0.0.1",0),partial(lab.Handler,directory=str(folder)))
         threading.Thread(target=server.serve_forever,daemon=True).start()
         try:
-            for name in ("home","plans","blog","article","guide","features","trust"):
+            for name in names:
                 for device in ("mobile","desktop"):
                     path=reports/f"{label}-{name}-{device}.json"
                     cmd=[exe,f"http://127.0.0.1:{server.server_port}/site-{name}.html","--quiet","--output=json","--output-path="+str(path),"--chrome-flags=--headless --no-sandbox --disable-dev-shm-usage","--only-categories=performance,accessibility,best-practices,seo"]
@@ -44,14 +45,14 @@ def main():
     with (out/"assets.csv").open("w",newline="",encoding="utf-8") as f:
         w=csv.DictWriter(f,fieldnames=list(assets[0]));w.writeheader();w.writerows(assets)
     # Equal-sized viewport crops from real browser fixture captures.
-    for name in ("home","plans","article","guide","features","blog","trust"):
+    for name in names:
         for width in (390,1440):
             paths=[out/"before"/f"{name}-{width}.png",out/"after"/f"{name}-{width}.png"]
             if not all(p.is_file() for p in paths):continue
             height=844 if width==390 else 900
             canvas=Image.new("RGB",(2*width+24,height+40),"#11171b")
             draw=ImageDraw.Draw(canvas)
-            for i,(p,title) in enumerate(zip(paths,("BEFORE: main 98d910a","AFTER: draft candidate"))):
+            for i,(p,title) in enumerate(zip(paths,("BEFORE: checked baseline","AFTER: candidate"))):
                 x=i*(width+24)
                 draw.text((x+12,12),title,fill="white")
                 with Image.open(p) as im:canvas.paste(im.convert("RGB").crop((0,0,width,min(height,im.height))),(x,40))

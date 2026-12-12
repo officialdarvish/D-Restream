@@ -43,7 +43,7 @@ class PlatformBrandTest(unittest.TestCase):
             "aparat-official.svg":"5d745e2920a091de48c6af04bac157a147e8ba354ea17e8a9d01476253080670",
             "kick-official.svg":"7c4081d39dfac777f80e7a10baf8f2d36a5eb99cd2f101576010abd5d6bf89f4",
         }
-        present={p.name for p in official.iterdir()}
+        present={p.name for p in official.iterdir() if p.name!="png"}
         self.assertTrue(set(digests)<=present)
         self.assertTrue(present<=set(digests)|{name+".gz" for name in digests})
         for filename,digest in digests.items():
@@ -55,6 +55,22 @@ class PlatformBrandTest(unittest.TestCase):
             self.assertEqual(svg.tag,"{http://www.w3.org/2000/svg}svg")
             self.assertTrue(svg.get("viewBox"))
             self.assertFalse(any(el.tag.rsplit("}",1)[-1] in ("script","foreignObject") for el in svg.iter()))
+
+    def test_supplied_public_pngs(self):
+        expected={
+            "obs":("ff35482ccf35998c0e80b5423167af256d9e1698",(48,48)),
+            "aparat":("2cf826f09705d6c131c3bf7335640bb1191fd931",(120,42)),
+            "kick":("8557aff5ad2b03f417d484911d567fc2be67d23a",(120,40)),
+            "youtube":("7a5b14ed8eb189f93dd9150cd9a28f6e4f8a3eff",(48,34)),
+            "twitch":("af8634827065b21a719b2753c0634c6fe7ebd2a5",(41,48)),
+            "telelive":("caba82bbe10b6fdd9febe5292762a5db68a630d1",(120,28)),
+        }
+        for key,(digest,size) in expected.items():
+            raw=(ASSETS/"public"/"png"/(key+".png")).read_bytes()
+            self.assertEqual(raw[:8],b"\x89PNG\r\n\x1a\n")
+            self.assertEqual(struct.unpack(">II",raw[16:24]),size)
+            self.assertTrue(raw[25]==6 or b"tRNS" in raw)
+            self.assertEqual(hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\x00"+raw).hexdigest(),digest)
 
     def test_shared_renderer_and_generic_custom_fallback(self):
         env=Environment(loader=FileSystemLoader(ROOT/"templates"),autoescape=select_autoescape())

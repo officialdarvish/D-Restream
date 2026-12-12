@@ -10,10 +10,16 @@ class PublicSiteTests(unittest.TestCase):
         r=self.client.get("/",base_url=self.base)
         self.assertEqual(r.status_code,200)
         html=r.get_data(as_text=True)
-        self.assertIn("یک بار پخش کن.",html)
-        self.assertIn("چند جا دیده شو.",html)
-        self.assertIn("پخش هم‌زمان استریم",html)
-        self.assertIn("/static/signal-public.css?v=sg1",html)
+        self.assertIn("یک‌بار در ",html)
+        self.assertIn("هم‌زمان در چند مقصد.",html)
+        self.assertIn("پخش هم‌زمان با OBS",html)
+        self.assertIn("/static/signal-public.css?v=signal-final1",html)
+        self.assertIn("/static/fonts/vazirmatn-variable-v33.003.woff2",html)
+        self.assertNotIn("/static/typography.css",html)
+        self.assertNotIn("noto-sans",html)
+        for mark in ("obs","aparat","kick","youtube","twitch","telelive"):
+            self.assertIn("/static/platforms/public/png/"+mark+".png",html)
+        self.assertIn("مقایسهٔ پلن‌ها",html)
         self.assertNotIn("/static/signal-ui.css",html)
         for key in ("bronze","silver","gold","platinum"):
             self.assertIn("/purchase/"+key+"/",html)
@@ -176,11 +182,9 @@ class PublicSiteTests(unittest.TestCase):
         self.assertIn('data-setup-diagram="dock"',features)
         for page in (guide,features):
             self.assertNotIn('/static/site-guide/chat.webp',page)
-        for mark in ("aparat-official.svg","kick-official.svg"):
-            self.assertIn("/static/platforms/public/"+mark,features)
-        self.assertIn("/static/platforms/youtube.png",features)
+        for mark in ("aparat","kick","youtube","twitch","telelive"):
+            self.assertIn("/static/platforms/public/png/"+mark+".png",features)
         self.assertIn("TeleLive",features)
-        self.assertNotIn("/static/platforms/telelive.png",features)
         self.assertNotIn("/static/platforms/twitch.svg",features)
 
     def test_selected_plan_login(self):
