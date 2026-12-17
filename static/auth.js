@@ -58,9 +58,30 @@ if(dates){
  window.addEventListener("pageshow",update,{signal:life.signal});update();
 }
 if(form.dataset.authFailed==="1"){state(username,false);state(pass,false);for(const field of [username,pass])field.setAttribute("aria-describedby",[field.getAttribute("aria-describedby"),"auth-error-detail"].filter(Boolean).join(" "));}
+// Retire only feedback from the previous attempt. Fresh server responses render fresh alerts.
+function clearAttempt(){
+ for(const alert of card.querySelectorAll('[data-auth-attempt-error]')){
+   if(alert.matches('.auth-alert-error'))window.DRestreamRecovered?.('inline:'+alert.textContent.trim());
+   alert.remove();
+ }
+ for(const field of [form,username,pass,confirm].filter(Boolean)){
+   const ids=(field.getAttribute('aria-describedby')||'').split(/\s+/).filter(id=>id&&id!=='auth-error-detail');
+   if(ids.length)field.setAttribute('aria-describedby',ids.join(' '));else field.removeAttribute('aria-describedby');
+ }
+ if(form.dataset.authFailed==='1'){form.dataset.authFailed='0';state(username,null);state(pass,null);}
+}
+function onEdit(event){
+ const field=event.target;
+ if(!field.matches('input:not([type=hidden]),select'))return;
+ if(register||field===username||field===pass)clearAttempt();
+ if(register&&pass.value===confirm.value)window.DRestreamRecovered?.('auth_validation');
+ if([...form.elements].every(el=>!el.willValidate||el.validity.valid))window.DRestreamRecovered?.('validation');
+}
+form.addEventListener('input',onEdit,{signal:life.signal});
+form.addEventListener('change',onEdit,{signal:life.signal});
 form.addEventListener("submit",e=>{if(register&&(!validUsername(username.value)||username.classList.contains("field-invalid")||pass.value!==confirm.value||dates?.querySelector(".field-invalid"))){e.preventDefault();if(pass.value!==confirm.value)state(confirm,false);form.querySelector(".field-invalid")?.focus();window.DRestreamNotice?.(pass.value!==confirm.value?tr("رمز عبور و تکرار آن یکسان نیستند.","Passwords do not match."):tr("اطلاعات ثبت‌نام را بررسی کنید.","Check your registration details."),"auth_validation");}});
 
-return ()=>{life.abort();clearTimeout(timer);controller?.abort();++seq;};
+return ()=>{clearAttempt();window.DRestreamRecovered?.("auth_validation");window.DRestreamRecovered?.("validation");window.DRestreamRecovered?.("username_check");life.abort();clearTimeout(timer);controller?.abort();++seq;};
 }
 let currentCard=document.querySelector(".auth-card");
 let unbind=bindAuth(currentCard);

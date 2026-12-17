@@ -23,9 +23,9 @@ class DomainTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         root = Path(self.temp.name)
-        for key in ("AVAILABLE", "ENABLED", "CERTS", "RENEWALS", "ACME", "PRIMARY", "NODE"):
+        for key in ("AVAILABLE", "ENABLED", "CERTS", "RENEWALS", "ACME", "PRIMARY", "NODE", "BACKUPS"):
             path = root / key
-            if key not in ("PRIMARY", "NODE"):
+            if key not in ("PRIMARY", "NODE", "BACKUPS"):
                 path.mkdir()
             patch = mock.patch.object(m, key, path)
             patch.start()
@@ -37,6 +37,62 @@ class DomainTests(unittest.TestCase):
         patch = mock.patch.object(m, "certificate", return_value=True)
         self.cert = patch.start()
         self.addCleanup(patch.stop)
+
+    def legacy_fixture(self):
+        script = Path(__file__).with_name("domain-ssl.sh").read_text()
+        text = script.split('if [[ "$role" == master ]]; then', 1)[1].split("<<EOF\n", 1)[1].split("\nEOF", 1)[0] + "\n"
+        text = text.replace("$domain", HOST).replace(chr(92) + "$", "$")
+        a = m.AVAILABLE / ("d-restream-master-" + HOST + ".conf")
+        e = m.ENABLED / a.name
+        a.write_text(text)
+        e.symlink_to(a)
+        data = {"canonical": "https://" + TARGET, "web": "https://" + TARGET,
+                "links": "https://" + TARGET, "configured": "https://" + TARGET,
+                "former": [], "nodes": [], "aliases": {}, "ingest": ["", "rtmp://127.0.0.1:11935/live"]}
+        return a, e, text, data
+
+    def test_legacy_preview_no_writes_and_retirement_with_backup(self):
+        a, e, text, data = self.legacy_fixture()
+        config = text.split("\n", 1)[1]
+        with mock.patch.object(m, "panel_read", return_value=data), mock.patch.object(m, "nginx_config", return_value=config):
+            m.remove_legacy(HOST)
+            self.assertTrue(a.exists() and e.is_symlink())
+            self.assertFalse(m.BACKUPS.exists())
+            with self.assertRaises(RuntimeError):
+                m.remove_legacy(HOST, confirmed=True)
+            m.remove_legacy(HOST, confirmed=True, attest_clients=True)
+            self.assertFalse(a.exists() or e.is_symlink())
+            history, = m.BACKUPS.glob("*")
+            self.assertEqual((history/a.name).read_text(), text)
+            self.assertEqual((history/a.name).stat().st_mode & 0o777, 0o600)
+
+    def test_legacy_ingest_and_nginx_dependencies_fail_closed(self):
+        a, e, text, data = self.legacy_fixture()
+        data["ingest"] = ["rtmps://" + HOST + ":11936/live", ""]
+        with self.assertRaisesRegex(RuntimeError, "OBS"):
+            m.legacy_plan(HOST, data)
+        data["ingest"] = []
+        config = text.split("\n", 1)[1] + "server_name *.example.org;"
+        with mock.patch.object(m, "nginx_config", return_value=config), self.assertRaisesRegex(RuntimeError, "overlap"):
+            m.legacy_plan(HOST, data)
+        self.assertTrue(a.exists() and e.is_symlink())
+
+    def test_legacy_failed_reload_restores_original_symlink(self):
+        a, e, text, data = self.legacy_fixture()
+        original = e.readlink()
+        self.reload.side_effect = [RuntimeError("test reload failed"), None]
+        with mock.patch.object(m, "panel_read", return_value=data), mock.patch.object(m, "nginx_config", return_value=text.split("\n", 1)[1]), self.assertRaisesRegex(RuntimeError,"test reload failed"):
+            m.remove_legacy(HOST, confirmed=True, attest_clients=True)
+        self.assertEqual(e.readlink(), original)
+        self.assertEqual(a.read_text(), text)
+        self.assertEqual(self.reload.call_count, 2)
+
+    def test_primary_preview_does_not_change_config(self):
+        proposal = {"before":{"web":"https://" + TARGET}, "after":{"web":"https://" + HOST}, "digest":"fixture"}
+        with mock.patch.object(m, "panel_read", return_value=proposal) as read:
+            self.assertEqual(m.main("master", ["change-primary", HOST, "--json"]), 0)
+        read.assert_called_once_with(m.PRIMARY_PROPOSAL, HOST)
+        self.reload.assert_not_called()
 
     def test_validation(self):
         self.assertEqual(m.name(" ExAmPle.org. "), "example.org")
