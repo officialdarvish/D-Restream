@@ -2,7 +2,7 @@
 set +x
 set -Eeuo pipefail
 usage() {
-    echo 'Usage: sg {menu|update|status|enroll}'
+    echo 'Usage: sg {menu|update|status|enroll|domains [command]}'
 }
 case "${0##*/}" in
     d|d-restream)
@@ -11,10 +11,10 @@ case "${0##*/}" in
         ;;
 esac
 action="${1:-menu}"
-if (( $# > 1 )); then usage >&2; exit 1; fi
+if [[ "$action" != domains ]] && (( $# > 1 )); then usage >&2; exit 1; fi
 case "$action" in
     -h|--help|help) usage; exit 0;;
-    menu|update|status|enroll) ;;
+    menu|update|status|enroll|domains) ;;
     *) usage >&2; exit 1;;
 esac
 [[ $EUID -eq 0 ]] || { echo "Run as root: sudo sg $action"; exit 1; }
@@ -108,7 +108,11 @@ EOF
     echo "Node revoked and local project removed. Shared packages and certificate lineage retained."
     exit 0
 }
+domains() {
+    /usr/bin/python3 -B scripts/domains.py "$role" "$@"
+}
 case "$action" in
+domains) shift; domains "$@";;
 update) update;;
 enroll) enroll;;
 status) status;;
@@ -116,18 +120,18 @@ menu)
     while true; do
         printf '\nSERVICE GAMING CENTER · %s\n1) Update\n' "$role"
         if [[ "$role" == node ]]; then
-            printf '2) Change domain\n3) Node status\n4) Network / CPU / RAM load\n5) Connected users\n6) Remove node\n0) Exit\n'
+            printf '2) Change domain\n3) Node status\n4) Network / CPU / RAM load\n5) Connected users\n6) Remove node\n7) Domain management\n0) Exit\n'
             read -rp 'Select: ' choice
             case "$choice" in
                 1) update;; 2) change_domain;; 3) status;;
                 4) bash scripts/node-status.sh load || true;;
                 5) bash scripts/node-status.sh users || true;;
-                6) remove_node;; 0) exit 0;; *) echo "Invalid selection";;
+                6) remove_node;; 7) domains || true;; 0) exit 0;; *) echo "Invalid selection";;
             esac
         else
-            printf '2) Generate node enrollment code\n3) Master status\n0) Exit\n'
+            printf '2) Generate node enrollment code\n3) Master status\n4) Domain management\n0) Exit\n'
             read -rp 'Select: ' choice
-            case "$choice" in 1) update;; 2) enroll;; 3) status;; 0) exit 0;; *) echo "Invalid selection";; esac
+            case "$choice" in 1) update;; 2) enroll;; 3) status;; 4) domains || true;; 0) exit 0;; *) echo "Invalid selection";; esac
         fi
     done;;
 *) usage >&2; exit 1;;
