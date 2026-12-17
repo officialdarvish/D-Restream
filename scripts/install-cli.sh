@@ -19,11 +19,11 @@ link_command() {
 
 # /usr/bin/sg is a system utility. Leave it intact; print our absolute path.
 if link_command sg; then
-    echo "Service Gaming CLI: $bin_dir/sg {menu|update|status|enroll}"
+    echo "Service Gaming CLI: $bin_dir/sg {menu|update|status|enroll|domains}"
 elif link_command sg-service-gaming; then
-    echo "Existing $bin_dir/sg preserved. Service Gaming CLI: $bin_dir/sg-service-gaming {menu|update|status|enroll}"
+    echo "Existing $bin_dir/sg preserved. Service Gaming CLI: $bin_dir/sg-service-gaming {menu|update|status|enroll|domains}"
 else
-    echo "Existing sg commands preserved; use $dest {menu|update|status|enroll}." >&2
+    echo "Existing sg commands preserved; use $dest {menu|update|status|enroll|domains}." >&2
 fi
 
 # Keep the old upgrade entry point without replacing unrelated commands.

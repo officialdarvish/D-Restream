@@ -24,6 +24,8 @@ with tempfile.TemporaryDirectory() as working:
         f.chmod(0o755)
     for name in ("update", "node-status"):
         (scripts / (name + ".sh")).write_text(f'printf "%s\\n" "{name} $*" >>"$LOG"\n')
+    (scripts / "domains.py").write_text(
+        'import sys; print("DOMAINS", " ".join(sys.argv[1:]))\n')
     env = dict(os.environ, PATH=f"{stub}:{os.environ['PATH']}", LOG=str(log))
     installer = (ROOT / "scripts/install-cli.sh").read_text()
     installer = installer.replace("/usr/local/lib/d-restream-cli", str(lib))
@@ -51,6 +53,8 @@ with tempfile.TemporaryDirectory() as working:
     call(*install)
     assert "Usage: sg" in call(link("sg"), "--help")
     assert "SERVICE GAMING CENTER" in call(link("sg"), input="0\n")
+    assert "DOMAINS master list" in call(link("sg"), "domains", "list")
+    assert "DOMAINS master" in call(link("sg"), input="4\n0\n")
     call(link("sg"), "nonsense", expected=1)
     call(link("sg"), "update", "extra", expected=1)
     call(link("sg"), "update", fail=True, expected=1)
@@ -64,6 +68,8 @@ with tempfile.TemporaryDirectory() as working:
     assert "docker compose -p d-restream ps" in log.read_text()
     assert "docker compose -p d-restream exec -T panel" in log.read_text()
     (etc / "role").write_text("node\n")
+    assert "DOMAINS node dns example.com" in call(link("sg"), "domains", "dns", "example.com")
+    assert "DOMAINS node" in call(link("sg"), input="7\n0\n")
     call(link("sg"), "status")
     assert "systemctl --no-pager is-active d-restream-worker.service" in log.read_text()
     assert "node-status status" in log.read_text()
