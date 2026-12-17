@@ -15,6 +15,7 @@ Run as root (or with `sudo`). New installs register the management command autom
 | `sg status` | Show the status of the installed role |
 | `sg update` | Apply an update using the configured master/node flow |
 | `sg enroll` | Generate a single-use node enrollment code on the master |
+| `sg domains` | Manage dedicated web aliases and inspect registered domains |
 
 On a host that has not upgraded yet, run its existing updater once
 (`d restream update` or `d-restream restream update`). Do not rerun fresh setup.
@@ -25,6 +26,61 @@ installer (`sudo /usr/local/bin/sg update` or `sudo /usr/local/bin/sg-service-ga
 if your shell or sudo resolves a different `sg`. The system group utility is not modified.
 The legacy management commands continue to work where installed. Updating may restart
 Service Gaming; avoid running it during a broadcast.
+
+
+
+### SG Center domain management
+
+Use `sudo sg domains` (or **Domain management** in `sg menu`). On a master,
+the list reads the existing canonical/legacy web domains and enrolled node
+domains from the panel database in read-only mode. These existing addresses
+are **protected**; use the existing domain migration review or node domain
+change flow to change them. On a node only list, DNS and TLS diagnostics are
+offered; remote node identities and streams are never changed by this tool.
+
+Dedicated **web aliases** redirect to the current canonical HTTPS site (HTTP
+308), or return HTTP 403 while blocked. They are isolated from panel storage,
+ingest, authentication, payment and Telegram settings.
+
+```bash
+sudo sg domains list
+sudo sg domains dns alias.example.org
+sudo sg domains ssl alias.example.org
+sudo sg domains ssl node.example.org --port 11936
+sudo sg domains add alias.example.org --yes
+sudo sg domains edit alias.example.org new.example.org --yes
+sudo sg domains block new.example.org --yes
+sudo sg domains unblock new.example.org --yes
+sudo sg domains renew new.example.org --yes
+sudo sg domains sync
+sudo sg domains sync --yes
+sudo sg domains remove new.example.org --yes
+```
+
+Before addition, create the DNS A record with your DNS provider. The alias
+must resolve to the same IPv4 address set as the canonical domain and the
+canonical HTTPS login must be healthy on loopback. IPv6 and conflicting
+Nginx server names need manual review. There is no DNS-provider API or
+automatic DNS mutation. Certificates use a dedicated `sg-domain-<hostname>`
+Certbot lineage and the existing ACME webroot. The manager validates owned
+configuration, tests and reloads Nginx, verifies local TLS, and restores
+owned vhost files on failure. Issued certificates are retained on remove
+or rollback; removal does not delete DNS or control unrelated default vhosts.
+With a failed rollback, inspect Nginx immediately.
+
+`sync` checks alias configuration, DNS and HTTPS without writing.
+`sync --yes` repairs missing owned enabled links and updates alias redirect
+targets to the current canonical domain; it does not change canonical state,
+enroll nodes or overwrite modified/unmanaged configs. Operations are serialized
+with the existing web migration lock. A rename first validates the new alias
+before removing the old one; both DNS records must be prepared accordingly.
+Check the new domain externally after every change.
+
+Host-only regression: `python3 -B scripts/test-domains.py`,
+`python3 -B scripts/test-cli.py`, `python3 -B scripts/test-web-domain.py`.
+These tests use temporary configuration and mocked host commands; they do not
+issue real certificates or touch a VPS.
+
 
 ## Quick install (Ubuntu 22.04 / 24.04 / 26.04)
 
