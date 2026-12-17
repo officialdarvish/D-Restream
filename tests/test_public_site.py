@@ -13,7 +13,7 @@ class PublicSiteTests(unittest.TestCase):
         self.assertIn("یک‌بار در ",html)
         self.assertIn("هم‌زمان در چند مقصد.",html)
         self.assertIn("پخش هم‌زمان با OBS",html)
-        self.assertIn("/static/signal-public.css?v=signal-final1",html)
+        self.assertIn("/static/signal-public.css?v=20261217-ui",html)
         self.assertIn("/static/fonts/vazirmatn-variable-v33.003.woff2",html)
         self.assertNotIn("/static/typography.css",html)
         self.assertNotIn("noto-sans",html)

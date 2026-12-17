@@ -76,6 +76,31 @@ with the existing web migration lock. A rename first validates the new alias
 before removing the old one; both DNS records must be prepared accordingly.
 Check the new domain externally after every change.
 
+For a legacy master hostname, use the separate scoped commands:
+
+```bash
+sudo sg domains details legacy.example.org
+sudo sg domains remove-legacy legacy.example.org                     # read-only
+sudo sg domains remove-legacy legacy.example.org --yes --confirm-clients-migrated
+sudo sg domains change-primary new.example.org                       # read-only
+sudo sg domains change-primary new.example.org --json > proposal.json
+```
+
+Legacy retirement only removes an exact standalone Nginx vhost created by the
+original master installer. It refuses protected primary names, detected
+panel/OBS/relay dependencies, overlapping vhosts, and custom/shared config.
+Check and migrate old OBS dock, Mini App and Telegram URLs before confirmation:
+these external links cannot be discovered by this command. A private config
+backup is retained in `/var/backups/sg-domain-management/`; failures restore
+the original Nginx configuration. DNS, certificate files, stream identities
+and the application database are not modified.
+
+Primary change generates a revision-bound, read-only proposal for the
+existing owner migration workflow. Use the independent
+[readiness checks](docs/DOMAIN-MIGRATION-REVIEW.md) and apply or roll back from
+`/admin/settings/domain`. The console never bypasses owner/readiness checks,
+restarts a worker, or changes the OBS ingest origin.
+
 Host-only regression: `python3 -B scripts/test-domains.py`,
 `python3 -B scripts/test-cli.py`, `python3 -B scripts/test-web-domain.py`.
 These tests use temporary configuration and mocked host commands; they do not

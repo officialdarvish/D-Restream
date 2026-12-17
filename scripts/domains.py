@@ -20,6 +20,7 @@ RENEWALS = Path("/etc/letsencrypt/renewal")
 ACME = Path("/var/www/d-restream-acme")
 LOCK = Path("/run/lock/service-gaming-web.lock")
 PRIMARY = Path("/etc/d-restream/domain")
+BACKUPS = Path("/var/backups/sg-domain-management")
 NODE = Path("/etc/d-restream-node/node.json")
 PREFIX = "sg-domain-"
 MARK = "# Managed by SG Center domain manager"
@@ -34,7 +35,8 @@ with sqlite3.connect('file:'+quote(os.getenv('DATABASE_PATH','/data/panel.db'),s
     rows=db.execute('SELECT domain, ingest_port FROM nodes WHERE domain IS NOT NULL').fetchall()
     print(json.dumps({'canonical':public_origin(db),'web':state['web'],'links':state['links'],
         'configured':public_panel_url(),'former':sorted(former_web_hosts(db)),
-        'nodes':rows,'aliases':state['aliases']}))
+        'nodes':rows,'aliases':state['aliases'],
+        'ingest':[os.getenv(k,'') for k in ('PUBLIC_INGEST_URL','LOCAL_INGEST_URL')]}))
 """
 
 def name(value):
@@ -108,7 +110,10 @@ def nginx_config():
     return re.sub(r"(?m)#.*$", "", r.stdout)
 
 def conflict(host):
-    for directive in re.findall(r"\bserver_name\s+([^;{}]+);", nginx_config()):
+    reject_conflicts(host, nginx_config())
+
+def reject_conflicts(host, config):
+    for directive in re.findall(r"\bserver_name\s+([^;{}]+);", config):
         for token in directive.split():
             t = token.strip("'\042").lower().rstrip(".")
             if (t == host or t.startswith("~") or
@@ -134,6 +139,38 @@ def probe(host, expected, target=None):
             time.sleep(1)
     raise RuntimeError(f"Local verified HTTPS check failed for {host}.")
 
+def panel_read(source, *params):
+    return json.loads(run("docker", "compose", "-p", "d-restream", "exec", "-T", "panel",
+                          "python", "-B", "-c", source, *params).stdout)
+
+def origin_host(raw):
+    value = urlsplit(raw or "").hostname
+    return name(value) if value and "." in value and ":" not in value and not re.fullmatch(r"[0-9.]+", value) else None
+
+def dependencies(host, data, *, include_history=True):
+    refs = []
+    for key in ("canonical", "web", "links", "configured"):
+        if origin_host(data[key]) == host:
+            refs.append("panel " + key)
+    if include_history and host in data.get("former", ()):
+        refs.append("previous store origin (existing links)")
+    if any(origin_host(value) == host for value in data["ingest"]):
+        refs.append("master OBS/RTMP(S) ingest URL")
+    if PRIMARY.is_file() and name(PRIMARY.read_text()) == host:
+        refs.append("host identity (/etc/d-restream/domain)")
+    if NODE.is_file():
+        state = json.loads(NODE.read_text())
+        if host in (name(state["domain"]), origin_host(state["endpoint"])):
+            refs.append("local node identity or master endpoint")
+    if any(name(row[0]) == host for row in data["nodes"]):
+        refs.append("registered relay node")
+    if any(host in (name(item["host"]), name(item["source"])) for item in data["aliases"].values()):
+        refs.append("relay node alias")
+    for alias in aliases():
+        if record(alias)[0] == host:
+            refs.append("dedicated alias " + alias)
+    return refs
+
 def inventory(role):
     protected = set()
     if PRIMARY.is_file():
@@ -143,8 +180,7 @@ def inventory(role):
         data = json.loads(NODE.read_text())
         protected.update((name(data["domain"]), name(urlsplit(data["endpoint"]).hostname)))
     else:
-        data = json.loads(run("docker", "compose", "-p", "d-restream", "exec", "-T", "panel",
-                              "python", "-B", "-c", INVENTORY).stdout)
+        data = panel_read(INVENTORY)
         canonical = name(urlsplit(data["canonical"]).hostname)
         for key in ("canonical", "web", "links", "configured"):
             protected.add(name(urlsplit(data[key]).hostname))
@@ -152,13 +188,151 @@ def inventory(role):
         protected.update(name(x[0]) for x in data["nodes"])
         protected.update(name(x["host"]) for x in data["aliases"].values())
         protected.update(name(x["source"]) for x in data["aliases"].values())
-    # Existing SG migration and vhost naming are protected even when not canonical.
-    protected.update(("servicegaming.ir", "www.servicegaming.ir", "stream.botgiftshop.ir"))
-    for p in AVAILABLE.glob("d-restream-*.conf"):
-        m = re.fullmatch(r"d-restream-(?:master|node)-(.+)\.conf", p.name)
-        if m:
-            protected.add(name(m[1]))
+    # Canonical historical bootstrap names remain guarded in the ordinary alias flow.
+    protected.update(("servicegaming.ir", "www.servicegaming.ir"))
+    for directory in (AVAILABLE, ENABLED):
+        for p in directory.glob("d-restream-*.conf"):
+            m = re.fullmatch(r"d-restream-(?:master|node)-(.+)\.conf", p.name)
+            if m:
+                protected.add(name(m[1]))
     return canonical, protected
+
+def legacy_record(host):
+    host = name(host)
+    basename = f"d-restream-master-{host}.conf"
+    a, e = AVAILABLE / basename, ENABLED / basename
+    if not a.is_file() or a.is_symlink() or not e.is_symlink() or e.resolve() != a:
+        raise RuntimeError("Not an active dedicated legacy master web vhost; shared or custom configurations require manual migration.")
+    expected = f"""# Managed by D Restream
+server {{
+    listen 80;
+    server_name {host};
+    location /.well-known/acme-challenge/ {{ root /var/www/d-restream-acme; }}
+    location / {{ return 301 https://{host}$request_uri; }}
+}}
+server {{
+    listen 443 ssl;
+    server_name {host};
+    ssl_certificate /etc/letsencrypt/live/{host}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{host}/privkey.pem;
+    location / {{
+        proxy_pass http://127.0.0.1:18080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_buffering off;
+        proxy_read_timeout 60s;
+    }}
+}}
+"""
+    if a.read_text() != expected or (ENABLED / basename).readlink() not in (a, Path("..") / "sites-available" / basename):
+        raise RuntimeError("Legacy configuration differs from the original installer template; refusing changes.")
+    return a, e, expected
+
+def legacy_plan(host, data):
+    if host in ("servicegaming.ir", "www.servicegaming.ir"):
+        raise RuntimeError("Cannot remove the main Service Gaming site via this command.")
+    refs = dependencies(host, data, include_history=False)
+    if refs:
+        raise RuntimeError("Live dependencies remain: " + "; ".join(refs))
+    a, e, expected = legacy_record(host)
+    config = nginx_config()
+    strip_comments = lambda content: re.sub(r"(?m)#.*$", "", content).strip()
+    owned = strip_comments(expected)
+    if config.count(owned) != 1:
+        raise RuntimeError("Cannot identify one exact dedicated web vhost in effective nginx configuration.")
+    leftover = config.replace(owned, "", 1)
+    if re.search(r"(?i)(?<![a-z0-9.-])" + re.escape(host) + r"(?![a-z0-9.-])", leftover):
+        raise RuntimeError("Other active nginx configuration still references the legacy domain.")
+    reject_conflicts(host, leftover)
+    return a, e, expected
+
+def remove_legacy(host, *, confirmed=False, attest_clients=False):
+    data = panel_read(INVENTORY)
+    a, e, expected = legacy_plan(host, data)
+    print(host, "removal check OK: only installer-owned web vhost; DNS and certificates retained.")
+    if host in data.get("former", ()):
+        print("This is an old web origin; retirement also stops its compatibility links and redirects.")
+    if not confirmed:
+        print("Read-only preview; apply requires --yes --confirm-clients-migrated.")
+        return
+    if not attest_clients:
+        raise RuntimeError("Confirm that old OBS docks, Telegram/Mini App links and clients have been migrated.")
+    canonical = origin_host(data["canonical"])
+    probe(canonical, 200)
+    BACKUPS.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if BACKUPS.is_symlink() or BACKUPS.stat().st_mode & 0o077:
+        raise RuntimeError("Backup directory must be private and not a symlink.")
+    saved = Path(tempfile.mkdtemp(prefix=host + ".", dir=BACKUPS))
+    backup = saved / a.name
+    link = e.readlink()
+    for file, value in ((backup, expected), (saved / "symlink-target", str(link) + "\n")):
+        with file.open("x") as f:
+            file.chmod(0o600)
+            f.write(value)
+            f.flush()
+            os.fsync(f.fileno())
+    fd = os.open(saved, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    # Re-check online runtime state after backup, before removing only our files.
+    legacy_plan(host, panel_read(INVENTORY))
+    try:
+        e.unlink()
+        reload()
+        probe(canonical, 200)
+        a.unlink()
+    except (Exception, KeyboardInterrupt):
+        try:
+            if not present(a):
+                atomic(a, expected)
+            if not present(e):
+                e.symlink_to(link)
+            reload()
+            probe(canonical, 200)
+        except Exception as exc:
+            raise RuntimeError("Rollback could not be verified; recover config from " + str(saved)) from exc
+        raise
+    print("Removed legacy web vhost. Backup:", saved)
+
+PRIMARY_PROPOSAL = """
+import json, os, sqlite3, sys
+from urllib.parse import quote
+from domain_state import proposal
+with sqlite3.connect('file:'+quote(os.getenv('DATABASE_PATH','/data/panel.db'),safe='/')+'?mode=ro',uri=True) as db:
+    print(json.dumps(proposal(db,'https://'+sys.argv[1])))
+"""
+
+def primary_plan(host, json_only=False):
+    p = panel_read(PRIMARY_PROPOSAL, host)
+    if p["before"] == p["after"]:
+        raise RuntimeError("Hostname is already the active web and links origin.")
+    if json_only:
+        print(json.dumps(p, sort_keys=True))
+    else:
+        print("Preview only:", p["before"]["web"], "->", p["after"]["web"])
+        print("Existing endpoint, ingress certificates, relay identity and database are untouched.")
+        print("Digest:", p["digest"])
+        print("Use change-primary " + host + " --json for the operator verifier.")
+        print("Apply and rollback through owner /admin/settings/domain with matching fresh readiness evidence.")
+
+def details(role, host):
+    print(host, "DNS A/AAAA:", ", ".join(dns(host)) or "unresolved")
+    _, protected = inventory(role)
+    print("Protected:", "yes" if host in protected else "no")
+    if role == "master":
+        refs = dependencies(host, panel_read(INVENTORY))
+        print("Known references:", "; ".join(refs) if refs else "none")
+        try:
+            a, _, _ = legacy_record(host)
+            print("Installer legacy vhost:", a.name)
+        except RuntimeError as exc:
+            print("Legacy vhost:", str(exc))
+    print("Inspect served TLS with: sg domains ssl", host)
+    print("External OBS docks, bookmarks and Telegram URLs cannot be inventoried here.")
 
 def aliases():
     return sorted({name(p.name[len(PREFIX):-5]) for directory in (AVAILABLE, ENABLED)
@@ -294,9 +468,28 @@ def main(role, argv=None):
             p.add_argument("--port", type=int, default=443)
         if action not in ("dns", "ssl"):
             p.add_argument("--yes", action="store_true")
+    sub.add_parser("details").add_argument("domain", type=name)
+    retire = sub.add_parser("remove-legacy")
+    retire.add_argument("domain", type=name)
+    retire.add_argument("--yes", action="store_true")
+    retire.add_argument("--confirm-clients-migrated", action="store_true")
+    primary = sub.add_parser("change-primary")
+    primary.add_argument("domain", type=name)
+    primary.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     if not args.action:
         return menu(role)
+    if args.action == "details":
+        details(role, args.domain)
+        return 0
+    if args.action in ("remove-legacy", "change-primary"):
+        if role != "master":
+            raise RuntimeError("This operation is master-only.")
+        if args.action == "remove-legacy":
+            remove_legacy(args.domain, confirmed=args.yes, attest_clients=args.confirm_clients_migrated)
+        else:
+            primary_plan(args.domain, json_only=args.json)
+        return 0
     if args.action == "dns":
         addresses = dns(args.domain)
         print(args.domain, "DNS A/AAAA:", ", ".join(addresses) or "unresolved")
@@ -373,18 +566,19 @@ def main(role, argv=None):
 
 def menu(role):
     choices = {"1":"list","2":"add","3":"edit","4":"remove","5":"block","6":"unblock",
-               "7":"dns","8":"ssl","9":"renew","10":"sync"}
+               "7":"dns","8":"ssl","9":"renew","10":"sync","11":"details","12":"remove-legacy","13":"change-primary"}
     if role == "node":
-        choices = {k:v for k,v in choices.items() if v in ("list", "dns", "ssl")}
+        choices = {k:v for k,v in choices.items() if v in ("list", "dns", "ssl", "details")}
     while True:
         print("\nSG CENTER / DOMAINS", role)
         if role == "node":
-            print("1) List registered domains\n7) DNS check\n8) SSL check\n0) Back")
+            print("1) List registered domains\n7) DNS check\n8) SSL check\n11) Domain details\n0) Back")
             print("Use Change domain in the node's main menu for its ingest domain.")
         else:
             print("1) List registered domains\n2) Add web alias\n3) Rename web alias\n4) Remove web alias\n"
               "5) Block web alias\n6) Unblock web alias\n7) DNS check\n8) SSL check\n"
-              "9) Renew dedicated SSL\n10) Synchronize aliases\n0) Back")
+              "9) Renew dedicated SSL\n10) Synchronize aliases\n11) Domain details\n"
+              "12) Remove legacy domain\n13) Change primary domain (preview)\n0) Back")
         try:
             choice = input("Select: ").strip()
             if choice == "0":
@@ -402,7 +596,12 @@ def menu(role):
                 port = input("TLS port [443]: ").strip()
                 if port:
                     argv.extend(["--port", port])
-            if action not in ("list", "dns", "ssl"):
+            if action == "remove-legacy":
+                main(role, argv)
+                if input("Type the domain to confirm its clients have migrated and remove it: ") == argv[1]:
+                    main(role, argv + ["--yes", "--confirm-clients-migrated"])
+                continue
+            if action not in ("list", "dns", "ssl", "details", "change-primary"):
                 if input("Type YES to apply (anything else cancels; sync checks only): ") == "YES":
                     argv.append("--yes")
                 elif action != "sync":

@@ -110,7 +110,7 @@ class PortalTest(unittest.TestCase):
                     self.assertIn('/legal/contact/',html)
                     self.assertIn('portal.css?v=audit3',html)
                     self.assertIn('v'+app.jinja_env.globals['project_version'],html)
-                    self.assertIn('auth.js?v=signal1',html)
+                    self.assertIn('auth.js?v=20261217-ui',html)
                     self.assertIn('class="auth-page auth-premium auth-spectrum"',html)
                     self.assertIn('class="wide auth-submit"',html)
                     self.assertIn('aria-current="page"',html)

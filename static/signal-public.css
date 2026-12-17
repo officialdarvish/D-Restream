@@ -97,3 +97,11 @@
   .site-platforms li{padding-inline:7px}
 }
 @media(max-width:360px){.site-header .wordmark{font-size:11px}.site-header .wordmark img{width:24px;height:24px}.site-header .dr-action{padding-inline:7px}.signal-destinations li{font-size:9px}.signal-destinations .signal-brand-png:not(.signal-wordmark-png){width:13px;height:13px}}
+/* Physical left branding with independent RTL navigation; preserve the reading direction of the page. */
+.public-site .site-header .site-header-inner{direction:ltr}
+.public-site .site-header .site-brand{direction:ltr;justify-self:start;min-width:0}
+.public-site[dir=rtl] .site-header :is(.site-desktop-nav,.site-mobile-nav,.dr-action),html[dir=rtl] .public-site .site-header :is(.site-desktop-nav,.site-mobile-nav,.dr-action){direction:rtl}
+.public-site .site-header .site-brand :is(.wordmark,.sg-wordmark){direction:ltr;flex-direction:row}
+.public-site .site-hero .site-actions .dr-action[href="/plans/"]{text-decoration:none;transition:background-color 160ms ease,border-color 160ms ease,box-shadow 160ms ease;transform:none;animation:none}
+.public-site .site-hero .site-actions .dr-action[href="/plans/"]:is(:hover,:active,:focus-visible){text-decoration:none;transform:none;filter:none}
+@media(prefers-reduced-motion:reduce){.public-site .site-hero .site-actions .dr-action[href="/plans/"]{transition:none}}
